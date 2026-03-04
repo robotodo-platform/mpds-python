@@ -106,7 +106,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
             Metadata describing the dataset, including the features and their types.
         :param handler:
             Handler to use for encoding and decoding feature data. 
-            The default handler :var:`handler` if unspecified.
+            The default handler :obj:`handler` if unspecified.
         :returns:
             The created dataset.
         """
@@ -168,7 +168,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
             of the dataset to open (e.g. ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``).
         :param handler:
             Handler to use for encoding and decoding feature data. 
-            The default handler :var:`handler` if unspecified.
+            The default handler :obj:`handler` if unspecified.
         :returns:
             The opened dataset.
         """
