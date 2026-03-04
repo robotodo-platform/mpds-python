@@ -1,0 +1,63 @@
+[build-system]
+requires = [
+    "setuptools", 
+    "setuptools_scm",
+]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mpds"
+dynamic = ["version"]
+requires-python = ">=3.11"
+readme = "README.md"
+# TODO
+license = "Apache-2.0"
+dependencies = [
+    "semver",
+    "numpy",
+    "av>=16,<17",
+    "python-mimeparse",
+    "sortedcontainers",
+    # TODO make optional
+    "pillow",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest", 
+    "pytest-asyncio", 
+    "pytest-benchmark", 
+    "numpy",
+]
+lint = [
+    "ruff",
+]
+docs = [
+    # TODO version
+    "jupyter-book>=1.0.0,<2.0.0",
+    "sphinxcontrib-mermaid",
+]
+
+[tool.setuptools.packages.find]
+where = ["packages"]
+namespaces = true
+
+[tool.setuptools_scm]
+version_scheme = "release-branch-semver"
+local_scheme = "no-local-version"
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+testpaths = ["packages"]
+# addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys"
+addopts = "--import-mode=importlib --doctest-modules"
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 80
+indent-width = 4
+target-version = "py311"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
