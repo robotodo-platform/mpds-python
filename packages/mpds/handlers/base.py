@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 
 import abc
 from typing import TypeVar, Generic
@@ -46,7 +46,6 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
     ) -> tuple[str | None, dict] | UnsupportedType:
         ...
 
-    # TODO batching
     @abc.abstractmethod
     def save(self, data: _DataT, data_type: str) -> EncodedData | UnsupportedType:
         ...
@@ -54,3 +53,13 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
     @abc.abstractmethod
     def load(self, data_encoded: EncodedData, data_type: str) -> _DataT | UnsupportedType:
         ...
+
+    # TODO
+    # @abc.abstractmethod
+    # def save_many(self, data: _DataT, data_type: str) -> list[EncodedData] | UnsupportedType:        
+    #     ...
+
+    # @abc.abstractmethod
+    # def load_many(self, data_encoded: list[EncodedData], data_type: str) -> _DataT | UnsupportedType:
+    #     ...
+

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 
 import queue
 from fractions import Fraction
@@ -43,7 +43,7 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
     def __len__(self) -> int:
         return len(self._by_time)
 
-    def _nearest_time_key(self, target_time: Fraction) -> Fraction | None:
+    def _get_nearest_time_key(self, target_time: Fraction) -> Fraction | None:
         """
         TODO doc
 
@@ -82,7 +82,7 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
         """
 
         target_time = Fraction(time_approx)
-        nearest_key = self._nearest_time_key(target_time)
+        nearest_key = self._get_nearest_time_key(target_time)
         if nearest_key is None:
             if self._default_factory is None:
                 raise KeyError(target_time)

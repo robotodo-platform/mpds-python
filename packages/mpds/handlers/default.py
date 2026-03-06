@@ -1,11 +1,11 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 
 import av
 import av.container
 import mimeparse
 from mpds.handlers.json import JSONHandler
 from mpds.handlers.tensor import TensorHandler
-from mpds.handlers.video import ImageHandler
+from mpds.handlers.video import VideoHandler
 from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 
 
@@ -59,7 +59,7 @@ class Handler(ProtoHandler):
                     return result
         return result
 
-    def save(self, data: ..., data_type: str):
+    def save(self, data, data_type):
         result = Unsupported
         for handler, _ in self.resolve_handlers(data_type):
             result = handler.save(data, data_type=data_type)
@@ -70,7 +70,7 @@ class Handler(ProtoHandler):
                     return result
         return result
     
-    def load(self, data_encoded: av.Packet | av.AudioFrame | av.VideoFrame, data_type: str):
+    def load(self, data_encoded, data_type):
         result = Unsupported
         for handler, _ in self.resolve_handlers(data_type):
             result = handler.load(data_encoded, data_type=data_type)
@@ -85,5 +85,5 @@ class Handler(ProtoHandler):
 handler = Handler([
     JSONHandler(),
     TensorHandler(),
-    ImageHandler(),
+    VideoHandler(),
 ])

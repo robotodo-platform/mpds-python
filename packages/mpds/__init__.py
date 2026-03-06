@@ -1,7 +1,7 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 
-from mpds.handlers.default import handler
-from mpds.dataset import MPDataset
+from mpds_legacy.handlers.default import handler
+from mpds_legacy.dataset import MPDataset
 
 
 __all__ = ["MPDataset", "handler"]

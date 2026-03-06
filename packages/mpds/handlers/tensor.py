@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 
 import io
 import json
@@ -29,5 +29,10 @@ class TensorHandler(ProtoHandler):
         return av.Packet(buffer.getbuffer())
     
     def load(self, data_encoded: av.Packet, data_type: str):
+        match mimeparse.parse_mime_type(data_type):
+            case "application", "x-npy", params:
+                match params.get("homogeneous"):
+                    case "true":
+                        ...
         buffer = io.BytesIO(memoryview(data_encoded))
         return numpy.load(buffer)
