@@ -73,7 +73,7 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
 
         return best_key
 
-    def __getitem__(self, time_approx: _TimeKeyT):
+    def __getitem__(self, time_approx: _TimeKeyT) -> _ValueT:
         """
         TODO doc
 
@@ -90,7 +90,7 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
             self._by_time[nearest_key] = self._default_factory()
         return self._by_time[nearest_key]
 
-    def pop(self, done_key: Callable[[_ValueT], bool] | None = None):
+    def pop(self, done_key: Callable[[_TimeKeyT, _ValueT], bool] | None = None) -> tuple[_TimeKeyT, _ValueT]:
         """
         TODO doc
 
@@ -106,7 +106,7 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
         earliest_time, earliest_item = self._by_time.peekitem(0)
 
         if done_key is not None:
-            if not done_key(earliest_item):
+            if not done_key(earliest_time, earliest_item):
                 return None
 
         self._by_time.popitem(0)

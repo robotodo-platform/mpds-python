@@ -7,14 +7,9 @@ import copy
 import json
 import warnings
 import collections
+import dataclasses
 from types import MappingProxyType
 from typing import IO, Generic, Iterable, TypedDict, TypeVar, Generic
-
-from mpds.handlers.base import ProtoHandler, UnsupportedType
-from mpds.handlers.default import handler
-# TODO
-from mpds.utils.time_queue import TimeQueue
-from sortedcontainers import SortedDict
 
 import semver
 import av
@@ -23,6 +18,12 @@ import av.container
 import av.codec
 import av.frame
 import av.error
+from sortedcontainers import SortedDict
+from mpds.handlers.base import ProtoHandler, UnsupportedType
+from mpds.handlers.default import handler
+# TODO
+from mpds.utils.time_queue import TimeQueue
+from mpds.utils.av import av_is_video_format_equal, av_compute_num_reordering_frames
 
 
 TimeT = TypeVar("TimeT", bound=float)
@@ -90,14 +91,6 @@ class _MPMetadataHandler:
         features = metadata.get("features", {})
         # TODO
         ...
-
-
-def _av_is_video_format_equal(format0: av.VideoFormat, format1: av.VideoFormat):
-    return all((
-        format0.name == format1.name,
-        format0.width == format1.width,
-        format0.height == format1.height,
-    ))
 
 
 class MPDataset(Generic[TimeT, FeatureNameT]):
@@ -205,6 +198,24 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
     
     def __exit__(self, *_):
         self.close()
+
+    # TODO 
+    def close(self):
+        container = self._av_container
+        match container:
+            case av.container.OutputContainer():
+                for stream in container.streams:
+                    match stream:
+                        case av.VideoStream() | av.AudioStream():
+                            for packet in stream.encode():
+                                container.mux(packet)
+                        case av.stream.DataStream():
+                            continue
+                container.close()
+            case av.container.InputContainer():
+                container.close()
+            case unknown:
+                raise ValueError(f"Impossible: {unknown}")
 
     @property
     def metadata(self) -> MPMetadata:
@@ -324,7 +335,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
                     # stream.height = frame.height
                     # stream.width = frame.width
                     # stream.format = frame.format
-                    if not _av_is_video_format_equal(stream.format, frame.format):
+                    if not av_is_video_format_equal(stream.format, frame.format):
                         if stream.codec.video_formats is not None:
                             format_best, _ = av.codec.find_best_pix_fmt_of_list(
                                 stream.codec.video_formats,
@@ -386,9 +397,108 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
                 )
             case unknown:
                 raise ValueError(f"Impossible: {unknown}")
+            
+    def _iter_frames(
+        self, 
+        streams: Iterable[av.stream.Stream] | None = None, 
+        # TODO
+        time: float | None = None, 
+        duration: float | None = None,
+    ):
+        # TODO
+        container = self._av_container
+        match container:
+            case av.container.InputContainer():
+                pass
+            case av.container.OutputContainer():
+                raise NotImplementedError(
+                    f"Reading data mid writing is not "
+                    f"a supported feature of {container!r}. "
+                    f"Call {self.__class__.open} after writing is finalized"
+                )
+            case unknown:
+                raise ValueError(f"Impossible: {unknown}")
+            
+        def _iter_frames_impl(
+            container: av.container.InputContainer, 
+            streams: Iterable[av.stream.Stream] | None = None,
+        ):
+            for packet in container.demux(
+                streams=(
+                    [stream.index for stream in streams] 
+                    if streams is not None else 
+                    None
+                )
+            ):
+                stream = packet.stream
+                match stream:
+                    case av.VideoStream():
+                        try:
+                            for frame in packet.decode():
+                                assert isinstance(frame, av.VideoFrame)
+                                yield stream, frame
+                        except av.error.EOFError:
+                            pass
+                    case av.AudioStream():
+                        # TODO !!!
+                        ...
+                    case av.stream.DataStream():
+                        yield stream, packet
+                    case _:
+                        # TODO
+                        pass
+            
+        # TODO
+        if time is not None:
+            container.seek(int(round(time * av.time_base)), backward=True, any_frame=False)
 
-    # TODO
-    def get(self, time: ... = None, duration: ... = None):
+        # TODO
+        initial_times_by_stream = dict()
+
+        for stream, frame in _iter_frames_impl(container, streams=streams):
+            # TODO
+            if frame.pts is None:
+                continue
+            if frame.time_base is None:
+                # TODO
+                raise NotImplementedError("TODO")
+            
+            frame_time = frame.pts * frame.time_base
+            if time is not None:
+                if frame_time < time:
+                    continue
+
+            if duration is not None:
+                initial_times_by_stream.setdefault(stream, frame_time)
+                if frame_time - initial_times_by_stream[stream] >= duration:
+                    break
+
+            yield stream, frame_time, frame
+
+    def _iter_frames_by_feature(
+        self,
+        # TODO
+        time: float | None = None, 
+        duration: float | None = None,
+    ):
+        features_by_stream = {
+            self._av_container.streams[feature["index"]]: (feature_key, feature)
+            for feature_key, feature in self.metadata["features"].items()
+        }
+
+        for stream, frame_time, frame in self._iter_frames(
+            streams=features_by_stream.keys(),
+            time=time,
+            duration=duration,
+        ):
+            feature_key, _ = features_by_stream[stream]
+            yield feature_key, frame_time, frame
+    
+    def get(
+        self, 
+        time: float | None = None, 
+        duration: float | None = None,
+    ):
         r"""
         Get one or more frames from this dataset.
 
@@ -405,100 +515,16 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
         """
 
         # TODO
-        container = self._av_container
-        match container:
-            case av.container.InputContainer():
-                pass
-            case av.container.OutputContainer():
-                raise NotImplementedError(
-                    f"Reading data mid writing is not "
-                    f"a supported feature of {container!r}. "
-                    f"Call {self.__class__.open} after writing is finalized"
-                )
-            case unknown:
-                raise ValueError(f"Impossible: {unknown}")
-            
-        # TODO
         frames_by_feature = collections.defaultdict(SortedDict)
-        initial_times_by_feature = dict()
-        match duration:
-            case dict():
-                durations_by_feature = dict(duration)
-            case _:
-                durations_by_feature = collections.defaultdict(lambda duration=duration: duration)
+
+        for feature_key, frame_time, frame in self._iter_frames_by_feature(
+            time=time,
+            duration=duration,
+        ):
+            # TODO
+            frames_by_feature[feature_key][frame_time] = frame
 
         features = self.metadata["features"]
-        features_by_index = dict[int, tuple[FeatureNameT, MPFeatureMetadata]]()
-        for feature_key, feature_metadata in features.items():
-            features_by_index[feature_metadata["index"]] = (feature_key, feature_metadata)
-
-        # TODO
-        match time:
-            case None:
-                # TODO
-                time = 0.
-            case "last":
-                time = None
-            case _:
-                pass
-
-        # TODO
-        if time is not None:
-            # TODO
-            container.seek(int(round(time * av.time_base)), backward=True, any_frame=False)
-
-        for packet in container.demux(
-            streams=[
-                feature["index"]
-                for _, (_, feature) in features_by_index.items()
-            ],
-        ):
-            if not packet.stream.index in features_by_index:
-                raise RuntimeError("Impossible")
-            feature_key, _ = features_by_index[packet.stream.index]
-
-            frames = list[av.frame.Frame | av.Packet]()
-
-            match packet.stream:
-                case av.VideoStream():
-                    try:
-                        for frame in packet.decode():
-                            assert isinstance(frame, av.VideoFrame)
-                            frames.append(frame)
-                    except av.error.EOFError:
-                        pass
-                case av.AudioStream():
-                    # TODO !!!
-                    ...
-                case av.stream.DataStream():
-                    # if packet.pts is None:
-                    #     # TODO
-                    #     continue
-                    frames.append(packet)
-                case _:
-                    # TODO
-                    pass
-
-            for frame in frames:
-                # TODO
-                if frame.pts is None:
-                    continue
-                if frame.time_base is None:
-                    # TODO
-                    raise NotImplementedError("TODO")
-                frame_time = frame.pts * frame.time_base
-                if time is not None:
-                    if frame_time < time:
-                        continue
-                # TODO
-                duration = durations_by_feature[feature_key]
-                if duration is not None:
-                    if feature_key not in initial_times_by_feature:
-                        initial_times_by_feature[feature_key] = frame_time
-                    if frame_time - initial_times_by_feature[feature_key] >= duration:
-                        break
-                # TODO
-                frames_by_feature[feature_key][frame_time] = frame
 
         time_result = {
             feature_key: [
@@ -523,20 +549,65 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
 
         return data_result, time_result
 
-    # TODO 
-    def close(self):
-        container = self._av_container
-        match container:
-            case av.container.OutputContainer():
-                for stream in container.streams:
-                    match stream:
-                        case av.VideoStream() | av.AudioStream():
-                            for packet in stream.encode():
-                                container.mux(packet)
-                        case av.stream.DataStream():
-                            continue
-                container.close()
-            case av.container.InputContainer():
-                container.close()
-            case unknown:
-                raise ValueError(f"Impossible: {unknown}")
+    @dataclasses.dataclass
+    class _PendingItem:
+        value: MPData = dataclasses.field(default_factory=MPData)
+        num_reordered_frames: int = 0
+
+    def items(
+        self, 
+        time: float | None = None, 
+        duration: float | None = None,
+    ) -> Iterable[tuple[TimeT, MPData]]:
+        r"""
+        TODO doc
+        """
+        
+        frame_datas_pending = TimeQueue[fractions.Fraction, MPDataset._PendingItem](
+            default_factory=MPDataset._PendingItem,
+        )
+
+        features = self.metadata["features"]
+        
+        num_reordered_frames_max = 0
+        for stream in self._av_streams.values():
+            num_reordered_frames_max += (
+                av_compute_num_reordering_frames(stream)
+                or
+                0
+            )
+
+        for feature_key, frame_time, frame in self._iter_frames_by_feature(
+            time=time,
+            duration=duration,
+        ):
+            feature = features[feature_key]
+            frame_data = self._handler.load(frame, data_type=feature["type"])
+            frame_datas_pending[frame_time].value[feature_key] = frame_data
+
+            if len(frame_datas_pending) <= 0:
+                continue
+
+            def done_key(time: TimeT, data: MPDataset._PendingItem):
+                if data.value.keys() == features.keys():
+                    return True
+                
+                if data.num_reordered_frames > num_reordered_frames_max:
+                    return True
+                
+                # TODO 
+                if frame_time - time > 0:
+                    data.num_reordered_frames += 1            
+
+                return False
+
+            result = frame_datas_pending.pop(done_key=done_key)
+            if result is not None:
+                # TODO
+                time, data = result
+                yield time, data.value
+
+        # NOTE drain pending frames
+        while len(frame_datas_pending) > 0:
+            time, data = frame_datas_pending.pop()
+            yield time, data.value

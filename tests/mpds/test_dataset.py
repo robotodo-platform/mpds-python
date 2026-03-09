@@ -26,19 +26,36 @@ class TestMPDataset:
                 }
             },
         ) as dataset:
+            items = list()
+
             for time_s in range(10):
-                dataset.add(
-                    time=time_s,
-                    data={
+                items.append((
+                    time_s,
+                    {
                         "sample_image": numpy.full((2, 2, 3), time_s % 255, dtype=numpy.uint8),
                         "sample_json": {"count": time_s},
                         "sample_tensor": time_s,
                     }, 
+                ))
+
+                use_partial_data = True
+                if use_partial_data:
+                    items.append((
+                        time_s + .5,
+                        {
+                            "sample_image": numpy.full((2, 2, 3), time_s % 255, dtype=numpy.uint8),
+                        }, 
+                    ))
+
+            for time, data in items:
+                dataset.add(
+                    time=time,
+                    data=data, 
                 )
 
         with MPDataset.open(buffer) as dataset:
             for time_s in range(10):
-                data, time = dataset.get(time=time_s, duration=1)
+                data, time = dataset.get(time=time_s, duration=.5)
 
                 [image_time] = time["sample_image"]
                 [json_time] = time["sample_json"]
@@ -66,3 +83,8 @@ class TestMPDataset:
                     desired=time_s,
                 )
 
+            # TODO
+            numpy.testing.assert_equal(
+                actual=list(dataset.items(time=0.)),
+                desired=items,
+            )

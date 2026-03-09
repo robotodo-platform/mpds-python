@@ -26,6 +26,9 @@ dependencies = [
 test = [
     "pytest", 
 ]
+benchmark = [
+    "prefixed",
+]
 lint = [
     "ruff",
 ]
