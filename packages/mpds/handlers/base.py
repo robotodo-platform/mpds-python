@@ -7,7 +7,6 @@ from typing import TypeVar, Generic
 import av
 import av.stream
 import av.container
-import av.subtitles.stream
 import av.frame
 
 

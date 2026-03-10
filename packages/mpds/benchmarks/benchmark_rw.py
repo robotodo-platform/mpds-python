@@ -5,6 +5,7 @@ import dataclasses
 
 import numpy
 import prefixed
+from mpds.device import mp_use_device, mp_devices_available
 from mpds.dataset import MPDataset
 from mpds.benchmarks.utils import BenchmarkTimer
 
@@ -43,7 +44,7 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
             }
         },
     ) as dataset:
-        for time_s in range(1_000):
+        for time_s in range(config.num_frames):
             noise = numpy.asarray(
                 numpy.random.randint(0, 255, size=(*config.image_resolution, 3)), 
                 dtype=numpy.uint8,
@@ -63,6 +64,11 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
         with benchmark_timer.mark("mpds/read_seq/oneshot"):
             dataset.get(time=0.)
 
+        # TODO
+        for time in numpy.linspace(0., float(dataset.duration or 0)):
+            with benchmark_timer.mark("mpds/read_seq/per_window_10s"):
+                dataset.get(time=time, duration=10.)
+
         iter_items = dataset.items(time=0.)
         while True:
             try: 
@@ -78,21 +84,24 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
 
 
 if __name__ == "__main__":
-    configs = [
-        BenchmarkConfig(
-            image_type="video/ffv1",
-            image_resolution=(224, 224),
-        ),
-        BenchmarkConfig(
-            image_type="video/h264",
-            image_resolution=(224, 224),
-        ),
-    ]
+    for device in mp_devices_available():
+        print(f"device: {device}")
+        with mp_use_device(device):
+            configs = [
+                BenchmarkConfig(
+                    image_type="video/ffv1",
+                    image_resolution=(224, 224),
+                ),
+                BenchmarkConfig(
+                    image_type="video/h264",
+                    image_resolution=(224, 224),
+                ),
+            ]
 
-    for config in configs:
-        print(f"benchmarking: {config}")
-        benchmark_results = benchmark(config=config)
-        print(f"- storage: {prefixed.Float(benchmark_results.usage_buf_nbytes):.2h}bytes")
-        print(f"- timing:")
-        for line in benchmark_results.timer.describe():
-            print(f"  - {line}")
+            for config in configs:
+                print(f"benchmarking: {config}")
+                benchmark_results = benchmark(config=config)
+                print(f"- storage: {prefixed.Float(benchmark_results.usage_buf_nbytes):.2h}bytes")
+                print(f"- timing:")
+                for line in benchmark_results.timer.describe():
+                    print(f"  - {line}")

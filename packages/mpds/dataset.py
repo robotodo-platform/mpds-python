@@ -21,19 +21,19 @@ import av.error
 from sortedcontainers import SortedDict
 from mpds.handlers.base import ProtoHandler, UnsupportedType
 from mpds.handlers.default import handler
-# TODO
+from mpds.device import mp_use_device
 from mpds.utils.time_queue import TimeQueue
 from mpds.utils.av import av_is_video_format_equal, av_compute_num_reordering_frames
 
 
-TimeT = TypeVar("TimeT", bound=float)
-FeatureNameT = TypeVar("FeatureNameT", bound=str)
-FeatureDataT = TypeVar("FeatureDataT")
+MPTimeT = TypeVar("MPTimeT", float, fractions.Fraction)
+MPFeatureNameT = TypeVar("MPFeatureNameT", bound=str)
+MPFeatureDataT = TypeVar("MPFeatureDataT")
 
 
 MPMetadata = TypedDict("MPMetadata", {
     "version": str,
-    "features": dict[FeatureNameT, "MPFeatureMetadata"],
+    "features": dict[MPFeatureNameT, "MPFeatureMetadata"],
 }, total=False)
 
 
@@ -43,28 +43,7 @@ MPFeatureMetadata = TypedDict("MPFeatureMetadata", {
 }, total=False)
 
 
-MPData = dict[FeatureNameT, FeatureDataT]
-
-
-# TODO
-# class ProtoMPDataset(abc.ABC, Generic[TimeT]):
-#     # TODO private
-#     # @property
-#     # @abc.abstractmethod
-#     # def metadata(self) -> MPMetadata:
-#     #     ...
-
-#     @abc.abstractmethod
-#     async def set(self, time: TimeT, data: MPData):
-#         ...
-
-#     @abc.abstractmethod
-#     async def get(self, time: TimeT) -> MPData:
-#         ...
-
-#     @abc.abstractmethod
-#     async def stream(self, time: TimeT | None = None) -> Iterable[tuple[float, MPData]]:
-#         ...
+MPData = dict[MPFeatureNameT, MPFeatureDataT]
 
 
 class _MPMetadataHandler:
@@ -93,13 +72,15 @@ class _MPMetadataHandler:
         ...
 
 
-class MPDataset(Generic[TimeT, FeatureNameT]):
+class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
+    default_handler = handler
+
     @classmethod
     def create(
         cls, 
         resource: str | IO,
         metadata: MPMetadata,
-        handler: ProtoHandler = handler,
+        handler: ProtoHandler = default_handler,
     ):
         r"""
         Create the dataset.
@@ -111,7 +92,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
             Metadata describing the dataset, including the features and their types.
         :param handler:
             Handler to use for encoding and decoding feature data. 
-            The default handler :obj:`handler` if unspecified.
+            The default handler :obj:`default_handler` if unspecified.
         :returns:
             The created dataset.
         """
@@ -125,6 +106,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
             options={
                 "movflags": "+use_metadata_tags",
             },
+            hwaccel=mp_use_device._hwaccel,
         )
 
         metadata = copy.deepcopy(metadata)
@@ -163,7 +145,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
     def open(
         cls,
         resource: str | IO,
-        handler: ProtoHandler = handler,
+        handler: ProtoHandler = default_handler,
     ):
         r"""
         Open an existing dataset.
@@ -173,12 +155,17 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
             of the dataset to open (e.g. ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``).
         :param handler:
             Handler to use for encoding and decoding feature data. 
-            The default handler :obj:`handler` if unspecified.
+            The default handler :obj:`default_handler` if unspecified.
         :returns:
             The opened dataset.
         """
 
-        container = av.open(resource, mode="r", format="mp4")
+        container = av.open(
+            resource, 
+            mode="r", 
+            format="mp4",
+            hwaccel=mp_use_device._hwaccel,
+        )
         # TODO    
         return cls(
             _av_container=container,
@@ -230,7 +217,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
     def _av_streams(self):
         metadata = self.metadata
 
-        result = dict[FeatureNameT, av.stream.Stream]()
+        result = dict[MPFeatureNameT, av.stream.Stream]()
         # TODO
         assert "features" in metadata
         for feature_key, feature in metadata["features"].items():
@@ -242,7 +229,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
 
         return result
 
-    def add(self, data: MPData, time: TimeT | None = None):
+    def add(self, data: MPData, time: MPTimeT | None = None):
         r"""
         Add one frame to this dataset.
 
@@ -558,7 +545,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
         self, 
         time: float | None = None, 
         duration: float | None = None,
-    ) -> Iterable[tuple[TimeT, MPData]]:
+    ) -> Iterable[tuple[MPTimeT, MPData]]:
         r"""
         TODO doc
         """
@@ -588,7 +575,7 @@ class MPDataset(Generic[TimeT, FeatureNameT]):
             if len(frame_datas_pending) <= 0:
                 continue
 
-            def done_key(time: TimeT, data: MPDataset._PendingItem):
+            def done_key(time: MPTimeT, data: MPDataset._PendingItem):
                 if data.value.keys() == features.keys():
                     return True
                 
