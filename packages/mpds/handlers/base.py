@@ -42,6 +42,7 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
         self, 
         data_type: str,
         container: av.container.Container | None = None,
+        compression: float | None = None,
     ) -> tuple[str | None, dict] | UnsupportedType:
         ...
 

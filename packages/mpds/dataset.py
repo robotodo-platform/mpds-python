@@ -31,16 +31,24 @@ MPFeatureNameT = TypeVar("MPFeatureNameT", bound=str)
 MPFeatureDataT = TypeVar("MPFeatureDataT")
 
 
-MPMetadata = TypedDict("MPMetadata", {
-    "version": str,
-    "features": dict[MPFeatureNameT, "MPFeatureMetadata"],
-}, total=False)
+MPMetadata = TypedDict(
+    "MPMetadata", 
+    {
+        "version": str,
+        "features": dict[MPFeatureNameT, "MPFeatureMetadata"],
+    }, 
+    total=False,
+)
 
 
-MPFeatureMetadata = TypedDict("MPFeatureMetadata", {
-    "index": int,
-    "type": str,
-}, total=False)
+MPFeatureMetadata = TypedDict(
+    "MPFeatureMetadata", 
+    {
+        "index": int,
+        "type": str,
+    }, 
+    total=False,
+)
 
 
 MPData = dict[MPFeatureNameT, MPFeatureDataT]
@@ -79,7 +87,9 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
     def create(
         cls, 
         resource: str | IO,
-        metadata: MPMetadata,
+        metadata: MPMetadata[MPFeatureNameT],
+        time_base: MPTimeT | dict[MPFeatureNameT, MPTimeT] | None = None,
+        compression: float | dict[MPFeatureNameT, float] | None = None,
         handler: ProtoHandler = default_handler,
     ):
         r"""
@@ -87,9 +97,27 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
         :param resource: 
             URL, path, or buffer referencing the underlying storage resource 
-            of the created dataset (e.g. ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``).
+            of the created dataset.
+            For example, ``"udp://localhost:1234"``, 
+            ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``, etc.
         :param metadata:
             Metadata describing the dataset, including the features and their types.
+            TODO doc
+        :param time_base:
+            Time base of the dataset (Unit: frames per second), 
+            which determines the timing accuracy of the frames in the dataset.
+            For example, if the times passed to :obj:`add` are all multiples 
+            of 1/30, then a time base of 1/30 is sufficient to represent 
+            the timing of the frames without loss of accuracy.
+            If unspecified, the default time base of the handler and codec will be used.
+        :param compression:
+            Compression level of the dataset (Unit: percent), 
+            which determines the trade-off between the size of the dataset and
+            the quality of the frames in the dataset.
+            The value should be between 0 and 1, where 0 means no compression (i.e. best quality) 
+            and 1 means maximum compression (i.e. worst quality).
+            If unspecified, the default compression level of the handler and codec will be used.
+            The statistical distribution of such value depends on the handler and codec used for each feature.
         :param handler:
             Handler to use for encoding and decoding feature data. 
             The default handler :obj:`default_handler` if unspecified.
@@ -113,9 +141,30 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
         # TODO
         metadata.setdefault("version", "1.0.0")
-        for _, feature in metadata["features"].items():
-            # TODO support options
-            match handler.resolve_codec(data_type=feature["type"], container=container):
+        for feature_key, feature in metadata["features"].items():
+            stream_compression = None
+            match compression:
+                case dict():
+                    stream_compression = compression.get(feature_key, None)
+                case _:
+                    stream_compression = compression
+            # TODO warn if clipped
+            if stream_compression is not None:
+                stream_compression = max(0., min(1., stream_compression))
+
+            stream_time_base = None
+            match time_base:
+                case dict():
+                    stream_time_base = time_base.get(feature_key, None)
+                case _:
+                    stream_time_base = time_base
+
+            # TODO support options? necesito? use ._av_streams[...].options directly?
+            match handler.resolve_codec(
+                data_type=feature["type"], 
+                container=container,
+                compression=stream_compression,
+            ):
                 case UnsupportedType():
                     raise NotImplementedError(f"TODO: {feature}")
                 case None, options:
@@ -126,11 +175,14 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
                 case codec_name, options:
                     stream = container.add_stream(
                         codec_name=codec_name,
-                        # TODO ? rate=30,
                         options=options,
                     )
                 case unknown:
                     raise ValueError(f"Invalid resolved codec and options: {unknown}")
+
+            if stream_time_base is not None:
+                stream.time_base = stream_time_base
+
             feature["index"] = stream.index
 
         container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
@@ -188,6 +240,13 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
     # TODO 
     def close(self):
+        r"""
+        Close the opened/created dataset 
+        and release any resources associated with it.
+        Oftentimes this is necessary to finalize 
+        the writing of the dataset (and make it available for reading).
+        """
+
         container = self._av_container
         match container:
             case av.container.OutputContainer():
@@ -249,7 +308,8 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
                 if not float(pts).is_integer():
                     warnings.warn(
                         f"Time {time} not divisible by time base {time_base}, "
-                        f"timing accuracy may suffer: {pts}"
+                        f"timing accuracy may suffer: {pts}. "
+                        f"Create a new dataset with a compatible time base"
                     )
             return int(round(pts))
 

@@ -2,6 +2,7 @@
 
 import io
 import dataclasses
+import fractions
 
 import numpy
 import prefixed
@@ -13,8 +14,10 @@ from mpds.benchmarks.utils import BenchmarkTimer
 @dataclasses.dataclass
 class BenchmarkConfig:
     num_frames: int = 1_000
+    time_base: fractions.Fraction = fractions.Fraction(1, 30)
     image_type: str = "video/ffv1"
     image_resolution: tuple[int, int] = (224, 224)
+    compression: float | None = None
 
 
 @dataclasses.dataclass
@@ -43,6 +46,8 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
                 }
             }
         },
+        time_base=config.time_base,
+        compression=config.compression,
     ) as dataset:
         for time_s in range(config.num_frames):
             noise = numpy.asarray(
@@ -52,7 +57,7 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
 
             with benchmark_timer.mark("mpds/write_seq/per_frame"):
                 dataset.add(
-                    time=time_s,
+                    time=config.time_base * time_s,
                     data={
                         "sample_image": noise,
                         "sample_json": {"count": time_s},
@@ -91,10 +96,17 @@ if __name__ == "__main__":
                 BenchmarkConfig(
                     image_type="video/ffv1",
                     image_resolution=(224, 224),
+                    # compression=0.,
                 ),
                 BenchmarkConfig(
                     image_type="video/h264",
                     image_resolution=(224, 224),
+                    # compression=0.,
+                ),
+                BenchmarkConfig(
+                    image_type="video/h265",
+                    image_resolution=(224, 224),
+                    # compression=0.,
                 ),
             ]
 

@@ -24,6 +24,7 @@ class VideoHandler(ProtoHandler):
         self, 
         data_type: str, 
         container: av.container.Container | None = None,
+        compression: float | None = None,
     ):
         match mimeparse.parse_mime_type(data_type):
             case "video", "*" | "" | None, _:
@@ -39,9 +40,15 @@ class VideoHandler(ProtoHandler):
                 # TODO
                 return UnsupportedType()
             case "video", "h264", _:
-                return "h264", {}
+                options = {}
+                if compression is not None:
+                    options["crf"] = str(int(compression * 51))
+                return "h264", options
             case "video", "h265", _:
-                return "hevc", {}
+                options = {}
+                if compression is not None:
+                    options["crf"] = str(int(compression * 51))
+                return "hevc", options
             case "video", "ffv1", _:
                 return "ffv1", {}
             case unknown:
