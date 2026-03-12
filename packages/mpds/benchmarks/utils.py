@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
-import os
 import contextlib
 import collections
 import time
 import statistics
 from typing import Hashable
 
-import prefixed
+from mpds.benchmarks import _requirements
+with _requirements.check_imports():
+    import prefixed
 
 
 class BenchmarkTimer:

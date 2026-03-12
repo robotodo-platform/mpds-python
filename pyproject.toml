@@ -17,6 +17,8 @@ dependencies = [
     "numpy",
     "av>=16,<17",
     "python-mimeparse",
+    "bidict",
+    "intervaltree",
     "sortedcontainers",
     # TODO make optional
     "pillow",

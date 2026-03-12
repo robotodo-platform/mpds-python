@@ -2,20 +2,19 @@
 
 import queue
 from fractions import Fraction
-from decimal import Decimal
 from typing import Callable, Generic, TypeVar
 
 from sortedcontainers import SortedDict
 
 
-_TimeLike = float | Decimal | Fraction
+TimeFrameQueueTimeLike = int | float | Fraction
 
-_TimeKeyT = TypeVar("_TimeKeyT", bound=_TimeLike)
-_ValueT = TypeVar("_ValueT")
+_TimeFrameQueueTimeT = TypeVar("_TimeFrameQueueTimeT", bound=TimeFrameQueueTimeLike)
+_TimeFrameQueueFrameT = TypeVar("_TimeFrameQueueFrameT")
 
 
 # TODO
-class TimeQueue(Generic[_TimeKeyT, _ValueT]):
+class TimeFrameQueue(Generic[_TimeFrameQueueTimeT, _TimeFrameQueueFrameT]):
     """
     TODO doc
 
@@ -33,12 +32,12 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
 
     def __init__(
         self, 
-        tolerance: _TimeKeyT = Fraction(0),
-        default_factory: Callable[[], _ValueT] | None = None,
+        tolerance: _TimeFrameQueueTimeT = Fraction(0),
+        default_factory: Callable[[], _TimeFrameQueueFrameT] | None = None,
     ):
         self._tolerance = Fraction(tolerance)
         self._default_factory = default_factory
-        self._by_time = SortedDict[Fraction, _ValueT]()
+        self._by_time = SortedDict[Fraction, _TimeFrameQueueFrameT]()
 
     def __len__(self) -> int:
         return len(self._by_time)
@@ -73,7 +72,7 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
 
         return best_key
 
-    def __getitem__(self, time_approx: _TimeKeyT) -> _ValueT:
+    def __getitem__(self, time_approx: _TimeFrameQueueTimeT) -> _TimeFrameQueueFrameT:
         """
         TODO doc
 
@@ -90,7 +89,7 @@ class TimeQueue(Generic[_TimeKeyT, _ValueT]):
             self._by_time[nearest_key] = self._default_factory()
         return self._by_time[nearest_key]
 
-    def pop(self, done_key: Callable[[_TimeKeyT, _ValueT], bool] | None = None) -> tuple[_TimeKeyT, _ValueT]:
+    def pop(self, done_key: Callable[[_TimeFrameQueueTimeT, _TimeFrameQueueFrameT], bool] | None = None) -> tuple[_TimeFrameQueueTimeT, _TimeFrameQueueFrameT]:
         """
         TODO doc
 

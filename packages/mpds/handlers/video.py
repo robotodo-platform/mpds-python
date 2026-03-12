@@ -86,5 +86,28 @@ class VideoHandler(ProtoHandler):
         return frame
     
     def load(self, data_encoded: av.VideoFrame, data_type: str):
+        # TODO FIXME perf: this is very slow
         # TODO FIXME pyav round-trips to rgb
         return data_encoded.to_image()
+    
+    def save_many(self, data, data_type):
+        result = []
+        for item in data:
+            item_encoded = self.save(item, data_type=data_type)
+            match item_encoded:
+                case UnsupportedType():
+                    return Unsupported
+                case _:
+                    result.append(item_encoded)
+        return result
+
+    def load_many(self, data_encoded, data_type):
+        result = []
+        for item_encoded in data_encoded:
+            item = self.load(item_encoded, data_type=data_type)
+            match item:
+                case UnsupportedType():
+                    return Unsupported
+                case _:
+                    result.append(item)
+        return result

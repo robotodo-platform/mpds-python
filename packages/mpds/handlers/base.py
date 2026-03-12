@@ -17,11 +17,10 @@ class UnsupportedType:
 Unsupported = UnsupportedType()
 
 
+MaybeAVFrame = av.Packet | av.AudioFrame | av.VideoFrame
+
+
 _DataT = TypeVar("_DataT")
-# TODO
-EncodedData = av.Packet | av.AudioFrame | av.VideoFrame
-
-
 class ProtoHandler(Generic[_DataT], abc.ABC):
     # TODO
     supported_data_types: list[str]
@@ -47,19 +46,19 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
         ...
 
     @abc.abstractmethod
-    def save(self, data: _DataT, data_type: str) -> EncodedData | UnsupportedType:
+    def save(self, data: _DataT, data_type: str) -> MaybeAVFrame | UnsupportedType:
         ...
 
     @abc.abstractmethod
-    def load(self, data_encoded: EncodedData, data_type: str) -> _DataT | UnsupportedType:
+    def load(self, data_encoded: MaybeAVFrame, data_type: str) -> _DataT | UnsupportedType:
         ...
 
-    # TODO
+    # TODO 
     # @abc.abstractmethod
-    # def save_many(self, data: _DataT, data_type: str) -> list[EncodedData] | UnsupportedType:        
+    # def save_many(self, data: _DataT, data_type: str) -> list[MaybeAVFrame] | UnsupportedType:
     #     ...
 
     # @abc.abstractmethod
-    # def load_many(self, data_encoded: list[EncodedData], data_type: str) -> _DataT | UnsupportedType:
+    # def load_many(self, data_encoded: list[MaybeAVFrame], data_type: str) -> _DataT | UnsupportedType:
     #     ...
 

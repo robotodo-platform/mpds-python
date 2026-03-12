@@ -4,11 +4,13 @@ import io
 import dataclasses
 import fractions
 
-import numpy
-import prefixed
-from mpds.device import mp_use_device, mp_devices_available
-from mpds.dataset import MPDataset
-from mpds.benchmarks.utils import BenchmarkTimer
+from mpds.benchmarks import _requirements
+with _requirements.check_imports():
+    import numpy
+    import prefixed
+    from mpds.device import mp_use_device, mp_devices_available
+    from mpds.dataset import MPDataset
+    from mpds.benchmarks.utils import BenchmarkTimer
 
 
 @dataclasses.dataclass
@@ -24,6 +26,14 @@ class BenchmarkConfig:
 class BenchmarkResult:
     timer: BenchmarkTimer
     usage_buf_nbytes: int
+
+    def describe(self) -> str:
+        with io.StringIO() as output:
+            print(f"- storage: {prefixed.Float(self.usage_buf_nbytes):.2h}bytes", file=output)
+            print(f"- timing:", file=output)
+            for line in self.timer.describe():
+                print(f"  - {line}", file=output)
+            return output.getvalue()
 
 
 def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
@@ -88,16 +98,11 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
     )
 
 
-if __name__ == "__main__":
+def benchmark_cli():
     for device in mp_devices_available():
         print(f"device: {device}")
         with mp_use_device(device):
             configs = [
-                BenchmarkConfig(
-                    image_type="video/ffv1",
-                    image_resolution=(224, 224),
-                    # compression=0.,
-                ),
                 BenchmarkConfig(
                     image_type="video/h264",
                     image_resolution=(224, 224),
@@ -108,12 +113,18 @@ if __name__ == "__main__":
                     image_resolution=(224, 224),
                     # compression=0.,
                 ),
+                BenchmarkConfig(
+                    image_type="video/ffv1",
+                    image_resolution=(224, 224),
+                    # compression=0.,
+                ),                
             ]
 
             for config in configs:
                 print(f"benchmarking: {config}")
                 benchmark_results = benchmark(config=config)
-                print(f"- storage: {prefixed.Float(benchmark_results.usage_buf_nbytes):.2h}bytes")
-                print(f"- timing:")
-                for line in benchmark_results.timer.describe():
-                    print(f"  - {line}")
+                print(benchmark_results.describe())
+
+
+if __name__ == "__main__":
+    benchmark_cli()
