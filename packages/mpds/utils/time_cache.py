@@ -1,85 +1,145 @@
 # SPDX-License-Identifier: Apache-2.0
 
-import dataclasses
-from typing import Protocol, Generic, TypeVar, Any, Callable, Mapping
+import fractions
+from typing import NamedTuple, Iterator, Protocol, Generic, TypeVar, Any, Callable, Mapping, Iterable
 
-from sortedcontainers import SortedDict
+from sortedcontainers import SortedSet
 from intervaltree import Interval, IntervalTree
 
 
-_TimeFrameCacheTimeT = TypeVar("_TimeFrameCacheTimeT")
-_TimeFrameCacheFrameT = TypeVar("_TimeFrameCacheFrameT")
+TimeLike = int | float | fractions.Fraction
 
 
-@dataclasses.dataclass
-class TimeRange(Generic[_TimeFrameCacheTimeT]):
-    time: _TimeFrameCacheTimeT
-    duration: _TimeFrameCacheTimeT
+_DataT = TypeVar("_DataT")
 
 
-class _TimeFrameFactory(Protocol[_TimeFrameCacheTimeT, _TimeFrameCacheFrameT]):
-    def __call__(self, time_range: TimeRange) -> (
-        tuple[
-            TimeRange[_TimeFrameCacheTimeT],
-            Mapping[_TimeFrameCacheTimeT, _TimeFrameCacheFrameT],
-        ]
+class TimeFrame(Generic[_DataT], NamedTuple):
+    time: TimeLike
+    data: _DataT
+
+    def __hash__(self):
+        return hash(self.time)
+
+
+class TimeSegment(Generic[_DataT]):
+    __slots__ = ["_frames", "_begin", "_end"]
+
+    def __init__(
+        self, 
+        frames: Iterable[TimeFrame[_DataT]] | None = None,
+        begin: TimeLike | None = None,
+        end: TimeLike | None = None,
     ):
-        ...
+        # TODO fast path if already sorted?
+        self._frames = SortedSet[TimeFrame[_DataT]](frames, key=lambda frame: frame.time)
+        self._begin = begin
+        self._end = end
+
+    @property
+    def begin(self):
+        if self._begin is not None:
+            return self._begin
+        if len(self._frames) <= 0:
+            return None
+        return self._frames[0].time
+
+    @property
+    def end(self):
+        if self._end is not None:
+            return self._end
+        if len(self._frames) <= 0:
+            return None
+        # TODO this is closed interval
+        return self._frames[-1].time
+
+    def slice(self, begin: TimeLike | None = None, end: TimeLike | None = None):
+        return self.__class__(
+            frames=self._frames.irange_key(
+                min_key=begin, 
+                max_key=end, 
+                inclusive=(True, False),
+                # inclusive=(True, True),
+            )
+        )
+    
+    def update(self, *segments: "TimeSegment[_DataT]"):
+        self._frames.update(*(segment._frames for segment in segments))
+        return self
+    
+    def __iter__(self) -> Iterator[TimeFrame[_DataT]]:
+        return iter(self._frames)
 
 
-# TODO async, eviction
-class TimeFrameCache(Generic[_TimeFrameCacheTimeT, _TimeFrameCacheFrameT]):
+class TimeSegmentCache(Generic[_DataT]):
     def __init__(self):
-        self._segments = IntervalTree()
+        self._segment_intervaltree = IntervalTree()
+
+    class _SegmentFactory(Protocol[_DataT]):
+        def __call__(self, begin: TimeLike, end: TimeLike) -> TimeSegment[_DataT]:
+            ...
 
     def setdefault(
         self,
-        time_range: TimeRange[_TimeFrameCacheTimeT],
-        segment_factory: _TimeFrameFactory[_TimeFrameCacheTimeT, _TimeFrameCacheFrameT],
+        begin: TimeLike,
+        end: TimeLike,
+        segment_factory: _SegmentFactory[_DataT],
     ):
-        time = time_range.time
-        duration = time_range.duration
-
         missing_intervals, _ = _intervaltree_partition(
-            tree=self._segments, 
-            interval=Interval(begin=time, end=time + duration),
+            tree=self._segment_intervaltree, 
+            interval=Interval(begin=begin, end=end),
         )
         for missing_interval in missing_intervals:
             missing_interval: Interval
-            time_range_new, data_new = segment_factory(
-                TimeRange(
-                    time=missing_interval.begin,
-                    duration=missing_interval.end - missing_interval.begin,
+            missing_segment = segment_factory(
+                begin=missing_interval.begin,
+                end=missing_interval.end,
+            )
+            self._segment_intervaltree.add(
+                Interval(
+                    # TODO two srcs of truth not ideal
+                    begin=missing_segment.begin,
+                    end=missing_segment.end,
+                    data=missing_segment,
                 )
             )
-            self._segments.add(
-                Interval(
-                    begin=time_range_new.time,
-                    end=time_range_new.time + time_range_new.duration,
-                    data=data_new,
-                )                
-            )
 
-        complete_intervals = self._segments.overlap(
-            begin=time, 
-            end=time + duration,
+        complete_intervals = self._segment_intervaltree.overlap(
+            begin=begin, 
+            end=end,
         )
-        result = SortedDict()
+        complete_segments = []
         for complete_interval in complete_intervals:
             complete_interval: Interval
-            data = ...
-            match complete_interval.data:
-                case SortedDict() as data:
-                    data = data
-                case _:
-                    data = SortedDict(complete_interval.data)
-            for data_time in data.irange(
-                minimum=time, 
-                maximum=time + duration, 
-                inclusive=(True, False),
-            ):
-                result[data_time] = data[data_time]
-        return result
+            complete_segment: TimeSegment = complete_interval.data
+            complete_segments.append(
+                complete_segment.slice(begin=begin, end=end)
+            )
+        return TimeSegment().update(*complete_segments)
+    
+    def delete(
+        self,
+        begin: TimeLike | None = None,
+        end: TimeLike | None = None,
+    ):
+        def _interval_constructor(
+            begin, 
+            end, 
+            data: TimeSegment, 
+            # is_lower
+        ):
+            data_n = data.slice(begin=begin, end=end)
+            return Interval(
+                begin=data_n.begin,
+                end=data_n.end,
+                data=data_n,
+            )
+        # TODO
+        _intervaltree_chop(
+            tree=self._segment_intervaltree,
+            begin=begin,
+            end=end,
+            interval_constructor=_interval_constructor,
+        )
 
 
 def _intervaltree_partition(tree: IntervalTree, interval: Interval):
@@ -104,3 +164,51 @@ def _intervaltree_partition(tree: IntervalTree, interval: Interval):
         )
 
     return missing_intervals, existing_intervals
+
+
+class _IntervalConstructor(Protocol):
+    def __call__(self, begin: TimeLike, end: TimeLike) -> Interval:
+        ...
+
+
+def _intervaltree_chop(
+    tree: IntervalTree, 
+    begin: TimeLike | None, 
+    end: TimeLike | None, 
+    interval_constructor: _IntervalConstructor,
+):
+    """
+    TODO doc
+    """
+
+    if begin is None:
+        begin = tree.begin()
+    if end is None:
+        end = tree.end()
+
+    insertions = set()
+    begin_hits = [iv for iv in tree.at(begin) if iv.begin < begin]
+    end_hits = [iv for iv in tree.at(end) if iv.end > end]
+
+    for iv in begin_hits:
+        interval_n = interval_constructor(
+            iv.begin,
+            begin,
+            iv.data,
+            # is_lower=True,
+        )
+        insertions.add(interval_n)
+
+    for iv in end_hits:
+        interval_n = interval_constructor(
+            end, 
+            iv.end,
+            iv.data,
+            # is_lower=False,
+        )
+        insertions.add(interval_n)
+
+    tree.remove_envelop(begin, end)
+    tree.difference_update(begin_hits)
+    tree.difference_update(end_hits)
+    tree.update(insertions)

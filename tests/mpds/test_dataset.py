@@ -64,12 +64,9 @@ class TestMPDataset:
                     # TODO randomize durations
                     data, time = dataset.get(time=time_s, duration=.5)
 
-                    [image_time] = time["sample_image"]
-                    [json_time] = time["sample_json"]
-                    [tensor_time] = time["sample_tensor"]
-                    assert image_time == time_s
-                    assert json_time == time_s
-                    assert tensor_time == time_s
+                    assert time["sample_image"] == [time_s]
+                    assert time["sample_json"] == [time_s]
+                    assert time["sample_tensor"] == [time_s]
 
                     [image_data] = data["sample_image"]
                     [json_data] = data["sample_json"]

@@ -10,7 +10,7 @@ import collections
 import dataclasses
 import functools
 from types import MappingProxyType
-from typing import IO, Generic, Iterable, TypedDict, TypeVar, Generic
+from typing import IO, Any, Generic, Protocol, TypedDict, TypeVar, Generic
 
 import semver
 import av
@@ -20,12 +20,10 @@ import av.codec
 import av.frame
 import av.error
 import bidict
-from sortedcontainers import SortedDict
 from mpds.handlers.base import ProtoHandler, UnsupportedType
 from mpds.handlers.default import handler
 from mpds.device import mp_use_device
-# from mpds.utils.time_cache import TimeFrameCache
-from mpds.utils.time_cache import TimeRange, TimeFrameCache
+from mpds.utils.time_cache import TimeFrame, TimeSegment, TimeSegmentCache
 from mpds.utils.av import av_is_video_format_equal, av_iter_frames
 
 
@@ -37,26 +35,65 @@ MPFeatureDataT = TypeVar("MPFeatureDataT")
 
 
 MPMetadata = TypedDict(
-    "MPMetadata", 
+    "MPMetadata",
     {
         "version": str,
         "features": dict[MPFeatureNameT, "MPFeatureMetadata"],
-    }, 
+    },
     total=False,
 )
 
 
 MPFeatureMetadata = TypedDict(
-    "MPFeatureMetadata", 
+    "MPFeatureMetadata",
     {
         "index": int,
         "type": str,
-    }, 
+    },
     total=False,
 )
 
 
 MPData = dict[MPFeatureNameT, MPFeatureDataT]
+
+
+class MPPrefetchPolicy(Protocol):
+    def __call__(
+        self,
+        begin: MPTimeT,
+        end: MPTimeT,
+    ) -> tuple[MPTimeT, MPTimeT]: 
+        r"""
+        TODO doc
+        """
+        ...
+
+
+class MPEvictionPolicy(Protocol):
+    def __call__(
+        self,
+        begin: MPTimeT,
+        end: MPTimeT,
+    ) -> tuple[MPTimeT, MPTimeT]: 
+        r"""
+        TODO doc
+        """
+        ...
+
+
+# TODO
+@dataclasses.dataclass
+class MPReadCacheContext:
+    @functools.cached_property
+    def _frame_cache(self):
+        return TimeSegmentCache[MPData]()
+
+    eviction_policy: MPEvictionPolicy | None = None
+    prefetch_policy: MPPrefetchPolicy | None = None
+
+    # TODO
+    # def prune(self):
+    #     ...
 
 
 class _MPMetadataHandler:
@@ -98,7 +135,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
     @classmethod
     def create(
-        cls, 
+        cls,
         resource: str | IO,
         metadata: MPMetadata[MPFeatureNameT],
         time_base: MPTimeT | dict[MPFeatureNameT, MPTimeT] | None = None,
@@ -108,27 +145,27 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         r"""
         Create the dataset.
 
-        :param resource: 
-            URL, path, or buffer referencing the underlying storage resource 
+        :param resource:
+            URL, path, or buffer referencing the underlying storage resource
             of the created dataset.
-            For example, ``"udp://localhost:1234"``, 
+            For example, ``"udp://localhost:1234"``,
             ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``, etc.
         :param metadata:
             Metadata describing the dataset, including the features and their types.
             TODO doc
         :param time_base:
-            Time base of the dataset (Unit: frames per second), 
+            Time base of the dataset (Unit: frames per second),
             which determines the timing accuracy of the frames in the dataset;
             If unspecified, the default time base of the handler and codec will be used.
-            For example, if the times passed to :obj:`add` are all multiples 
-            of 1/30, then a time base of 1/30 is sufficient to represent 
+            For example, if the times passed to :obj:`add` are all multiples
+            of 1/30, then a time base of 1/30 is sufficient to represent
             the timing of the frames without loss of accuracy.
         :param compression:
-            Compression level of the dataset (Unit: percent), 
+            Compression level of the dataset (Unit: percent),
             which determines the trade-off between the size of the dataset and
             the quality of the frames in the dataset;
             If unspecified, the default compression level of the handler will be used.
-            The value should be between 0 and 1, where 0 means no compression (i.e. best quality) 
+            The value should be between 0 and 1, where 0 means no compression (i.e. best quality)
             and 1 means maximum compression (i.e. worst quality).
             The statistical distribution of such value depends on the handler and codec used for each feature.
         :param handler:
@@ -141,9 +178,9 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         # TODO custom resource handler for non-file resources (e.g. in-memory buffers, cloud storage, git, etc.)
 
         container = av.open(
-            resource, 
-            mode="w", 
-            format="mp4", 
+            resource,
+            mode="w",
+            format="mp4",
             options={
                 "movflags": "+use_metadata_tags",
             },
@@ -163,7 +200,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
                     stream_compression = compression
             # TODO warn if clipped
             if stream_compression is not None:
-                stream_compression = max(0., min(1., stream_compression))
+                stream_compression = max(0.0, min(1.0, stream_compression))
 
             stream_time_base = None
             match time_base:
@@ -174,7 +211,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
             # TODO support options? necesito? use ._av_streams[...].options directly?
             match handler.resolve_codec(
-                data_type=feature["type"], 
+                data_type=feature["type"],
                 container=container,
                 compression=stream_compression,
             ):
@@ -200,63 +237,69 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
         container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
 
-        # TODO    
+        # TODO
         return cls(
             _av_container=container,
             _handler=handler,
         )
     
+    _read_cache_context: MPReadCacheContext | None = None
+
     @classmethod
     def open(
         cls,
         resource: str | IO,
         handler: ProtoHandler = default_handler,
+        cache_context: MPReadCacheContext | None = None,
     ):
         r"""
         Open an existing dataset.
 
         :param resource:
-            URL, path, or buffer referencing the underlying storage resource 
+            URL, path, or buffer referencing the underlying storage resource
             of the dataset to open (e.g. ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``).
         :param handler:
-            Handler to use for encoding and decoding feature data. 
+            Handler to use for encoding and decoding feature data.
             The default handler :obj:`default_handler` if unspecified.
         :returns:
             The opened dataset.
         """
 
         container = av.open(
-            resource, 
-            mode="r", 
+            resource,
+            mode="r",
             format="mp4",
             hwaccel=mp_use_device._hwaccel,
         )
-        # TODO    
+        # TODO
         return cls(
             _av_container=container,
             _handler=handler,
+            _read_cache_context=cache_context,
         )
 
     def __init__(
-        self, 
+        self,
         _av_container: av.container.Container,
         _handler: ProtoHandler = handler,
+        _read_cache_context: MPReadCacheContext | None = None,
     ):
         self._av_container = _av_container
         self._handler = _handler
+        self._read_cache_context = _read_cache_context
 
     def __enter__(self):
         return self
-    
+
     def __exit__(self, *_):
         self.close()
 
-    # TODO 
+    # TODO
     def close(self):
         r"""
-        Close the opened/created dataset 
+        Close the opened/created dataset
         and release any resources associated with it.
-        Oftentimes this is necessary to finalize 
+        Oftentimes this is necessary to finalize
         the writing of the dataset (and make it available for reading).
         """
 
@@ -284,7 +327,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
         value = _MPMetadataHandler.load(self._av_container.metadata["mpds_metadata"])
         return MappingProxyType(value)
-    
+
     @property
     def _av_streams(self):
         metadata = self.metadata
@@ -308,10 +351,10 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         TODO examples
 
         :param data:
-            Data to add, mapping feature keys in 
+            Data to add, mapping feature keys in
             :obj:`self.metadata["features"]` to their corresponding data.
         :param time:
-            Time in which the frame appears (Unit: seconds). 
+            Time in which the frame appears (Unit: seconds).
             TODO If unspecified, the time of the frame will be determined.
         """
 
@@ -340,7 +383,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
                 pass
             case unknown:
                 raise ValueError(f"Impossible: {unknown}")
-            
+
         packets = list[av.Packet]()
 
         for feature_key, feature_value in data.items():
@@ -366,7 +409,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
             if stream.time_base is None:
                 # TODO is this a sane default?
                 stream.time_base = fractions.Fraction(1, av.time_base)
-            
+
             if stream.codec_context is not None:
                 # TODO
                 if stream.codec_context.time_base is None:
@@ -412,18 +455,18 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
                             )
                     # TODO
                     if time is not None:
-                        frame.pts = _compute_pts(time, time_base=stream.codec_context.time_base)
-                    packets.extend(
-                        stream.encode(frame.reformat(format=stream.format))
-                    )
+                        frame.pts = _compute_pts(
+                            time, time_base=stream.codec_context.time_base
+                        )
+                    packets.extend(stream.encode(frame.reformat(format=stream.format)))
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
                     # TODO
                     if time is not None:
-                        frame.pts = _compute_pts(time, time_base=stream.codec_context.time_base)
-                    packets.extend(
-                        stream.encode(frame)
-                    )
+                        frame.pts = _compute_pts(
+                            time, time_base=stream.codec_context.time_base
+                        )
+                    packets.extend(stream.encode(frame))
                 case UnsupportedType() as error:
                     # TODO better msg
                     raise NotImplementedError(f"TODO: {error}")
@@ -458,34 +501,15 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
             case unknown:
                 raise ValueError(f"Impossible: {unknown}")
 
-    def _iter_frames(
-        self,
-        time: MPTimeLike | None = None, 
-        duration: MPTimeLike | None = None,
+    def _clip_time_duration(
+        self, time: MPTimeT | None = None, duration: MPTimeT | None = None
     ):
-        features = self.metadata["features"]
-        for frame_time, frames_per_stream in av_iter_frames(
-            container=self._av_container,
-            streams=set(
-                self._av_streams[feature_key]
-                for feature_key in features.keys()
-            ),
-            time=time,
-            duration=duration,
-        ):           
-            frame_data = dict[MPFeatureNameT, av.Packet | av.frame.Frame]()
-            for stream, frame in frames_per_stream.items():
-                feature_key = self._av_streams.inverse[stream]
-                feature = self.metadata["features"][feature_key]
-                feature_data = self._handler.load(frame, data_type=feature["type"])
-                frame_data[feature_key] = feature_data
-            yield frame_time, frame_data
-
-    def _clip_time_duration(self, time: MPTimeT | None = None, duration: MPTimeT | None = None):
         time_min = min(
-            (stream.start_time
-            for stream in self._av_streams.values()
-            if stream.start_time is not None),
+            (
+                stream.start_time
+                for stream in self._av_streams.values()
+                if stream.start_time is not None
+            ),
             default=None,
         )
         duration_max = self.duration
@@ -494,79 +518,94 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
             time = max(time_min, time)
         if duration is not None and duration_max is not None:
             duration = min(
-                duration_max - time if time is not None else duration_max, 
+                duration_max - time if time is not None else duration_max,
                 duration,
             )
 
         return time, duration
 
-    _frame_cache: TimeFrameCache[MPTimeT, MPData] | None = None
+    def _iter_frames(
+        self,
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
+    ):
+        time, duration = self._clip_time_duration(time, duration)
+        features = self.metadata["features"]
+        for frame_time, frames_per_stream in av_iter_frames(
+            container=self._av_container,
+            streams=set(
+                self._av_streams[feature_key] for feature_key in features.keys()
+            ),
+            time=time,
+            duration=duration,
+        ):
+            frame_data = dict[MPFeatureNameT, Any]()
+            for stream, frame in frames_per_stream.items():
+                feature_key = self._av_streams.inverse[stream]
+                feature = self.metadata["features"][feature_key]
+                feature_data = self._handler.load(frame, data_type=feature["type"])
+                frame_data[feature_key] = feature_data
+            yield frame_time, frame_data
 
     def _cached_iter_frames(
         self,
-        time: MPTimeT | None = None, 
+        time: MPTimeT | None = None,
         duration: MPTimeT | None = None,
+        cache_context: MPReadCacheContext | None = None,
     ):
         time, duration = self._clip_time_duration(time, duration)
 
         if time is None or duration is None:
-            return self._iter_frames(time=time, duration=duration)
+            yield from self._iter_frames(time=time, duration=duration)
+            return
 
-        # TODO customizable
-        def prefetch_policy(
-            time: MPTimeT, 
-            duration: MPTimeT,
-            factor: MPTimeLike = fractions.Fraction(1),
-            offset: MPTimeLike = fractions.Fraction(10),
-        ):
-            lookback_duration = duration * factor + offset
-            lookahead_duration = duration * factor + offset
-            time_ = (
-                time - lookback_duration
-                if time is not None else
-                time
+        if cache_context is None:
+            cache_context = self._read_cache_context
+
+        if cache_context is None:
+            yield from self._iter_frames(time=time, duration=duration)
+            return
+
+        eviction_policy = cache_context.eviction_policy
+        prefetch_policy = cache_context.prefetch_policy
+
+        # TODO
+        def segment_factory(begin: ..., end: ...):
+            if eviction_policy is not None:
+                begin_evict, end_evict = eviction_policy(begin, end)
+                cache_context._frame_cache.delete(begin=begin_evict, end=end_evict)
+
+            # TODO stats: cache miss
+            if prefetch_policy is not None:
+                begin, end = prefetch_policy(begin, end)
+            begin, begin_duration = self._clip_time_duration(begin, end - begin)
+            end = begin + begin_duration
+
+            return TimeSegment(
+                frames=(
+                    TimeFrame(time=time, data=data)
+                    for time, data in self._iter_frames(
+                        time=begin, duration=end - begin
+                    )
+                ),
+                begin=begin,
+                end=end,
             )
-            duration_ = (
-                duration + lookback_duration + lookahead_duration
-                if duration is not None else
-                duration
-            )
-            return time_, duration_
-
-        def segment_factory(time_range: TimeRange):
-            time, duration = time_range.time, time_range.duration
-
-            time_prefetched, duration_prefetched = prefetch_policy(
-                time=time,
-                duration=duration,
-            )
-            time_prefetched, duration_prefetched = self._clip_time_duration(
-                time_prefetched, 
-                duration_prefetched,
-            )
-
-            time_range_new = TimeRange(
-                time=time_prefetched, 
-                duration=duration_prefetched,
-            )
-            data = SortedDict(self._iter_frames(time_prefetched, duration_prefetched))
-            
-            return time_range_new, data
-
-        if self._frame_cache is None:
-            self._frame_cache = TimeFrameCache()
-
-        return self._frame_cache.setdefault(
-            time_range=TimeRange(
-                time=time,
-                duration=duration,
-            ),
+        segment = cache_context._frame_cache.setdefault(
+            begin=time,
+            end=time + duration,
             segment_factory=segment_factory,
-        ).items()
-    
+        )
+        for frame in segment:
+            if frame.time < time:
+                continue
+            if frame.time >= time + duration:
+                break
+            yield (frame.time, frame.data)
+
     def items(
-        self, 
-        time: MPTimeT | None = None, 
+        self,
+        time: MPTimeT | None = None,
         duration: MPTimeT | None = None,
     ):
         r"""
@@ -586,15 +625,15 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         for frame_time, frames_per_feature in self._cached_iter_frames(
             time=time,
             duration=duration,
-        ):           
+        ):
             frame_data = MPData()
             for feature_key, frame in frames_per_feature.items():
                 frame_data[feature_key] = frame
             yield frame_time, frame_data
 
     def get(
-        self, 
-        time: MPTimeT | None = None, 
+        self,
+        time: MPTimeT | None = None,
         duration: MPTimeT | None = None,
     ):
         r"""
@@ -620,14 +659,14 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         for frame_time, frames_per_feature in self._cached_iter_frames(
             time=time,
             duration=duration,
+            # prefetch_policy=...,
         ):
             for feature_key, frame in frames_per_feature.items():
                 frames_by_feature[feature_key][frame_time] = frame
 
         time_result = {
             feature_key: [
-                frame_time
-                for frame_time in frames_by_feature[feature_key].keys()
+                frame_time for frame_time in frames_by_feature[feature_key].keys()
             ]
             for feature_key, _ in features.items()
         }
@@ -635,12 +674,8 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         # TODO
         data_result = {
             # TODO use self._handler.load_many instead
-            feature_key: [
-                frame
-                for frame in frames_by_feature[feature_key].values()
-            ]
+            feature_key: [frame for frame in frames_by_feature[feature_key].values()]
             for feature_key, feature in features.items()
         }
 
         return data_result, time_result
-
