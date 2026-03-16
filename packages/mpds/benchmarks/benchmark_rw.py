@@ -9,7 +9,7 @@ with _requirements.check_imports():
     import numpy
     import prefixed
     from mpds.device import mp_use_device, mp_devices_available
-    from mpds.dataset import MPDataset, MPReadCacheContext
+    from mpds.dataset import MPDataset
     from mpds.benchmarks.utils import BenchmarkTimer
 
 
@@ -75,18 +75,16 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
                     }, 
                 )
 
-    cache_context = MPReadCacheContext(
-        # eviction_policy=lambda begin, end: (None, begin - 10),
-        prefetch_policy=lambda begin, end: (begin, end + 10 * 2),
-    )
-
-    with MPDataset.open(buffer, cache_context=cache_context) as dataset:
+    with MPDataset.open(buffer) as dataset:
         with benchmark_timer.mark("mpds/read_seq/oneshot"):
             dataset.get(time=0.)
 
         # TODO
+        dataset.cache.enabled = True
         for time in numpy.linspace(0., float(dataset.duration or 0)):
             with benchmark_timer.mark("mpds/read_seq/per_window_10s"):
+                # lookahead 100s
+                dataset.cache.fetch(time=time, duration=100)
                 dataset.get(time=time, duration=10.)
 
         iter_items = dataset.items(time=0.)

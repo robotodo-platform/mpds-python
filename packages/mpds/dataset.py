@@ -10,7 +10,7 @@ import collections
 import dataclasses
 import functools
 from types import MappingProxyType
-from typing import IO, Any, Generic, Protocol, TypedDict, TypeVar, Generic
+from typing import IO, Any, Generic, Iterable, Protocol, TypedDict, TypeVar, Generic, cast
 
 import semver
 import av
@@ -29,71 +29,46 @@ from mpds.utils.av import av_is_video_format_equal, av_iter_frames
 
 MPTimeLike = int | float | fractions.Fraction
 
-MPTimeT = TypeVar("MPTimeT", bound=MPTimeLike)
-MPFeatureNameT = TypeVar("MPFeatureNameT", bound=str)
+MPFeatureKeyT = TypeVar("MPFeatureKeyT", bound=str)
 MPFeatureDataT = TypeVar("MPFeatureDataT")
 
 
-MPMetadata = TypedDict(
-    "MPMetadata",
-    {
-        "version": str,
-        "features": dict[MPFeatureNameT, "MPFeatureMetadata"],
-    },
-    total=False,
-)
+class MPMetadata(TypedDict, Generic[MPFeatureKeyT], total=False):
+    r"""
+    Motion-Picture Dataset (MPDS) metadata.
+    TODO link to standard
+    """
+
+    version: str
+    r"""
+    Semantic version string. 
+    TODO link to standard
+    """
+    features: dict[MPFeatureKeyT, "MPFeatureMetadata"]
+    r"""
+    Mapping from feature keys to their corresponding metadata. 
+    TODO link to standard
+    """
 
 
-MPFeatureMetadata = TypedDict(
-    "MPFeatureMetadata",
-    {
-        "index": int,
-        "type": str,
-    },
-    total=False,
-)
+class MPFeatureMetadata(TypedDict, total=False):
+    r"""
+    Metadata of a feature in Motion-Picture Dataset (MPDS).
+    TODO link to standard
+    """
 
-
-MPData = dict[MPFeatureNameT, MPFeatureDataT]
-
-
-class MPPrefetchPolicy(Protocol):
-    def __call__(
-        self,
-        begin: MPTimeT,
-        end: MPTimeT,
-    ) -> tuple[MPTimeT, MPTimeT]: 
-        r"""
-        TODO doc
-        """
-        ...
-
-
-class MPEvictionPolicy(Protocol):
-    def __call__(
-        self,
-        begin: MPTimeT,
-        end: MPTimeT,
-    ) -> tuple[MPTimeT, MPTimeT]: 
-        r"""
-        TODO doc
-        """
-        ...
-
-
-# TODO
-@dataclasses.dataclass
-class MPReadCacheContext:
-    @functools.cached_property
-    def _frame_cache(self):
-        return TimeSegmentCache[MPData]()
-
-    eviction_policy: MPEvictionPolicy | None = None
-    prefetch_policy: MPPrefetchPolicy | None = None
-
-    # TODO
-    # def prune(self):
-    #     ...
+    index: int
+    r"""
+    Index of the feature, which corresponds 
+    to the stream index in the underlying container.
+    TODO link to standard
+    """
+    type: str
+    r"""
+    Type of the feature, which determines 
+    how the data of the feature is encoded and decoded.
+    TODO link to standard
+    """
 
 
 class _MPMetadataHandler:
@@ -122,9 +97,9 @@ class _MPMetadataHandler:
         ...
 
 
-class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
+class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
     r"""
-    Motion-Picture Dataset implementation.
+    Motion-Picture Dataset (MPDS) implementation.
     """
 
     default_handler = handler
@@ -137,9 +112,9 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
     def create(
         cls,
         resource: str | IO,
-        metadata: MPMetadata[MPFeatureNameT],
-        time_base: MPTimeT | dict[MPFeatureNameT, MPTimeT] | None = None,
-        compression: float | dict[MPFeatureNameT, float] | None = None,
+        metadata: MPMetadata,
+        time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
+        compression: float | dict[MPFeatureKeyT, float] | None = None,
         handler: ProtoHandler = default_handler,
     ):
         r"""
@@ -242,15 +217,13 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
             _av_container=container,
             _handler=handler,
         )
-    
-    _read_cache_context: MPReadCacheContext | None = None
 
     @classmethod
     def open(
         cls,
         resource: str | IO,
         handler: ProtoHandler = default_handler,
-        cache_context: MPReadCacheContext | None = None,
+        feature_keys: Iterable[MPFeatureKeyT] | None = None,
     ):
         r"""
         Open an existing dataset.
@@ -261,6 +234,9 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         :param handler:
             Handler to use for encoding and decoding feature data.
             The default handler :obj:`default_handler` if unspecified.
+        :param feature_keys:
+            Keys of the features (:obj:`metadata["features"]`) to select.
+            If unspecified, all features are selected.
         :returns:
             The opened dataset.
         """
@@ -275,18 +251,38 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         return cls(
             _av_container=container,
             _handler=handler,
-            _read_cache_context=cache_context,
+            _feature_keys=feature_keys,
         )
 
     def __init__(
         self,
         _av_container: av.container.Container,
         _handler: ProtoHandler = handler,
-        _read_cache_context: MPReadCacheContext | None = None,
+        _feature_keys: Iterable[MPFeatureKeyT] | None = None,
     ):
         self._av_container = _av_container
         self._handler = _handler
-        self._read_cache_context = _read_cache_context
+        self._feature_keys = set(_feature_keys) if _feature_keys is not None else None
+
+    def select(
+        self,
+        feature_keys: Iterable[MPFeatureKeyT] | None = None,
+    ):
+        r"""
+        Select a subset of features from this dataset.
+
+        :param feature_keys:
+            Keys of the features (:obj:`metadata["features"]`) to select.
+            If unspecified, all features are selected.
+        :returns:
+            A dataset view with the selected features.
+        """
+
+        return self.__class__(
+            _av_container=self._av_container,
+            _handler=self._handler,
+            _feature_keys=feature_keys,
+        )
 
     def __enter__(self):
         return self
@@ -319,20 +315,36 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
             case unknown:
                 raise ValueError(f"Impossible: {unknown}")
 
-    @property
+    @functools.cached_property
     def metadata(self) -> MPMetadata:
         r"""
         Read-only metadata of this dataset.
         """
 
         value = _MPMetadataHandler.load(self._av_container.metadata["mpds_metadata"])
-        return MappingProxyType(value)
+        return cast(
+            MPMetadata,
+            MappingProxyType(
+                {
+                    **value,
+                    "features": {
+                        feature_key: feature
+                        for feature_key, feature in value["features"].items()
+                        if (
+                            feature_key in self._feature_keys
+                            if self._feature_keys is not None else
+                            True
+                        )
+                    },
+                }
+            ),
+        )
 
-    @property
+    @functools.cached_property
     def _av_streams(self):
         metadata = self.metadata
 
-        result = dict[MPFeatureNameT, av.stream.Stream]()
+        result = dict[MPFeatureKeyT, av.stream.Stream]()
         # TODO
         assert "features" in metadata
         for feature_key, feature in metadata["features"].items():
@@ -344,7 +356,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
 
         return bidict.bidict(result)
 
-    def add(self, data: MPData, time: MPTimeT | None = None):
+    def add(self, data: dict[MPFeatureKeyT, MPFeatureDataT], time: MPTimeLike | None = None):
         r"""
         Add one frame to this dataset.
 
@@ -502,7 +514,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
                 raise ValueError(f"Impossible: {unknown}")
 
     def _clip_time_duration(
-        self, time: MPTimeT | None = None, duration: MPTimeT | None = None
+        self, time: MPTimeLike | None = None, duration: MPTimeLike | None = None
     ):
         time_min = min(
             (
@@ -539,7 +551,7 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
             time=time,
             duration=duration,
         ):
-            frame_data = dict[MPFeatureNameT, Any]()
+            frame_data = dict[MPFeatureKeyT, Any]()
             for stream, frame in frames_per_stream.items():
                 feature_key = self._av_streams.inverse[stream]
                 feature = self.metadata["features"][feature_key]
@@ -547,66 +559,18 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
                 frame_data[feature_key] = feature_data
             yield frame_time, frame_data
 
-    def _cached_iter_frames(
-        self,
-        time: MPTimeT | None = None,
-        duration: MPTimeT | None = None,
-        cache_context: MPReadCacheContext | None = None,
-    ):
-        time, duration = self._clip_time_duration(time, duration)
+    @functools.cached_property
+    def cache(self):
+        r"""
+        Cache for this dataset.
+        """
 
-        if time is None or duration is None:
-            yield from self._iter_frames(time=time, duration=duration)
-            return
-
-        if cache_context is None:
-            cache_context = self._read_cache_context
-
-        if cache_context is None:
-            yield from self._iter_frames(time=time, duration=duration)
-            return
-
-        eviction_policy = cache_context.eviction_policy
-        prefetch_policy = cache_context.prefetch_policy
-
-        # TODO
-        def segment_factory(begin: ..., end: ...):
-            if eviction_policy is not None:
-                begin_evict, end_evict = eviction_policy(begin, end)
-                cache_context._frame_cache.delete(begin=begin_evict, end=end_evict)
-
-            # TODO stats: cache miss
-            if prefetch_policy is not None:
-                begin, end = prefetch_policy(begin, end)
-            begin, begin_duration = self._clip_time_duration(begin, end - begin)
-            end = begin + begin_duration
-
-            return TimeSegment(
-                frames=(
-                    TimeFrame(time=time, data=data)
-                    for time, data in self._iter_frames(
-                        time=begin, duration=end - begin
-                    )
-                ),
-                begin=begin,
-                end=end,
-            )
-        segment = cache_context._frame_cache.setdefault(
-            begin=time,
-            end=time + duration,
-            segment_factory=segment_factory,
-        )
-        for frame in segment:
-            if frame.time < time:
-                continue
-            if frame.time >= time + duration:
-                break
-            yield (frame.time, frame.data)
+        return MPDatasetCacheContext(_dataset=self)
 
     def items(
         self,
-        time: MPTimeT | None = None,
-        duration: MPTimeT | None = None,
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
     ):
         r"""
         Iterate over frames from this dataset in time range `[time, time + duration)`.
@@ -622,19 +586,19 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
             times of the returned frames, and data maps feature keys to the corresponding data.
         """
 
-        for frame_time, frames_per_feature in self._cached_iter_frames(
+        for frame_time, frames_per_feature in self.cache.fetch(
             time=time,
             duration=duration,
         ):
-            frame_data = MPData()
+            frame_data = dict[MPFeatureKeyT, MPFeatureDataT]()
             for feature_key, frame in frames_per_feature.items():
                 frame_data[feature_key] = frame
             yield frame_time, frame_data
 
     def get(
         self,
-        time: MPTimeT | None = None,
-        duration: MPTimeT | None = None,
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
     ):
         r"""
         Get one or more frames from this dataset in time range `[time, time + duration)`.
@@ -656,10 +620,9 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         frames_by_feature = collections.defaultdict(dict)
         features = self.metadata["features"]
 
-        for frame_time, frames_per_feature in self._cached_iter_frames(
+        for frame_time, frames_per_feature in self.cache.fetch(
             time=time,
             duration=duration,
-            # prefetch_policy=...,
         ):
             for feature_key, frame in frames_per_feature.items():
                 frames_by_feature[feature_key][frame_time] = frame
@@ -675,7 +638,119 @@ class MPDataset(Generic[MPTimeT, MPFeatureNameT]):
         data_result = {
             # TODO use self._handler.load_many instead
             feature_key: [frame for frame in frames_by_feature[feature_key].values()]
-            for feature_key, feature in features.items()
+            for feature_key, _ in features.items()
         }
 
         return data_result, time_result
+
+
+class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
+    r"""
+    Cache context for :obj:`MPDataset`, which can be used to cache frames in memory
+    for faster subsequent access.
+    """
+
+    def __init__(self, _dataset: MPDataset[MPFeatureKeyT, MPFeatureDataT]):
+        self._dataset = _dataset
+        self._enabled = False
+
+    @functools.cached_property
+    def _cached_frames(self):
+        return TimeSegmentCache[dict[MPFeatureKeyT, MPFeatureDataT]]()
+
+    @property
+    def enabled(self):
+        r"""
+        Whether the cache is enabled.
+        If enabled, calling :obj:`fetch` will fetch frames into the cache.
+        """
+
+        return self._enabled
+
+    @enabled.setter
+    def enabled(self, value: bool):
+        self._enabled = value
+
+    def fetch(
+        self,
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
+    ):
+        r"""
+        Fetch frames from this dataset in time range `[time, time + duration)`
+        into the cache and return an iterator of data in the time range.
+        If the cache is not enabled, this method simply returns the data
+        without caching.
+
+        :param time:
+            Time at which to fetch the frame(s) (Unit: seconds).
+            TODO If unspecified, fetch from the beginning of the dataset.
+        :param duration:
+            Duration of the frame(s) to fetch (Unit: seconds).
+            TODO If unspecified, fetch until the end of the dataset.
+        :returns:
+            TODO A generator of (time, data) pairs.
+        """
+
+        time, duration = self._dataset._clip_time_duration(time, duration)
+
+        if not self._enabled:
+            return self._dataset._iter_frames(time=time, duration=duration)
+
+        # TODO
+        if time is None or duration is None:
+            return self._dataset._iter_frames(time=time, duration=duration)
+
+        def segment_factory(begin: ..., end: ...):
+            # TODO cache miss callback
+            # TODO logging
+            # print("TODO rm cache miss", (time, duration), float(begin), 
+            # float(end - begin), 
+            # [(float(i.begin), float(i.end - i.begin)) for i in self._cached_frames._segment_intervaltree])
+            begin, begin_duration = self._dataset._clip_time_duration(
+                begin, end - begin
+            )
+            end = begin + begin_duration
+            return TimeSegment(
+                frames=(
+                    TimeFrame(time=time, data=data)
+                    for time, data in self._dataset._iter_frames(
+                        time=begin, duration=end - begin
+                    )
+                ),
+                begin=begin,
+                end=end,
+            )
+
+        segment = self._cached_frames.setdefault(
+            begin=time,
+            end=time + duration,
+            segment_factory=segment_factory,
+        )
+
+        return (
+            (frame.time, frame.data)
+            for frame in segment
+            if time <= frame.time and frame.time < time + duration
+        )
+
+    def evict(
+        self,
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
+    ):
+        r"""
+        Evict frames from the cache in time range `[time, time + duration)`.
+
+        :param time:
+            Time at which to evict the frame(s) (Unit: seconds).
+            TODO If unspecified, evict from the beginning of the cache.
+        :param duration:
+            Duration of the frame(s) to evict (Unit: seconds).
+            TODO If unspecified, evict until the end of the cache.
+        """
+
+        self._cached_frames.delete(
+            begin=time,
+            end=(None if time is None or duration is None else time + duration),
+        )
