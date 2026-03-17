@@ -128,6 +128,9 @@ class TimeSegmentCache(Generic[_DataT]):
             # is_lower
         ):
             data_n = data.slice(begin=begin, end=end)
+            # TODO
+            if data_n.begin == data_n.end:
+                return None
             return Interval(
                 begin=data_n.begin,
                 end=data_n.end,
@@ -147,8 +150,8 @@ def _intervaltree_partition(tree: IntervalTree, interval: Interval):
     TODO doc
 
     >>> tree = IntervalTree([Interval(10, 20, data=12)])
-    >>> intervaltree_partition(tree, interval=Interval(5, 25))
-    ({Interval(5, 10, None), Interval(20, 25, None)}, {Interval(10, 20, 12)})
+    >>> _intervaltree_partition(tree, interval=Interval(5, 25))
+    (IntervalTree([Interval(5, 10), Interval(20, 25)]), {Interval(10, 20, 12)})
 
     """
 
@@ -197,7 +200,8 @@ def _intervaltree_chop(
             iv.data,
             # is_lower=True,
         )
-        insertions.add(interval_n)
+        if interval_n is not None:
+            insertions.add(interval_n)
 
     for iv in end_hits:
         interval_n = interval_constructor(
@@ -206,7 +210,8 @@ def _intervaltree_chop(
             iv.data,
             # is_lower=False,
         )
-        insertions.add(interval_n)
+        if interval_n is not None:
+            insertions.add(interval_n)
 
     tree.remove_envelop(begin, end)
     tree.difference_update(begin_hits)

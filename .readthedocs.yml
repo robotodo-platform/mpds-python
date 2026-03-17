@@ -5,7 +5,7 @@ build:
     python: "3.11"
   jobs:
     install:
-      - pip install .[docs]
+      - pip install .[doc]
     build:
       html:
         - jupyter-book build --builder html docs/

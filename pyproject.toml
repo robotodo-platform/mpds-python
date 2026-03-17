@@ -25,16 +25,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = [
-    "pytest", 
-]
 benchmark = [
     "prefixed",
+]
+test = [
+    "pytest", 
+    "mpds[benchmark]",
 ]
 lint = [
     "ruff",
 ]
-docs = [
+doc = [
     # TODO version
     "jupyter-book>=1.0.0,<2.0.0",
     "sphinxcontrib-mermaid",
@@ -50,7 +51,7 @@ local_scheme = "no-local-version"
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-testpaths = ["tests"]
+# testpaths = ["tests"]
 # addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys"
 addopts = "--import-mode=importlib --doctest-modules"
 # asyncio_mode = "auto"

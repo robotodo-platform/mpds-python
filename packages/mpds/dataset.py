@@ -356,18 +356,22 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         return bidict.bidict(result)
 
-    def add(self, data: dict[MPFeatureKeyT, MPFeatureDataT], time: MPTimeLike | None = None):
+    def add(
+        self, 
+        time: MPTimeLike | None,
+        data: dict[MPFeatureKeyT, MPFeatureDataT], 
+    ):
         r"""
         Add one frame to this dataset.
 
         TODO examples
 
+        :param time:
+            Time in which the frame appears (Unit: seconds).
+            TODO If unspecified, the time of the frame will be determined.        
         :param data:
             Data to add, mapping feature keys in
             :obj:`self.metadata["features"]` to their corresponding data.
-        :param time:
-            Time in which the frame appears (Unit: seconds).
-            TODO If unspecified, the time of the frame will be determined.
         """
 
         def _compute_pts(time, time_base, warn_division: bool = True):
@@ -590,10 +594,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             time=time,
             duration=duration,
         ):
-            frame_data = dict[MPFeatureKeyT, MPFeatureDataT]()
-            for feature_key, frame in frames_per_feature.items():
-                frame_data[feature_key] = frame
-            yield frame_time, frame_data
+            yield frame_time, frames_per_feature
 
     def get(
         self,

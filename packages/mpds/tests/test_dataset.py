@@ -96,4 +96,3 @@ class TestMPDataset:
                 actual=list(dataset.items(time=0.)),
                 desired=items,
             )
-

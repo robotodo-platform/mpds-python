@@ -21,15 +21,18 @@ def create_dataset(duration: ... = 100):
                 },
                 "sample_tensor": {
                     "type": "application/x-npy",
-                }
+                },
             }
         },
     ) as dataset:
         for i in range(duration):
-            dataset.add({
-                "sample_image": PIL.Image.new("RGB", (10, 10)),
-                "sample_json": {"somekey": 10},
-                "sample_tensor": numpy.empty((1,)),
-            }, time=i)
+            dataset.add(
+                time=i,
+                data={
+                    "sample_image": PIL.Image.new("RGB", (10, 10)),
+                    "sample_json": {"somekey": 10},
+                    "sample_tensor": numpy.empty((1,)),
+                },
+            )
 
     return buffer

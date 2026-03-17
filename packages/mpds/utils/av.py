@@ -93,7 +93,6 @@ def av_iter_frames_unbounded(
         case unknown:
             raise ValueError(f"Impossible: {unknown}")
         
-    # TODO
     if time is not None:
         container.seek(int(round(time * av.time_base)), backward=True, any_frame=False)
 

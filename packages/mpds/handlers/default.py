@@ -92,34 +92,35 @@ class Handler(ProtoHandler):
                 case _:
                     return result
         return result
+
+    # TODO    
+    # def save_many(self, data, data_type):
+    #     result = Unsupported
+    #     for handler, _ in self._resolve_handlers(
+    #         data_type, 
+    #         handlers=self._handlers,
+    #     ):
+    #         result = handler.save_many(data, data_type=data_type)
+    #         match result:
+    #             case UnsupportedType():
+    #                 continue
+    #             case _:
+    #                 return result
+    #     return result
     
-    def save_many(self, data, data_type):
-        result = Unsupported
-        for handler, _ in self._resolve_handlers(
-            data_type, 
-            handlers=self._handlers,
-        ):
-            result = handler.save_many(data, data_type=data_type)
-            match result:
-                case UnsupportedType():
-                    continue
-                case _:
-                    return result
-        return result
-    
-    def load_many(self, data_encoded, data_type):
-        result = Unsupported
-        for handler, _ in self._resolve_handlers(
-            data_type, 
-            handlers=self._handlers,
-        ):
-            result = handler.load_many(data_encoded, data_type=data_type)
-            match result:
-                case UnsupportedType():
-                    continue
-                case _:
-                    return result
-        return result
+    # def load_many(self, data_encoded, data_type):
+    #     result = Unsupported
+    #     for handler, _ in self._resolve_handlers(
+    #         data_type, 
+    #         handlers=self._handlers,
+    #     ):
+    #         result = handler.load_many(data_encoded, data_type=data_type)
+    #         match result:
+    #             case UnsupportedType():
+    #                 continue
+    #             case _:
+    #                 return result
+    #     return result
         
 
 handler = Handler([

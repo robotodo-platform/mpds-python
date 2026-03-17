@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
+from typing import Literal
 import warnings
 import collections
 
@@ -26,11 +27,14 @@ class VideoHandler(ProtoHandler):
         container: av.container.Container | None = None,
         compression: float | None = None,
     ):
+        codec_name = None
+        codec_options = dict()
+
         match mimeparse.parse_mime_type(data_type):
             case "video", "*" | "" | None, _:
                 match container:
                     case av.container.OutputContainer():
-                        return container.default_video_codec, {}
+                        codec_name = container.default_video_codec
                     case _:
                         # TODO warn
                         warnings.warn(
@@ -40,22 +44,35 @@ class VideoHandler(ProtoHandler):
                 # TODO
                 return UnsupportedType()
             case "video", "h264", _:
-                options = {}
-                if compression is not None:
-                    options["crf"] = str(int(compression * 51))
-                return "h264", options
+                codec_name = "h264"
             case "video", "h265", _:
-                options = {}
-                if compression is not None:
-                    options["crf"] = str(int(compression * 51))
-                return "hevc", options
+                codec_name = "hevc"
             case "video", "ffv1", _:
-                return "ffv1", {}
+                codec_name = "ffv1"
             case unknown:
                 raise NotImplementedError(f"TODO {data_type}: {unknown}")
-        return UnsupportedType()
+        
+        modes = set[Literal["r", "w"]]()
+        if container is not None:
+            if container.format.is_input:
+                modes.add("r")
+            if container.format.is_output:
+                modes.add("w")
+        else:
+            modes = set(["r", "w"])
 
-    def save(self, data: ..., data_type: str):
+        for mode in modes:
+            codec = av.Codec(codec_name, mode=mode)
+            if codec.id == av.Codec(name="h264", mode=mode).id:
+                if compression is not None:
+                    codec_options["crf"] = str(int(compression * 51))
+            if codec.id == av.Codec(name="hevc", mode=mode).id:
+                if compression is not None:
+                    codec_options["crf"] = str(int(compression * 51))
+
+        return codec_name, codec_options
+
+    def save(self, data, data_type):
         frame = Unsupported
         match data:
             case PIL.Image.Image() as image:

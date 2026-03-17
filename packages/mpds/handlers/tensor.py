@@ -8,7 +8,6 @@ import collections
 # TODO
 import av
 import av.container
-import PIL.Image
 import mimeparse
 import numpy
 from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
