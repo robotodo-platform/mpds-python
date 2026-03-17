@@ -129,7 +129,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             Metadata describing the dataset, including the features and their types.
             TODO doc
         :param time_base:
-            Time base of the dataset (Unit: frames per second),
+            Time base of the dataset (Unit: seconds),
             which determines the timing accuracy of the frames in the dataset;
             If unspecified, the default time base of the handler and codec will be used.
             For example, if the times passed to :obj:`add` are all multiples
@@ -424,7 +424,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             stream = self._av_streams[feature_key]
             if stream.time_base is None:
                 # TODO is this a sane default?
-                stream.time_base = fractions.Fraction(1, av.time_base)
+                stream.time_base = fractions.Fraction(1, 1_000_000)
 
             if stream.codec_context is not None:
                 # TODO
