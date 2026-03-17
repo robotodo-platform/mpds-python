@@ -41,8 +41,8 @@ class VideoHandler(ProtoHandler):
                             f"{self}: refusing to handle generic video type {data_type!r} "
                             f"due to unsupported container passed: {container}"
                         )
-                # TODO
-                return UnsupportedType()
+                        # TODO
+                        return UnsupportedType()
             case "video", "h264", _:
                 codec_name = "h264"
             case "video", "h265", _:
