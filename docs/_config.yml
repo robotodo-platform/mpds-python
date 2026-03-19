@@ -1,7 +1,7 @@
 title: mpds-python
 author: MPDS Contributors
 execute:
-  execute_notebooks: false
+  execute_notebooks: "force"
 
 # Add a bibtex file so that we can create citations
 #bibtex_bibfiles:

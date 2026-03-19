@@ -355,6 +355,38 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             result[feature_key] = stream
 
         return bidict.bidict(result)
+    
+    @property
+    def time_bases(self):
+        r"""
+        The time base of each feature in this dataset (Unit: seconds).
+        Time base refers to the smallest time step 
+        that can be represented accurately in the dataset.
+        """
+        
+        metadata = self.metadata
+
+        result = dict[MPFeatureKeyT, fractions.Fraction]()
+        for feature_key, feature in metadata["features"].items():
+            index = feature["index"]
+            stream = self._av_container.streams[index]
+            match stream:
+                case av.VideoStream() | av.AudioStream():
+                    if stream.base_rate is None:
+                        raise NotImplementedError(
+                            f"Querying time bases on a half-written dataset "
+                            f"with video/audio features is not supported, yet: "
+                            f"{self._av_container}"
+                        )
+                    result[feature_key] = (
+                        1 / stream.base_rate 
+                        if stream.base_rate is not None else 
+                        stream.time_base
+                    )
+                case av.stream.DataStream():
+                    result[feature_key] = stream.time_base
+                    
+        return result
 
     def add(
         self, 
@@ -642,7 +674,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             for feature_key, _ in features.items()
         }
 
-        return data_result, time_result
+        # TODO 
+        return time_result, data_result
 
 
 class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
@@ -698,7 +731,7 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         if not self._enabled:
             return self._dataset._iter_frames(time=time, duration=duration)
 
-        # TODO
+        # TODO cache when time is known
         if time is None or duration is None:
             return self._dataset._iter_frames(time=time, duration=duration)
 

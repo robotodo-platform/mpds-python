@@ -2,6 +2,7 @@
 
 import io
 import random
+import fractions
 
 import numpy
 from mpds.dataset import MPDataset
@@ -10,6 +11,9 @@ from mpds.dataset import MPDataset
 class TestMPDataset:
     def test_todo(self):
         buffer = io.BytesIO()
+
+        # TODO
+        time_base = fractions.Fraction(1, 10)
 
         with MPDataset.create(
             buffer,
@@ -26,6 +30,7 @@ class TestMPDataset:
                     }
                 }
             },
+            time_base=time_base,
         ) as dataset:
             items = list()
 
@@ -54,7 +59,15 @@ class TestMPDataset:
                     data=data, 
                 )
 
+            # TODO
+            # assert min(dataset.time_bases.values()) == time_base
+
         with MPDataset.open(buffer) as dataset:
+            assert min(dataset.time_bases.values()) == time_base
+            # TODO
+            # for _, time_base_actual in dataset.time_bases.items():
+            #     assert time_base == time_base_actual
+
             times_s = list(range(10))
 
             for _ in range(1_000):
@@ -62,7 +75,7 @@ class TestMPDataset:
 
                 for time_s in times_s:
                     # TODO randomize durations
-                    data, time = dataset.get(time=time_s, duration=.5)
+                    time, data = dataset.get(time=time_s, duration=.5)
 
                     assert time["sample_image"] == [time_s]
                     assert time["sample_json"] == [time_s]
@@ -88,7 +101,7 @@ class TestMPDataset:
                     )
 
             # TODO random duration
-            _, data_times = dataset.get(time=time_s, duration=2)
+            data_times, _ = dataset.get(time=time_s, duration=2)
             assert data_times["sample_image"] == sorted(data_times["sample_image"])
 
             # TODO

@@ -3,7 +3,29 @@
 import av.codec.hwaccel
 
 
+def mp_devices_available():
+    r"""
+    List all hardware acceleration devices available on the system.
+
+    :returns: A list of device names.
+    """
+
+    return [
+        *av.codec.hwaccel.hwdevices_available(),
+    ]
+
+
 class mp_use_device:
+    r"""
+    Use a device for hardware acceleration within the context.
+
+    :param device: 
+        The name of the device to use, or None to disable hardware acceleration.
+        See :func:`mp_devices_available` for a list of available devices.
+    :param force: 
+        If ``True``, force the use of the specified device even if it is not available.
+    """
+
     _hwaccel: av.codec.hwaccel.HWAccel | None = None
     _hwaccel_orig: av.codec.hwaccel.HWAccel | None = None
 
@@ -22,10 +44,3 @@ class mp_use_device:
     
     def __exit__(self, *_):
         self.__class__._hwaccel = self.__class__._hwaccel_orig
-
-
-def mp_devices_available():
-    return [
-        *av.codec.hwaccel.hwdevices_available(),
-        None,
-    ]

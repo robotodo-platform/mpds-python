@@ -99,7 +99,7 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
             for feature_key in self.metadata["features"].keys()
         }
 
-        return data_result, time_result
+        return time_result, data_result
 
 
 @pytest.fixture

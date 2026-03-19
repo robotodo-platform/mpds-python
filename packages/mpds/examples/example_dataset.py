@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import io
+import fractions
 
 import PIL.Image
 import numpy
@@ -11,6 +12,7 @@ def create_dataset(duration: ... = 100):
     buffer = io.BytesIO()
     with MPDataset.create(
         buffer,
+        time_base=fractions.Fraction(1, 1),
         metadata={
             "features": {
                 "sample_image": {

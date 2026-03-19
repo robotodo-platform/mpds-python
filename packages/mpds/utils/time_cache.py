@@ -66,6 +66,9 @@ class TimeSegment(Generic[_DataT]):
         self._frames.update(*(segment._frames for segment in segments))
         return self
     
+    def __len__(self):
+        return len(self._frames)
+    
     def __iter__(self) -> Iterator[TimeFrame[_DataT]]:
         return iter(self._frames)
 
@@ -77,6 +80,14 @@ class TimeSegmentCache(Generic[_DataT]):
     class _SegmentFactory(Protocol[_DataT]):
         def __call__(self, begin: TimeLike, end: TimeLike) -> TimeSegment[_DataT]:
             ...
+
+    @property
+    def begin(self):
+        return self._segment_intervaltree.begin()
+    
+    @property
+    def end(self):
+        return self._segment_intervaltree.end()
 
     def setdefault(
         self,
