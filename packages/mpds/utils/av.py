@@ -52,6 +52,7 @@ class _AVIterPendingItem:
     num_reordered_frames: int = 0
 
 
+# TODO testing
 def av_iter_frames_unbounded(
     container: av.container.InputContainer, 
     streams: Iterable[av.stream.Stream] | None = None, 
@@ -93,14 +94,16 @@ def av_iter_frames_unbounded(
         case unknown:
             raise ValueError(f"Impossible: {unknown}")
         
+    # TODO not accurate??
     # TODO not thread safe use thread lock
     if time is not None:
-        container.seek(int(round(time * av.time_base)), backward=True, any_frame=False)
+        container.seek(int(time) * av.time_base, backward=True, any_frame=False)
 
     if streams is None:
         streams = set(container.streams)
     streams = set(streams)
 
+    # TODO
     num_reordered_frames_max = 0
     for stream in streams:
         num_reordered_frames_max += (
@@ -168,6 +171,7 @@ def av_iter_frames(
                 frame_time
             )
 
+        # TODO
         if (
             initial_time is not None
             and duration is not None

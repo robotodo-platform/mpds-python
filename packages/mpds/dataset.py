@@ -581,15 +581,17 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             ),
             default=None,
         )
-        duration_max = self.duration
 
         if time is not None and time_min is not None:
             time = max(time_min, time)
-        if duration is not None and duration_max is not None:
-            duration = min(
-                duration_max - time if time is not None else duration_max,
-                duration,
-            )
+        
+        # TODO FIXME duration cannot be clipped bc its open
+        # duration_max = self.duration
+        # if duration is not None and duration_max is not None:
+        #     duration = min(
+        #         duration_max - time if time is not None else duration_max,
+        #         duration,
+        #     )
 
         return time, duration
 
