@@ -102,12 +102,16 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
         return time_result, data_result
 
 
+# TODO parametrize
 @pytest.fixture
 def dataset_and_tester():
     metadata = {
         "features": {
             "sample_image": {
+                # TODO paramize
                 "type": "video/ffv1",
+                # "type": "video/h264",
+                # "type": "video/h265",
             },
             "sample_json": {
                 "type": "application/json",
@@ -124,15 +128,20 @@ def dataset_and_tester():
 
     with MPDataset.create(
         buffer,
+        # TODO
+        # time_base=...,
+        compression=0,
         metadata=metadata,
     ) as dataset:
+        # TODO param
         rng = numpy.random.default_rng(seed=42)
 
+        # TODO paramize time base
         times_s = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=100).astype(int)))
         
         for time_s in times_s:
             data = {
-                "sample_image": numpy.full((2, 2, 3), time_s % 255, dtype=numpy.uint8),
+                "sample_image": numpy.full((16, 16, 3), time_s % 255, dtype=numpy.uint8),
                 "sample_json": {"count": int(time_s)},
                 "sample_tensor": time_s,
             }
@@ -207,8 +216,8 @@ class TestMPDatasetRef:
                         time = rng.uniform(low=0, high=dataset_tester.duration)
                         duration = rng.uniform(low=0, high=dataset_tester.duration)
                         numpy.testing.assert_equal(
-                            actual=list(dataset.get(time=time, duration=duration)),
-                            desired=list(dataset_tester.get(time=time, duration=duration)),
+                            actual=dataset.get(time=time, duration=duration),
+                            desired=dataset_tester.get(time=time, duration=duration),
                             err_msg=f"{time=} {duration=}",
                         )
                     case "items":

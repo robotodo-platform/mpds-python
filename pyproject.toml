@@ -51,7 +51,7 @@ local_scheme = "no-local-version"
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-# testpaths = ["tests"]
+testpaths = ["packages"]
 # addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys"
 addopts = "--import-mode=importlib --doctest-modules"
 # asyncio_mode = "auto"

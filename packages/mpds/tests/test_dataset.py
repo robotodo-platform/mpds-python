@@ -14,6 +14,7 @@ class TestMPDataset:
 
         # TODO
         time_base = fractions.Fraction(1, 10)
+        times_s = list(range(10))
 
         with MPDataset.create(
             buffer,
@@ -34,7 +35,7 @@ class TestMPDataset:
         ) as dataset:
             items = list()
 
-            for time_s in range(10):
+            for time_s in sorted(times_s):
                 items.append((
                     time_s,
                     {
@@ -67,8 +68,6 @@ class TestMPDataset:
             # TODO
             # for _, time_base_actual in dataset.time_bases.items():
             #     assert time_base == time_base_actual
-
-            times_s = list(range(10))
 
             for _ in range(1_000):
                 random.shuffle(times_s)

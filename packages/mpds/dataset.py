@@ -9,6 +9,7 @@ import warnings
 import collections
 import dataclasses
 import functools
+import logging
 from types import MappingProxyType
 from typing import IO, Any, Generic, Iterable, Protocol, TypedDict, TypeVar, Generic, cast
 
@@ -19,6 +20,9 @@ import av.container
 import av.codec
 import av.frame
 import av.error
+# TODO
+import av.logging
+av.logging.set_level(logging.WARNING)
 import bidict
 from mpds.handlers.base import ProtoHandler, UnsupportedType
 from mpds.handlers.default import handler
@@ -197,16 +201,38 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         codec_name="bin_data",
                         options=options,
                     )
+                    if stream_time_base is not None:
+                        stream.time_base = stream_time_base
                 case codec_name, options:
+                    rate = (
+                        1 / stream_time_base
+                        if stream_time_base is not None else
+                        None
+                    )
+                    match rate:
+                        case float():
+                            if not float(rate).is_integer():
+                                warnings.warn(
+                                    f"Rate {rate} derived from time base "
+                                    f"{stream_time_base} for feature {feature_key} is not rational. "
+                                    f"Playback timing accuracy may suffer"
+                                )
+                            rate = int(round(rate))
                     stream = container.add_stream(
                         codec_name=codec_name,
+                        # TODO NOTE this only serves as a hint to the player
+                        rate=rate,
                         options=options,
                     )
+                    if stream_time_base is not None:
+                        if stream.codec_context is not None:
+                            stream.codec_context.time_base = stream_time_base
                 case unknown:
                     raise ValueError(f"Invalid resolved codec and options: {unknown}")
 
-            if stream_time_base is not None:
-                stream.time_base = stream_time_base
+            # TODO
+            # if stream_time_base is not None:
+            #     stream.time_base = stream_time_base
 
             feature["index"] = stream.index
 
@@ -474,18 +500,13 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     packet.stream = stream
                     if time is not None:
                         packet.pts = _compute_pts(time, time_base=stream.time_base)
+                        # NOTE dts must be specified or else deprecation warnings may result
+                        packet.dts = packet.pts
                     # TODO NOTE required for last packet
                     packet.duration = _compute_pts(1, time_base=stream.time_base)
-                    # TODO required?
-                    # packet.pts = 0
-                    # packet.dts = 0
                     packets.append(packet)
                 case av.VideoFrame() as frame:
                     assert isinstance(stream, av.VideoStream), stream
-                    # TODO rm
-                    # stream.height = frame.height
-                    # stream.width = frame.width
-                    # stream.format = frame.format
                     if not av_is_video_format_equal(stream.format, frame.format):
                         if stream.codec.video_formats is not None:
                             format_best, _ = av.codec.find_best_pix_fmt_of_list(
@@ -643,7 +664,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             Duration of the frame(s) to get (Unit: seconds).
             TODO If unspecified, read until the end of the dataset.
         :returns:
-            A tuple of two dicts: (data, time), where data maps feature keys to
+            A tuple of two dicts: (time, data), where data maps feature keys to
             the corresponding data, and time maps feature keys to the corresponding
             times of the returned frames.
         """
