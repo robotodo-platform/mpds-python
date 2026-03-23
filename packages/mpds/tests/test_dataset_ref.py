@@ -3,6 +3,7 @@
 import io
 import collections
 import dataclasses
+import fractions
 from typing import Generic, Literal, NamedTuple
 
 import pytest
@@ -104,6 +105,7 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
 
 class DatasetFixtureParams(NamedTuple):
+    time_base: int | fractions.Fraction
     image_type: str
     is_lossless: bool
 
@@ -117,14 +119,14 @@ class DatasetFixture(NamedTuple):
 # TODO parametrize
 @pytest.fixture(
     params=[
-        DatasetFixtureParams(image_type="video/ffv1", is_lossless=True),
-        DatasetFixtureParams(image_type="video/h264", is_lossless=False),
-        DatasetFixtureParams(image_type="video/h265", is_lossless=False),
+        DatasetFixtureParams(time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True),
+        DatasetFixtureParams(time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False),
+        DatasetFixtureParams(time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False),
     ],
 )
 def dataset_and_tester(request):
     # TODO
-    param = request.param
+    param: DatasetFixtureParams = request.param
 
     metadata = {
         "features": {
@@ -151,7 +153,7 @@ def dataset_and_tester(request):
     with MPDataset.create(
         buffer,
         # TODO
-        time_base=1,
+        time_base=param.time_base,
         compression=0,
         metadata=metadata,
     ) as dataset:
@@ -159,13 +161,14 @@ def dataset_and_tester(request):
         rng = numpy.random.default_rng(seed=42)
 
         # TODO paramize time base
-        times_s = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=100).astype(int)))
+        times_n = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=100).astype(int)))
         
-        for time_s in times_s:
+        for time_n in times_n:
+            time_s = fractions.Fraction(time_n, param.time_base)
             data = {
-                "sample_image": numpy.full((16, 16, 3), time_s % 255, dtype=numpy.uint8),
-                "sample_json": {"count": int(time_s)},
-                "sample_tensor": time_s,
+                "sample_image": numpy.full((16, 16, 3), time_n % 255, dtype=numpy.uint8),
+                "sample_json": {"count": int(time_n)},
+                "sample_tensor": numpy.asarray(int(time_n), dtype=numpy.int32),
             }
             dataset.add(
                 time=time_s,
@@ -179,11 +182,15 @@ def dataset_and_tester(request):
     return DatasetFixture(
         dataset=MPDataset.open(buffer),
         dataset_tester=dataset_tester,
-        is_lossless=param.is_lossless
+        is_lossless=param.is_lossless,
     )
 
 # TODO
 class TestMPDatasetRef:
+
+    # TODO test time_bases
+    # TODO test counts
+
     def test_duration(self, dataset_and_tester: DatasetFixture):
         dataset, dataset_tester, is_lossless = dataset_and_tester
         # TODO dataset_tester currently cannot return a correct duration due to off-by-one

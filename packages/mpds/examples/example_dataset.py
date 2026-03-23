@@ -5,14 +5,17 @@ import fractions
 
 import PIL.Image
 import numpy
-from mpds.dataset import MPDataset
+from mpds.dataset import MPDataset, MPTimeLike
 
 
-def create_dataset(duration: ... = 100):
+def create_dataset(
+    duration: MPTimeLike = 100,
+    time_base: MPTimeLike = fractions.Fraction(1, 1),
+):
     buffer = io.BytesIO()
     with MPDataset.create(
         buffer,
-        time_base=fractions.Fraction(1, 1),
+        time_base=time_base,
         metadata={
             "features": {
                 "sample_image": {
@@ -29,7 +32,7 @@ def create_dataset(duration: ... = 100):
     ) as dataset:
         for i in range(duration):
             dataset.add(
-                time=i,
+                time=i * time_base,
                 data={
                     "sample_image": PIL.Image.new("RGB", (10, 10)),
                     "sample_json": {"somekey": 10},

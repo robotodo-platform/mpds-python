@@ -11,7 +11,7 @@ import dataclasses
 import functools
 import logging
 from types import MappingProxyType
-from typing import IO, Any, Generic, Iterable, Protocol, TypedDict, TypeVar, Generic, cast
+from typing import IO, Any, Generic, Iterable, Protocol, TypedDict, TypeVar, Generic, NotRequired, cast
 
 import semver
 import av
@@ -37,13 +37,13 @@ MPFeatureKeyT = TypeVar("MPFeatureKeyT", bound=str)
 MPFeatureDataT = TypeVar("MPFeatureDataT")
 
 
-class MPMetadata(TypedDict, Generic[MPFeatureKeyT], total=False):
+class MPMetadata(TypedDict, Generic[MPFeatureKeyT]):
     r"""
     Motion-Picture Dataset (MPDS) metadata.
     TODO link to standard
     """
 
-    version: str
+    version: NotRequired[str]
     r"""
     Semantic version string. 
     TODO link to standard
@@ -55,13 +55,13 @@ class MPMetadata(TypedDict, Generic[MPFeatureKeyT], total=False):
     """
 
 
-class MPFeatureMetadata(TypedDict, total=False):
+class MPFeatureMetadata(TypedDict):
     r"""
     Metadata of a feature in Motion-Picture Dataset (MPDS).
     TODO link to standard
     """
 
-    index: int
+    index: NotRequired[int]
     r"""
     Index of the feature, which corresponds 
     to the stream index in the underlying container.
@@ -225,6 +225,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         options=options,
                     )
                     if stream_time_base is not None:
+                        stream.time_base = stream_time_base
                         if stream.codec_context is not None:
                             stream.codec_context.time_base = stream_time_base
                 case unknown:
@@ -413,6 +414,45 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     result[feature_key] = stream.time_base
                     
         return result
+    
+    @property
+    def counts(self):
+        r"""
+        The number of data points of each feature in this dataset.
+        """
+
+        metadata = self.metadata
+
+        result = dict[MPFeatureKeyT, int]()
+        for feature_key, feature in metadata["features"].items():
+            index = feature["index"]
+            stream = self._av_container.streams[index]
+            match stream:
+                case av.VideoStream() | av.AudioStream() | av.stream.DataStream():
+                    result[feature_key] = stream.frames
+                    
+        return result
+
+    @property
+    def duration(self):
+        r"""
+        Duration of this dataset (Unit: seconds).
+        """
+
+        container = self._av_container
+        match container:
+            case av.container.InputContainer():
+                if container.duration is None:
+                    return None
+                # TODO FIXME this is wrong
+                return fractions.Fraction(container.duration, av.time_base)
+            case av.container.OutputContainer():
+                raise NotImplementedError(
+                    f"Duration is not available on the created dataset "
+                    f"because the underlying container is write-only: {container!r}"
+                )
+            case unknown:
+                raise ValueError(f"Impossible: {unknown}")
 
     def add(
         self, 
@@ -444,7 +484,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             return int(round(pts))
 
         # TODO
-        container: av.container.OutputContainer = self._av_container
+        container = self._av_container
         match container:
             case av.container.InputContainer():
                 raise NotImplementedError(
@@ -527,6 +567,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         frame.pts = _compute_pts(
                             time, time_base=stream.codec_context.time_base
                         )
+                    # TODO
+                    frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
                     packets.extend(stream.encode(frame.reformat(format=stream.format)))
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
@@ -535,6 +577,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         frame.pts = _compute_pts(
                             time, time_base=stream.codec_context.time_base
                         )
+                    # TODO
+                    frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
                     packets.extend(stream.encode(frame))
                 case UnsupportedType() as error:
                     # TODO better msg
@@ -549,26 +593,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         # TODO time
         for packet in packets:
             container.mux(packet)
-
-    @property
-    def duration(self):
-        r"""
-        Duration of this dataset (Unit: seconds).
-        """
-
-        container = self._av_container
-        match container:
-            case av.container.InputContainer():
-                if container.duration is None:
-                    return None
-                return fractions.Fraction(container.duration, av.time_base)
-            case av.container.OutputContainer():
-                raise NotImplementedError(
-                    f"Duration is not available on the created dataset "
-                    f"because the underlying container is write-only: {container!r}"
-                )
-            case unknown:
-                raise ValueError(f"Impossible: {unknown}")
 
     def _clip_time_duration(
         self, time: MPTimeLike | None = None, duration: MPTimeLike | None = None
