@@ -9,6 +9,7 @@ import av.container
 import av.error
 import av.stream
 import av.frame
+import av.logging
 from mpds.utils.time_queue import TimeFrameQueue
 
 
@@ -180,3 +181,45 @@ def av_iter_frames(
                 break
 
         yield frame_time, frames_per_stream
+
+
+def av_ensure_codec_log_level(
+    stream: av.stream.Stream,
+    log_level: int | None = None,
+):
+    if log_level is None:
+        log_level = av.logging.get_level()
+
+    match stream:
+        case av.VideoStream():
+            match stream.codec.name:
+                case "libx264" | "libx265" as codec_name:
+                    x26x_log_level = "none"
+                    match log_level:
+                        case None:
+                            x26x_log_level = "none"
+                        case av.logging.ERROR:
+                            x26x_log_level = "error"
+                        case av.logging.WARNING:
+                            x26x_log_level = "warning"
+                        case av.logging.INFO:
+                            x26x_log_level = "info"
+                        case av.logging.DEBUG:
+                            x26x_log_level = "debug"
+                    match codec_name:
+                        case "libx264":
+                            stream.options["x264-params"] = str.join(
+                                ":", 
+                                [
+                                    f"log-level={x26x_log_level}",
+                                    str(stream.options.get("x264-params") or ""),
+                                ],
+                            )
+                        case "libx265":
+                            stream.options["x265-params"] = str.join(
+                                ":", 
+                                [
+                                    f"log-level={x26x_log_level}",
+                                    str(stream.options.get("x265-params") or ""),
+                                ],
+                            )

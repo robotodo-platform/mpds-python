@@ -19,7 +19,7 @@ def create_dataset(
         metadata={
             "features": {
                 "sample_image": {
-                    "type": "video/*",
+                    "type": "video/h265",
                 },
                 "sample_json": {
                     "type": "application/json",
@@ -34,7 +34,7 @@ def create_dataset(
             dataset.add(
                 time=i * time_base,
                 data={
-                    "sample_image": PIL.Image.new("RGB", (10, 10)),
+                    "sample_image": PIL.Image.new("RGB", (20, 20)),
                     "sample_json": {"somekey": 10},
                     "sample_tensor": numpy.empty((1,)),
                 },

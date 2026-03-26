@@ -28,7 +28,7 @@ from mpds.handlers.base import ProtoHandler, UnsupportedType
 from mpds.handlers.default import handler
 from mpds.device import mp_use_device
 from mpds.utils.time_cache import TimeFrame, TimeSegment, TimeSegmentCache
-from mpds.utils.av import av_is_video_format_equal, av_iter_frames
+from mpds.utils.av import av_is_video_format_equal, av_iter_frames, av_ensure_codec_log_level
 
 
 MPTimeLike = int | float | fractions.Fraction
@@ -240,6 +240,10 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
 
         # TODO
+        for stream in container.streams:
+            av_ensure_codec_log_level(stream)
+
+        # TODO
         return cls(
             _av_container=container,
             _handler=handler,
@@ -274,6 +278,11 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             format="mp4",
             hwaccel=mp_use_device._hwaccel,
         )
+
+        # TODO
+        for stream in container.streams:
+            av_ensure_codec_log_level(stream)
+
         # TODO
         return cls(
             _av_container=container,
