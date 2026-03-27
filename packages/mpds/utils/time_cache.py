@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import fractions
+import dataclasses
 from typing import NamedTuple, Iterator, Protocol, Generic, TypeVar, Any, Callable, Mapping, Iterable
 
 from sortedcontainers import SortedSet
@@ -13,7 +14,8 @@ TimeLike = int | float | fractions.Fraction
 _DataT = TypeVar("_DataT")
 
 
-class TimeFrame(Generic[_DataT], NamedTuple):
+@dataclasses.dataclass(slots=True)
+class TimeFrame(Generic[_DataT]):
     time: TimeLike
     data: _DataT
 

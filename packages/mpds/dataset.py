@@ -11,7 +11,11 @@ import dataclasses
 import functools
 import logging
 from types import MappingProxyType
-from typing import IO, Any, Generic, Iterable, Protocol, TypedDict, TypeVar, Generic, NotRequired, cast
+from typing import IO, Any, Generic, Iterable, TypeVar, Generic, cast
+try:
+    from typing_extensions import NotRequired, TypedDict
+except ImportError:  # Python > 3.10
+    from typing import NotRequired, TypedDict
 
 import semver
 import av
