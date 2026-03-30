@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
+import os
 import abc
 import fractions
 import io
@@ -286,6 +287,12 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         # TODO
         for stream in container.streams:
             av_ensure_codec_log_level(stream)
+
+        # TODO
+        for stream in container.streams:
+            if stream.codec_context is not None:
+                stream.codec_context.thread_count = os.cpu_count() or 1
+                stream.codec_context.thread_type = "AUTO"
 
         # TODO
         return cls(

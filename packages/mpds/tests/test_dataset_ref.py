@@ -105,6 +105,7 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
 
 class DatasetFixtureParams(NamedTuple):
+    num_frames: int
     time_base: int | fractions.Fraction
     image_type: str
     is_lossless: bool
@@ -113,20 +114,20 @@ class DatasetFixtureParams(NamedTuple):
 class DatasetFixture(NamedTuple):
     dataset: MPDataset
     dataset_tester: MPDatasetTester
-    is_lossless: bool
+    params: DatasetFixtureParams
 
 
 # TODO parametrize
 @pytest.fixture(
     params=[
-        DatasetFixtureParams(time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True),
-        DatasetFixtureParams(time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False),
-        DatasetFixtureParams(time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False),
+        DatasetFixtureParams(num_frames=1_000, time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True),
+        DatasetFixtureParams(num_frames=1_000, time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False),
+        DatasetFixtureParams(num_frames=1_000, time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False),
     ],
 )
 def dataset_and_tester(request):
     # TODO
-    param: DatasetFixtureParams = request.param
+    params: DatasetFixtureParams = request.param
 
     metadata = {
         "features": {
@@ -135,7 +136,7 @@ def dataset_and_tester(request):
                 # "type": "video/ffv1",
                 # "type": "video/h264",
                 # "type": "video/h265",
-                "type": param.image_type,
+                "type": params.image_type,
             },
             "sample_json": {
                 "type": "application/json",
@@ -153,7 +154,7 @@ def dataset_and_tester(request):
     with MPDataset.create(
         buffer,
         # TODO
-        time_base=param.time_base,
+        time_base=params.time_base,
         compression=0,
         metadata=metadata,
     ) as dataset:
@@ -161,10 +162,10 @@ def dataset_and_tester(request):
         rng = numpy.random.default_rng(seed=42)
 
         # TODO paramize time base
-        times_n = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=100).astype(int)))
+        times_n = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=params.num_frames).astype(int)))
         
         for time_n in times_n:
-            time_s = fractions.Fraction(time_n, param.time_base)
+            time_s = fractions.Fraction(time_n, params.time_base)
             data = {
                 "sample_image": rng.integers(0, 255, size=(16, 16, 3), dtype=numpy.uint8),
                 "sample_json": {"count": int(time_n)},
@@ -182,8 +183,34 @@ def dataset_and_tester(request):
     return DatasetFixture(
         dataset=MPDataset.open(buffer),
         dataset_tester=dataset_tester,
-        is_lossless=param.is_lossless,
+        params=params,
     )
+
+
+def _assert_dataset_get_equal(
+    dataset: MPDataset,
+    dataset_tester: MPDatasetTester,
+    time: MPTimeLike | None = None,
+    duration: MPTimeLike | None = None,
+    check_data: bool = True,
+):
+    frame_times, frame_data = dataset.get(time=time, duration=duration)
+    frame_times_expected, frame_data_expected = dataset_tester.get(time=time, duration=duration)
+
+    numpy.testing.assert_equal(
+        actual=frame_times,
+        desired=frame_times_expected,
+        err_msg=f"{time=} {duration=}",
+    )
+
+    # TODO
+    if check_data:
+        numpy.testing.assert_equal(
+            actual=frame_data,
+            desired=frame_data_expected,
+            err_msg=f"{time=} {duration=}",
+        )
+
 
 # TODO
 class TestMPDatasetRef:
@@ -192,36 +219,31 @@ class TestMPDatasetRef:
     # TODO test counts
 
     def test_duration(self, dataset_and_tester: DatasetFixture):
-        dataset, dataset_tester, is_lossless = dataset_and_tester
+        dataset, dataset_tester, params = dataset_and_tester
         # TODO dataset_tester currently cannot return a correct duration due to off-by-one
         # assert dataset.duration >= dataset_tester.duration
         ...
 
     def test_get(self, dataset_and_tester: DatasetFixture):
-        dataset, dataset_tester, is_lossless = dataset_and_tester
+        dataset, dataset_tester, params = dataset_and_tester
 
-        time = None
-        duration = None
-
-        frame_times, frame_data = dataset.get(time=time, duration=duration)
-        frame_times_expected, frame_data_expected = dataset_tester.get(time=time, duration=duration)
-
-        numpy.testing.assert_equal(
-            actual=frame_times,
-            desired=frame_times_expected,
-            err_msg=f"{time=} {duration=}",
+        _assert_dataset_get_equal(
+            dataset=dataset,
+            dataset_tester=dataset_tester,
+            check_data=params.is_lossless,
         )
 
-        # TODO
-        if is_lossless:
-            numpy.testing.assert_equal(
-                actual=frame_data,
-                desired=frame_data_expected,
-                err_msg=f"{time=} {duration=}",
+        # TODO use both non-rational and rational
+        for i in range(params.num_frames):
+            _assert_dataset_get_equal(
+                dataset=dataset,
+                dataset_tester=dataset_tester,
+                time=fractions.Fraction(i, params.time_base),
+                check_data=params.is_lossless,
             )
 
     def test_items(self, dataset_and_tester: DatasetFixture):
-        dataset, dataset_tester, is_lossless = dataset_and_tester
+        dataset, dataset_tester, params = dataset_and_tester
 
         for dataset_item, dataset_tester_item in zip(dataset.items(), dataset_tester.items()):
             frame_time, frame_data = dataset_item
@@ -233,7 +255,7 @@ class TestMPDatasetRef:
             )
 
             # TODO
-            if is_lossless:
+            if params.is_lossless:
                 numpy.testing.assert_equal(
                     actual=frame_data,
                     desired=frame_data_expected,
@@ -248,12 +270,12 @@ class TestMPDatasetRef:
     ])
     def test_random_access(
         self, 
-        dataset_and_tester: tuple[MPDataset, MPDatasetTester, bool], 
+        dataset_and_tester: DatasetFixture, 
         random_seed: int,
         num_iterations: int,
         actions: list[Literal["cache_enable", "cache_disable", "cache_fetch", "cache_evict", "get", "items"]],
     ):
-        dataset, dataset_tester, is_lossless = dataset_and_tester
+        dataset, dataset_tester, params = dataset_and_tester
 
         # TODO
         rng = numpy.random.default_rng(seed=random_seed)
@@ -290,7 +312,7 @@ class TestMPDatasetRef:
                         # )
 
                         # TODO
-                        if is_lossless:
+                        if params.is_lossless:
                             numpy.testing.assert_equal(
                                 actual=frame_data,
                                 desired=frame_data_expected,
@@ -300,7 +322,7 @@ class TestMPDatasetRef:
                         time = rng.uniform(low=0, high=dataset_tester.duration)
                         duration = rng.uniform(low=0, high=dataset_tester.duration)
 
-                        if is_lossless:
+                        if params.is_lossless:
                             numpy.testing.assert_equal(
                                 actual=list(dataset.items(time=time, duration=duration)),
                                 desired=list(dataset_tester.items(time=time, duration=duration)),
