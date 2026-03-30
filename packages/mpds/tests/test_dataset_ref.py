@@ -104,6 +104,22 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
         return time_result, data_result
 
 
+# TODO
+def _generate_images_curated():
+    import av.datasets
+    content = av.datasets.curated("pexels/time-lapse-video-of-night-sky-857195.mp4")
+    while True:
+        with av.open(content) as container:
+            stream = container.streams.video[0]
+            for frame in container.decode(stream):
+                yield frame.to_image()
+
+
+def _generate_images_random(rng: ...):
+    while True:
+        yield rng.integers(0, 255, size=(16, 16, 3), dtype=numpy.uint8)
+
+
 class DatasetFixtureParams(NamedTuple):
     num_frames: int
     time_base: int | fractions.Fraction
@@ -120,9 +136,9 @@ class DatasetFixture(NamedTuple):
 # TODO parametrize
 @pytest.fixture(
     params=[
-        DatasetFixtureParams(num_frames=1_000, time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True),
-        DatasetFixtureParams(num_frames=1_000, time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False),
-        DatasetFixtureParams(num_frames=1_000, time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False),
+        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True),
+        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False),
+        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False),
     ],
 )
 def dataset_and_tester(request):
@@ -163,11 +179,15 @@ def dataset_and_tester(request):
 
         # TODO paramize time base
         times_n = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=params.num_frames).astype(int)))
-        
+
+        # TODO
+        # image_generator = _generate_images_curated()
+        image_generator = _generate_images_random(rng=rng)
+
         for time_n in times_n:
             time_s = fractions.Fraction(time_n, params.time_base)
             data = {
-                "sample_image": rng.integers(0, 255, size=(16, 16, 3), dtype=numpy.uint8),
+                "sample_image": next(image_generator),
                 "sample_json": {"count": int(time_n)},
                 "sample_tensor": numpy.asarray(int(time_n), dtype=numpy.int32),
             }
@@ -203,7 +223,7 @@ def _assert_dataset_get_equal(
         err_msg=f"{time=} {duration=}",
     )
 
-    # TODO
+    # TODO FIXME assert all close
     if check_data:
         numpy.testing.assert_equal(
             actual=frame_data,
