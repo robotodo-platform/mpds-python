@@ -166,7 +166,7 @@ def dataset_and_tester(request):
         for time_n in times_n:
             time_s = fractions.Fraction(time_n, param.time_base)
             data = {
-                "sample_image": numpy.full((16, 16, 3), time_n % 255, dtype=numpy.uint8),
+                "sample_image": rng.integers(0, 255, size=(16, 16, 3), dtype=numpy.uint8),
                 "sample_json": {"count": int(time_n)},
                 "sample_tensor": numpy.asarray(int(time_n), dtype=numpy.int32),
             }
@@ -194,7 +194,7 @@ class TestMPDatasetRef:
     def test_duration(self, dataset_and_tester: DatasetFixture):
         dataset, dataset_tester, is_lossless = dataset_and_tester
         # TODO dataset_tester currently cannot return a correct duration due to off-by-one
-        # assert dataset.duration == dataset_tester.duration
+        # assert dataset.duration >= dataset_tester.duration
         ...
 
     def test_get(self, dataset_and_tester: DatasetFixture):
