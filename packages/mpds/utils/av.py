@@ -4,8 +4,7 @@ import os
 import dataclasses
 import fractions
 import warnings
-# import logging
-# logger = logging.getLogger(__name__)
+import logging
 from typing import Iterable
 
 import av
@@ -15,6 +14,11 @@ import av.stream
 import av.frame
 import av.logging
 from mpds.utils.time_queue import TimeFrameQueue
+
+
+logger = logging.getLogger(__name__)
+if logger.isEnabledFor(logging.INFO):
+    logger.info("Logging enabled")
 
 
 AVTimeLike = int | float | fractions.Fraction
@@ -155,8 +159,8 @@ def av_iter_frames_timed_maybe_unordered(
                         time_backoff = max(frame_time_overshoot_per_stream.values(), default=0)
                         if time_backoff > 0: 
                             # TODO logging
-                            # if logger.isEnabledFor(logging.INFO):
-                            #     logger.info(f"Seek overshooting, back off by {time_backoff}secs")
+                            if logger.isEnabledFor(logging.INFO):
+                                logger.info(f"Seek overshooting, back off by {time_backoff}secs")
                             time_cursor -= time_backoff
                             av_seek_and_flush(
                                 container,

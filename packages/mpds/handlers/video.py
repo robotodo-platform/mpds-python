@@ -13,6 +13,20 @@ import mimeparse
 from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 
 
+class Image:
+    __slots__ = ["_av_frame"]
+
+    def __init__(self, _av_frame: av.VideoFrame):
+        self._av_frame = _av_frame
+
+    def __array__(self, dtype=None, copy=None):
+        return numpy.array(
+            self._av_frame.to_ndarray(format="rgb24", channel_last=True),
+            dtype=dtype,
+            copy=copy if copy is not None else True,
+        )
+
+
 class VideoHandler(ProtoHandler):
     # TODO
     supported_data_types = [
@@ -103,9 +117,12 @@ class VideoHandler(ProtoHandler):
         return frame
     
     def load(self, data_encoded: av.VideoFrame, data_type: str):
-        # TODO FIXME perf: this is very slow
-        # TODO FIXME pyav round-trips to rgb
-        return data_encoded.to_image()
+        return Image(_av_frame=data_encoded)
+        # #
+        # return data_encoded.to_ndarray(format="rgb24", channel_last=True)
+        # # TODO FIXME perf: this is very slow
+        # # TODO FIXME pyav round-trips to rgb
+        # return data_encoded.to_image()
     
     def save_many(self, data, data_type):
         result = []

@@ -12,7 +12,7 @@ import dataclasses
 import functools
 import logging
 from types import MappingProxyType
-from typing import IO, Any, Generic, Iterable, TypeVar, Generic, cast
+from typing import IO, Any, Generic, Iterable, TypeVar, Generic, Callable, cast
 try:
     from typing_extensions import NotRequired, TypedDict
 except ImportError:  # Python > 3.10
@@ -125,6 +125,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
         compression: float | dict[MPFeatureKeyT, float] | None = None,
         handler: ProtoHandler = default_handler,
+        # TODO
+        _codec_overrides: Callable[[av.container.Container, str, dict], tuple[str, dict]] | None = None,
     ):
         r"""
         Create the dataset.
@@ -173,6 +175,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         metadata = copy.deepcopy(metadata)
 
+        if _codec_overrides is None:
+            _codec_overrides = lambda _, codec, options: (codec, options)
+
         # TODO
         metadata.setdefault("version", "1.0.0")
         for feature_key, feature in metadata["features"].items():
@@ -202,8 +207,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 case UnsupportedType():
                     raise NotImplementedError(f"TODO: {feature}")
                 case None, options:
+                    codec_name, options = _codec_overrides(container, "bin_data", options)
                     stream = container.add_data_stream(
-                        codec_name="bin_data",
+                        codec_name=codec_name,
                         options=options,
                     )
                     if stream_time_base is not None:
@@ -223,6 +229,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                                     f"Playback timing accuracy may suffer"
                                 )
                             rate = int(round(rate))
+                    codec_name, options = _codec_overrides(container, codec_name, options)
                     stream = container.add_stream(
                         codec_name=codec_name,
                         # TODO NOTE this only serves as a hint to the player
@@ -252,6 +259,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         return cls(
             _av_container=container,
             _handler=handler,
+            _autoclose=True,
         )
 
     @classmethod
@@ -300,6 +308,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             _av_container=container,
             _handler=handler,
             _feature_keys=feature_keys,
+            _autoclose=True,
         )
 
     def __init__(
@@ -307,10 +316,17 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         _av_container: av.container.Container,
         _handler: ProtoHandler = handler,
         _feature_keys: Iterable[MPFeatureKeyT] | None = None,
+        _autoclose: bool = False,
     ):
         self._av_container = _av_container
         self._handler = _handler
         self._feature_keys = set(_feature_keys) if _feature_keys is not None else None
+        # NOTE this option is needed because pyav's container does not close automatically
+        self._autoclose = _autoclose
+
+    def __del__(self):
+        if self._autoclose:
+            self.close()
 
     def select(
         self,
@@ -519,8 +535,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             case unknown:
                 raise ValueError(f"Impossible: {unknown}")
 
-        packets = list[av.Packet]()
-
         for feature_key, feature_value in data.items():
             if feature_key not in self.metadata["features"]:
                 raise ValueError(
@@ -565,7 +579,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         packet.dts = packet.pts
                     # TODO NOTE required for last packet
                     packet.duration = _compute_pts(1, time_base=stream.time_base)
-                    packets.append(packet)
+                    container.mux(packet)
                 case av.VideoFrame() as frame:
                     assert isinstance(stream, av.VideoStream), stream
                     if not av_is_video_format_equal(stream.format, frame.format):
@@ -590,7 +604,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         )
                     # TODO
                     frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
-                    packets.extend(stream.encode(frame.reformat(format=stream.format)))
+                    container.mux(stream.encode(frame.reformat(format=stream.format)))
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
                     # TODO
@@ -600,7 +614,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         )
                     # TODO
                     frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
-                    packets.extend(stream.encode(frame))
+                    container.mux(stream.encode(frame))
                 case UnsupportedType() as error:
                     # TODO better msg
                     raise NotImplementedError(f"TODO: {error}")
@@ -610,10 +624,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         f"Invalid encoded data {unknown!r}, "
                         f"must be of type: {av.Packet, av.VideoFrame, av.AudioFrame}"
                     )
-
-        # TODO time
-        for packet in packets:
-            container.mux(packet)
 
     def _clip_time_duration(
         self, time: MPTimeLike | None = None, duration: MPTimeLike | None = None
@@ -772,6 +782,8 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
     @enabled.setter
     def enabled(self, value: bool):
         self._enabled = value
+        # TODO FIXME
+        self._enabled = False
 
     def fetch(
         self,

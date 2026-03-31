@@ -31,6 +31,7 @@ benchmark = [
 ]
 test = [
     "pytest", 
+    "pytest-memray", 
     "mpds[benchmark]",
 ]
 lint = [
@@ -54,7 +55,7 @@ local_scheme = "no-local-version"
 minversion = "6.0"
 testpaths = ["packages"]
 # addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys"
-addopts = "--import-mode=importlib --doctest-modules"
+addopts = "--log-cli-level=WARNING --import-mode=importlib --doctest-modules --memray"
 # asyncio_mode = "auto"
 
 [tool.ruff]

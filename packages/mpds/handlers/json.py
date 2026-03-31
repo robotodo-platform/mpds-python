@@ -27,7 +27,7 @@ class JSONHandler(ProtoHandler):
     
     def load(self, data_encoded, data_type):
         # TODO match mime
-        return json.loads(bytes(data_encoded))
+        return json.loads(bytes(data_encoded).decode("utf-8"))
     
     def save_many(self, data, data_type):
         result = []

@@ -6,10 +6,10 @@ from typing import Iterable
 import av
 import av.container
 import mimeparse
+from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 from mpds.handlers.json import JSONHandler
 from mpds.handlers.tensor import TensorHandler
 from mpds.handlers.video import VideoHandler
-from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 
 
 class Handler(ProtoHandler):

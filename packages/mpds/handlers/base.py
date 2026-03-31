@@ -3,7 +3,6 @@
 import abc
 from typing import TypeVar, Generic
 
-
 import av
 import av.stream
 import av.container

@@ -125,6 +125,7 @@ class DatasetFixtureParams(NamedTuple):
     time_base: int | fractions.Fraction
     image_type: str
     is_lossless: bool
+    seed: int
 
 
 class DatasetFixture(NamedTuple):
@@ -136,9 +137,9 @@ class DatasetFixture(NamedTuple):
 # TODO parametrize
 @pytest.fixture(
     params=[
-        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True),
-        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False),
-        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False),
+        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True, seed=0),
+        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False, seed=0),
+        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False, seed=0),
     ],
 )
 def dataset_and_tester(request):
@@ -148,10 +149,6 @@ def dataset_and_tester(request):
     metadata = {
         "features": {
             "sample_image": {
-                # TODO paramize
-                # "type": "video/ffv1",
-                # "type": "video/h264",
-                # "type": "video/h265",
                 "type": params.image_type,
             },
             "sample_json": {
@@ -166,6 +163,49 @@ def dataset_and_tester(request):
     dataset_tester = MPDatasetTester.create(resource=None, metadata=metadata)
 
     buffer = io.BytesIO()
+        
+    # NOTE "trickify" the encoded data
+    def _codec_overrides(container, codec, options):
+        options = dict(options or {})
+
+        match codec:
+            case "ffv1":
+                # FFV1 is intra-only, so this does NOT emulate long-GOP/B-frame
+                # seek overshoot. It only makes the bitstream a bit more complex.
+                return "ffv1", {
+                    "coder": "range_tab",
+                    "context": "1",
+                    "slicecrc": "1",
+                    "slices": "16",
+                    **options,
+                }
+
+            case "h264":
+                return "libx264", {
+                    **options,
+                    "x264-params": (
+                        "keyint=60:"
+                        "min-keyint=60:"
+                        "scenecut=0:"
+                        "bframes=3:"
+                        f"""{options.get("x264-params", "")}"""
+                    ),
+                }
+
+            case "hevc":
+                return "libx265", {
+                    **options,
+                    "x265-params": (
+                        "keyint=60:"
+                        "min-keyint=60:"
+                        "scenecut=0:"
+                        "bframes=3:"
+                        "b-adapt=0:"
+                        f"""{options.get("x265-params", "")}"""
+                    ),
+                }
+
+        return codec, options
 
     with MPDataset.create(
         buffer,
@@ -173,9 +213,16 @@ def dataset_and_tester(request):
         time_base=params.time_base,
         compression=0,
         metadata=metadata,
+        _codec_overrides=_codec_overrides,
     ) as dataset:
+        # TODO
+        # dataset._av_streams["sample_image"].options = {"x265-params": "keyint=60:min-keyint=60:scenecut=0:bframes=3:b-adapt=0"}
+        # s = dataset._av_streams["sample_image"]
+        # s.codec_context.gop_size = 60
+        # s.codec_context.max_b_frames = 3
+
         # TODO param
-        rng = numpy.random.default_rng(seed=42)
+        rng = numpy.random.default_rng(seed=params.seed)
 
         # TODO paramize time base
         times_n = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=params.num_frames).astype(int)))
@@ -282,11 +329,13 @@ class TestMPDatasetRef:
                 )
 
     # TODO
-    @pytest.mark.parametrize("random_seed", [42])
+    @pytest.mark.parametrize("random_seed", [0, 42])
     @pytest.mark.parametrize("num_iterations", [100])
     @pytest.mark.parametrize("actions", [
         ["get", "items"],
+        # TODO
         ["cache_enable", "cache_fetch", "cache_evict", "get", "items"],
+        ["cache_fetch", "cache_evict", "get", "items"],
     ])
     def test_random_access(
         self, 
@@ -348,3 +397,60 @@ class TestMPDatasetRef:
                                 desired=list(dataset_tester.items(time=time, duration=duration)),
                                 err_msg=f"{time=} {duration=}",
                             )
+
+
+def assert_payload_collectable(obj: object):
+    # TODO mv
+    import gc
+    import weakref 
+
+    ref = weakref.ref(obj)
+    del obj
+    gc.collect()
+    # TODO
+    # assert ref() is None
+
+
+@pytest.mark.limit_leaks("1 MB")
+def test_mpdataset_memory(dataset_and_tester: DatasetFixture):
+    for _ in range(100):
+        time_base = fractions.Fraction(1, 1)
+
+        buffer = io.BytesIO()
+        dataset = MPDataset.create(
+            buffer,
+            time_base=time_base,
+            metadata={
+                "features": {
+                    "sample_image": {
+                        "type": "video/h265",
+                    },
+                    "sample_json": {
+                        "type": "application/json",
+                    },
+                    "sample_tensor": {
+                        "type": "application/x-npy",
+                    },
+                }
+            },
+        )
+        for i in range(10):
+            dataset.add(
+                time=i * time_base,
+                data={
+                    "sample_image": numpy.empty((16, 16, 3), dtype=numpy.uint8),
+                    "sample_json": {"somekey": 10},
+                    "sample_tensor": numpy.empty((1,)),
+                },
+            )
+
+        dataset.close()
+
+        assert_payload_collectable(dataset)
+
+        dataset = MPDataset.open(buffer)
+        for _ in dataset.items():
+            pass
+
+        assert_payload_collectable(dataset)
+
