@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
+from typing import Literal
+
 import av.codec.hwaccel
 
 
@@ -28,8 +30,14 @@ class mp_use_device:
 
     _hwaccel: av.codec.hwaccel.HWAccel | None = None
     _hwaccel_orig: av.codec.hwaccel.HWAccel | None = None
+    _num_threads: int | Literal["auto", "max"] | None = None
 
-    def __init__(self, device: str | None = None, force: bool = False):
+    def __init__(
+        self, 
+        device: str | None = None, 
+        num_threads: int | Literal["auto", "max"] | None = None,
+        force: bool = False,
+    ):
         self.__class__._hwaccel_orig = self.__class__._hwaccel
         if device is None:
             self.__class__._hwaccel = None
@@ -38,9 +46,11 @@ class mp_use_device:
                 device_type=device, 
                 allow_software_fallback=not force,
             )
+        self.__class__._num_threads = num_threads
 
     def __enter__(self):
         pass
     
     def __exit__(self, *_):
         self.__class__._hwaccel = self.__class__._hwaccel_orig
+        self.__class__._num_threads = None

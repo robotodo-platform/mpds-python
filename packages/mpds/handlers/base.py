@@ -44,6 +44,7 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
     ) -> tuple[str | None, dict] | UnsupportedType:
         ...
 
+    # TODO skip encoding if already av.Packet??
     @abc.abstractmethod
     def save(self, data: _DataT, data_type: str) -> MaybeAVFrame | UnsupportedType:
         ...

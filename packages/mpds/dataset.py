@@ -18,17 +18,15 @@ try:
 except ImportError:  # Python > 3.10
     from typing import NotRequired, TypedDict
 
-import semver
 import av
 import av.stream
 import av.container
 import av.codec
-import av.frame
-import av.error
 # TODO
 import av.logging
 av.logging.set_level(logging.WARNING)
 import bidict
+import semver
 from mpds.handlers.base import ProtoHandler, UnsupportedType
 from mpds.handlers.default import handler
 from mpds.device import mp_use_device
@@ -296,12 +294,23 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         for stream in container.streams:
             av_ensure_codec_log_level(stream)
 
-        # TODO
-        if False:
-            for stream in container.streams:
-                if stream.codec_context is not None:
-                    stream.codec_context.thread_count = os.cpu_count() or 1
-                    stream.codec_context.thread_type = "AUTO"
+        match mp_use_device._num_threads:
+            case None:
+                pass
+            case "auto":
+                for stream in container.streams:
+                    if stream.codec_context is not None:
+                        stream.codec_context.thread_type = "AUTO"
+            case "max":
+                for stream in container.streams:
+                    if stream.codec_context is not None:
+                        stream.codec_context.thread_type = "AUTO"
+                        stream.codec_context.thread_count = os.cpu_count() or 1
+            case num_threads:
+                for stream in container.streams:
+                    if stream.codec_context is not None:
+                        stream.codec_context.thread_type = "AUTO"
+                        stream.codec_context.thread_count = num_threads
 
         # TODO
         return cls(
@@ -328,6 +337,12 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         if self._autoclose:
             self.close()
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
     def select(
         self,
         feature_keys: Iterable[MPFeatureKeyT] | None = None,
@@ -347,13 +362,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             _handler=self._handler,
             _feature_keys=feature_keys,
         )
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        self.close()
-
+    
     # TODO
     def close(self):
         r"""
@@ -369,8 +378,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 for stream in container.streams:
                     match stream:
                         case av.VideoStream() | av.AudioStream():
-                            for packet in stream.encode():
-                                container.mux(packet)
+                            container.mux(stream.encode())
                         case av.stream.DataStream():
                             continue
                 container.close()
@@ -544,13 +552,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
             feature_metadata = self.metadata["features"][feature_key]
 
-            # TODO
-            # match feature_value:
-            #     case av.Packet() | av.VideoFrame() | av.AudioFrame():
-            #         ...
-            #     case _:
-            #         ...
-
             if feature_key not in self._av_streams:
                 raise ValueError("Impossible")
 
@@ -564,7 +565,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 if stream.codec_context.time_base is None:
                     stream.codec_context.time_base = stream.time_base
 
-            # TODO skip encoding if already av.Packet
             feature_value_encoded = self._handler.save(
                 feature_value,
                 data_type=feature_metadata["type"],

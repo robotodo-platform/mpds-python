@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
+import gc
+import weakref 
 import io
 import collections
 import dataclasses
@@ -365,7 +367,9 @@ class TestMPDatasetRef:
                         duration_evict = rng.uniform(low=0, high=dataset_tester.duration)
                         dataset.cache.evict(time=time_evict, duration=duration_evict)            
                     case "get":
+                        # TODO
                         time = rng.uniform(low=0, high=dataset_tester.duration)
+                        # time = rng.uniform(low=-10, high=dataset_tester.duration + 10)
                         duration = rng.uniform(low=0, high=dataset_tester.duration)
 
                         frame_times, frame_data = dataset.get(time=time, duration=duration)
@@ -388,7 +392,9 @@ class TestMPDatasetRef:
                                 err_msg=f"{time=} {duration=}",
                             )
                     case "items":
+                        # TODO
                         time = rng.uniform(low=0, high=dataset_tester.duration)
+                        # time = rng.uniform(low=-10, high=dataset_tester.duration + 10)
                         duration = rng.uniform(low=0, high=dataset_tester.duration)
 
                         if params.is_lossless:
@@ -399,20 +405,17 @@ class TestMPDatasetRef:
                             )
 
 
-def assert_payload_collectable(obj: object):
-    # TODO mv
-    import gc
-    import weakref 
-
+def assert_payload_collectable(obj: object, ensure_destroyed: bool = True):
     ref = weakref.ref(obj)
     del obj
     gc.collect()
     # TODO
-    # assert ref() is None
+    if ensure_destroyed:
+        assert ref() is None
 
 
 @pytest.mark.limit_leaks("1 MB")
-def test_mpdataset_memory(dataset_and_tester: DatasetFixture):
+def test_mpdataset_memory():
     for _ in range(100):
         time_base = fractions.Fraction(1, 1)
 
@@ -446,11 +449,14 @@ def test_mpdataset_memory(dataset_and_tester: DatasetFixture):
 
         dataset.close()
 
-        assert_payload_collectable(dataset)
+        # TODO ensure_destroyed cannot be True for now
+        # seealso: https://pyav.basswood-io.com/docs/16.0/overview/caveats.html#garbage-collection
+        assert_payload_collectable(dataset, ensure_destroyed=False)
 
         dataset = MPDataset.open(buffer)
         for _ in dataset.items():
             pass
 
-        assert_payload_collectable(dataset)
+        # TODO see above
+        assert_payload_collectable(dataset, ensure_destroyed=False)
 

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
-from typing import Literal
 import warnings
-import collections
+from typing import Literal
 
 # TODO
 import av

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import queue
-from fractions import Fraction
+import fractions
 from typing import Callable, Generic, TypeVar
 
 from sortedcontainers import SortedDict
 
 
-TimeFrameQueueTimeLike = int | float | Fraction
+TimeFrameQueueTimeLike = int | float | fractions.Fraction
 
 _TimeFrameQueueTimeT = TypeVar("_TimeFrameQueueTimeT", bound=TimeFrameQueueTimeLike)
 _TimeFrameQueueFrameT = TypeVar("_TimeFrameQueueFrameT")
 
 
-# TODO
+# TODO use heapq
 class TimeFrameQueue(Generic[_TimeFrameQueueTimeT, _TimeFrameQueueFrameT]):
     """
     TODO doc
@@ -25,34 +25,41 @@ class TimeFrameQueue(Generic[_TimeFrameQueueTimeT, _TimeFrameQueueFrameT]):
       - Ordered draining:        map.pop() -> returns ONLY the earliest-time item *if* item.done()
 
     Key points:
-      - Times are stored as Fraction seconds.
+      - Times are stored as fractions.Fraction seconds.
       - pop() is "head-of-line": if the earliest-time item is not done, pop() returns None.
         This guarantees drained items are in non-decreasing time order.
     """
 
     def __init__(
         self, 
-        tolerance: _TimeFrameQueueTimeT = Fraction(0),
+        tolerance: _TimeFrameQueueTimeT | None = None,
         default_factory: Callable[[], _TimeFrameQueueFrameT] | None = None,
     ):
-        self._tolerance = Fraction(tolerance)
+        self._tolerance = tolerance
         self._default_factory = default_factory
-        self._by_time = SortedDict[Fraction, _TimeFrameQueueFrameT]()
+        # TODO optimize
+        self._by_time = SortedDict[fractions.Fraction, _TimeFrameQueueFrameT]()
 
     def __len__(self) -> int:
         return len(self._by_time)
 
-    def _get_nearest_time_key(self, target_time: Fraction) -> Fraction | None:
+    def _get_nearest_time_key(self, target_time: fractions.Fraction) -> fractions.Fraction | None:
         """
         TODO doc
 
         Return the stored time key nearest to target_time within eps, else None.
         Only checks the two neighbors around the insertion point (O(log n)).
         """
+
+        if self._tolerance is None:
+            if not target_time in self._by_time.keys():
+                return None
+            return target_time
+
         insertion_index = self._by_time.bisect_left(target_time)
 
-        best_key: Fraction | None = None
-        best_distance: Fraction | None = None
+        best_key: fractions.Fraction | None = None
+        best_distance: fractions.Fraction | None = None
 
         # Candidate on the right (>= target_time)
         if insertion_index < len(self._by_time):
@@ -80,7 +87,7 @@ class TimeFrameQueue(Generic[_TimeFrameQueueTimeT, _TimeFrameQueueFrameT]):
         Otherwise create (using default factory) and insert item at exactly time_approx.
         """
 
-        target_time = Fraction(time_approx)
+        target_time = fractions.Fraction(time_approx)
         nearest_key = self._get_nearest_time_key(target_time)
         if nearest_key is None:
             if self._default_factory is None:
