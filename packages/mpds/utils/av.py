@@ -125,9 +125,12 @@ def av_iter_frames_maybe_unordered(
     container: av.container.InputContainer, 
     streams: Iterable[av.stream.Stream] | None = None,
     _retry_interval_secs: float | None = .1,
+    _retry_interval_secs_max: float = 1.,
 ):
     if streams is None:
         streams = container.streams
+
+    _retry_num_attempts: int = 0
 
     for packet in container.demux(*streams):
         stream = packet.stream
@@ -138,14 +141,18 @@ def av_iter_frames_maybe_unordered(
                         for frame in packet.decode():
                             assert isinstance(frame, (av.VideoFrame, av.AudioFrame))
                             yield stream, frame
-                    except av.error.BlockingIOError:
-                        logging.warning(
-                            f"{container}: "
-                            f"Packet decoding not available, retrying", 
-                            exc_info=True,
-                        )
+                    except av.error.BlockingIOError as error:
+                        warnings.warn(f"Packet decoding not available, retrying: {error}")
+                        is_debug = logger.isEnabledFor(logging.DEBUG)
+                        if is_debug:
+                            logging.debug(
+                                f"{container}: "
+                                f"Packet decoding not available, retrying attempt {_retry_num_attempts}",
+                                exc_info=is_debug,
+                            )
                         if _retry_interval_secs is not None:
-                            time.sleep(_retry_interval_secs)
+                            time.sleep(min(_retry_interval_secs * _retry_num_attempts, _retry_interval_secs_max))
+                        _retry_num_attempts += 1
                         continue
                     except av.error.EOFError:
                         # TODO

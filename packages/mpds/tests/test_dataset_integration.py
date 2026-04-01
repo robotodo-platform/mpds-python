@@ -400,13 +400,17 @@ class TestMPDatasetRef:
                             )
 
 
-def assert_payload_collectable(obj: object, ensure_destroyed: bool = True):
+def assert_payload_collectable(
+    obj: object, 
+    ensure_destroyed: bool = True,
+    # message: str | None = None,
+):
     ref = weakref.ref(obj)
     del obj
     gc.collect()
-    # TODO
     if ensure_destroyed:
-        assert ref() is None
+        obj_refed = ref()
+        assert obj_refed is None, gc.get_referrers(obj_refed)
 
 
 @pytest.mark.limit_leaks("1 MB")

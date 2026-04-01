@@ -116,9 +116,9 @@ class VideoHandler(ProtoHandler):
         return frame
     
     def load(self, data_encoded: av.VideoFrame, data_type: str):
-        return Image(_av_frame=data_encoded)
+        # return Image(_av_frame=data_encoded)
         # #
-        # return data_encoded.to_ndarray(format="rgb24", channel_last=True)
+        return data_encoded.to_ndarray(format="rgb24", channel_last=True)
         # # TODO FIXME perf: this is very slow
         # # TODO FIXME pyav round-trips to rgb
         # return data_encoded.to_image()

@@ -54,8 +54,7 @@ local_scheme = "no-local-version"
 [tool.pytest.ini_options]
 minversion = "6.0"
 testpaths = ["packages"]
-# addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys"
-addopts = "--log-cli-level=WARNING --import-mode=importlib --doctest-modules --memray"
+addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --memray --log-cli-level=WARNING"
 # asyncio_mode = "auto"
 
 [tool.ruff]

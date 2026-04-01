@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
+import importlib.metadata
+
 from mpds.dataset import MPDataset, MPMetadata, MPFeatureMetadata
 from mpds.device import mp_devices_available, mp_use_device
 
@@ -11,3 +13,9 @@ __all__ = [
     "mp_devices_available",
     "mp_use_device",
 ]
+
+
+try:
+    __version__ = importlib.metadata.version(__name__)
+except:
+    __version__ = None
