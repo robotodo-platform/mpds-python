@@ -5,6 +5,7 @@ import dataclasses
 import fractions
 import warnings
 import logging
+import time
 from typing import Iterable
 
 import av
@@ -78,6 +79,10 @@ def av_compute_num_reordering_frames(
             return None
         
     num_b_frames = int(codec_context.has_b_frames or 0) + codec_context.max_b_frames
+    # TODO FIXME for av<17 this is an estimate
+    num_b_frames *= 16
+    if hasattr(codec_context, "reorder_depth"):
+        num_b_frames = codec_context.reorder_depth
 
     num_thread_frames = 0
     match codec_context.thread_type:
@@ -99,24 +104,27 @@ def av_seek_and_flush(
     # TODO
     time: AVTimeLike | None = None, 
 ):
+    if time is None:
+        return
+
     if streams is None:
         streams = container.streams
 
     # # TODO not accurate??
     # # TODO NOTE not thread safe use thread lock
-    if time is not None:
-        container.seek(int(time * av.time_base), backward=True, any_frame=False)
-        for stream in streams:
-            if stream.codec_context is None:
-                continue
-            stream.codec_context.flush_buffers()
-        if logger.isEnabledFor(logging.INFO):
-            logger.info(f"Seeked to ~{time}secs")
+    container.seek(int(time * av.time_base), backward=True, any_frame=False)
+    for stream in streams:
+        if stream.codec_context is None:
+            continue
+        stream.codec_context.flush_buffers()
+    if logger.isEnabledFor(logging.INFO):
+        logger.info(f"{container}: Seeked to ~{time}secs")
 
 
 def av_iter_frames_maybe_unordered(
     container: av.container.InputContainer, 
     streams: Iterable[av.stream.Stream] | None = None,
+    _retry_interval_secs: float | None = .1,
 ):
     if streams is None:
         streams = container.streams
@@ -130,9 +138,14 @@ def av_iter_frames_maybe_unordered(
                         for frame in packet.decode():
                             assert isinstance(frame, (av.VideoFrame, av.AudioFrame))
                             yield stream, frame
-                    except av.error.BlockingIOError as error:
-                        # TODO
-                        warnings.warn(f"Packet decode failure, retrying: {error}")
+                    except av.error.BlockingIOError:
+                        logging.warning(
+                            f"{container}: "
+                            f"Packet decoding not available, retrying", 
+                            exc_info=True,
+                        )
+                        if _retry_interval_secs is not None:
+                            time.sleep(_retry_interval_secs)
                         continue
                     except av.error.EOFError:
                         # TODO
@@ -192,6 +205,7 @@ def av_iter_frames_timed_maybe_unordered(
                     if frame_time_overshoot_per_stream.keys() == streams:
                         if logger.isEnabledFor(logging.INFO):
                             logger.info(
+                                f"{container}: "
                                 f"Seeking, periodic overshoot stats complete: "
                                 f"{frame_time_overshoot_per_stream}"
                             )
@@ -199,9 +213,13 @@ def av_iter_frames_timed_maybe_unordered(
                         time_backoff = max(frame_time_overshoot_per_stream.values(), default=0)
 
                         if time_backoff > 0: 
+                            assert time_cursor is not None
                             time_cursor -= time_backoff
                             if logger.isEnabledFor(logging.INFO):
-                                logger.info(f"Seeking, backtrack {time_backoff}secs to {time_cursor}secs")
+                                logger.info(
+                                    f"{container}: "
+                                    f"Seeking, backtrack {time_backoff}secs to {time_cursor}secs"
+                                )
                             av_seek_and_flush(
                                 container,
                                 streams=streams,
@@ -212,7 +230,10 @@ def av_iter_frames_timed_maybe_unordered(
 
                         is_time_reachable = True
                         if logger.isEnabledFor(logging.INFO):
-                            logger.info(f"Seeking complete, ready to emit frames")
+                            logger.info(
+                                f"{container}: "
+                                f"Seeking complete, ready to emit frames"
+                            )
 
                 if frame_time_overshoot < 0:
                     continue

@@ -9,12 +9,14 @@ from mpds.dataset import MPDataset, MPTimeLike
 
 
 def create_dataset(
+    resource: ... = None,
     duration: MPTimeLike = 100,
     time_base: MPTimeLike = fractions.Fraction(1, 1),
 ):
-    buffer = io.BytesIO()
+    if resource is None:
+        resource = io.BytesIO()
     with MPDataset.create(
-        buffer,
+        resource,
         time_base=time_base,
         metadata={
             "features": {
@@ -34,10 +36,10 @@ def create_dataset(
             dataset.add(
                 time=i * time_base,
                 data={
-                    "sample_image": PIL.Image.new("RGB", (20, 20)),
-                    "sample_json": {"somekey": 10},
-                    "sample_tensor": numpy.empty((1,)),
+                    # "sample_image": PIL.Image.new("RGB", (20, 20)),
+                    "sample_json": {"somekey": i},
+                    # "sample_tensor": numpy.empty((1,)),
                 },
             )
 
-    return buffer
+    return resource

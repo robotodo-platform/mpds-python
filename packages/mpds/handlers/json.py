@@ -20,7 +20,7 @@ class JSONHandler(ProtoHandler):
 
     def resolve_codec(self, **_):
         return None, {}
-
+    
     def save(self, data, data_type):
         # TODO match mime
         return av.Packet(json.dumps(data, ensure_ascii=False).encode("utf-8"))

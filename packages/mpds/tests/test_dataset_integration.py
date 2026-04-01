@@ -189,7 +189,7 @@ def dataset_and_tester(request):
                         "keyint=60:"
                         "min-keyint=60:"
                         "scenecut=0:"
-                        "bframes=3:"
+                        "bframes=16:"
                         f"""{options.get("x264-params", "")}"""
                     ),
                 }
@@ -197,11 +197,12 @@ def dataset_and_tester(request):
             case "hevc":
                 return "libx265", {
                     **options,
+                    # NOTE seealso https://x265.readthedocs.io/en/stable/cli.html
                     "x265-params": (
                         "keyint=60:"
                         "min-keyint=60:"
                         "scenecut=0:"
-                        "bframes=3:"
+                        "bframes=16:"
                         "b-adapt=0:"
                         f"""{options.get("x265-params", "")}"""
                     ),
@@ -217,12 +218,6 @@ def dataset_and_tester(request):
         metadata=metadata,
         _codec_overrides=_codec_overrides,
     ) as dataset:
-        # TODO
-        # dataset._av_streams["sample_image"].options = {"x265-params": "keyint=60:min-keyint=60:scenecut=0:bframes=3:b-adapt=0"}
-        # s = dataset._av_streams["sample_image"]
-        # s.codec_context.gop_size = 60
-        # s.codec_context.max_b_frames = 3
-
         # TODO param
         rng = numpy.random.default_rng(seed=params.seed)
 
@@ -375,7 +370,7 @@ class TestMPDatasetRef:
                         frame_times, frame_data = dataset.get(time=time, duration=duration)
                         frame_times_expected, frame_data_expected = dataset_tester.get(time=time, duration=duration)
 
-                        assert frame_times == frame_times_expected, f"{time=} {duration=}"
+                        assert frame_times == frame_times_expected, f"{time=} {duration=} (total {dataset_tester.duration=})"
 
                         # TODO
                         # numpy.testing.assert_equal(
