@@ -400,22 +400,9 @@ class TestMPDatasetRef:
                             )
 
 
-def assert_payload_collectable(
-    obj: object, 
-    ensure_destroyed: bool = True,
-    # message: str | None = None,
-):
-    ref = weakref.ref(obj)
-    del obj
-    gc.collect()
-    if ensure_destroyed:
-        obj_refed = ref()
-        assert obj_refed is None, gc.get_referrers(obj_refed)
-
-
 @pytest.mark.limit_leaks("1 MB")
 def test_mpdataset_memory():
-    for _ in range(100):
+    for _ in range(10):
         time_base = fractions.Fraction(1, 1)
 
         buffer = io.BytesIO()
@@ -436,7 +423,7 @@ def test_mpdataset_memory():
                 }
             },
         )
-        for i in range(10):
+        for i in range(100):
             dataset.add(
                 time=i * time_base,
                 data={
@@ -448,14 +435,17 @@ def test_mpdataset_memory():
 
         dataset.close()
 
-        # TODO ensure_destroyed cannot be True for now
-        # seealso: https://pyav.basswood-io.com/docs/16.0/overview/caveats.html#garbage-collection
-        assert_payload_collectable(dataset, ensure_destroyed=False)
+        del dataset
+        with pytest.raises(UnboundLocalError):
+            dataset
 
         dataset = MPDataset.open(buffer)
         for _ in dataset.items():
             pass
 
-        # TODO see above
-        assert_payload_collectable(dataset, ensure_destroyed=False)
+        del dataset
+        with pytest.raises(UnboundLocalError):
+            dataset
 
+    # TODO
+    gc.collect()

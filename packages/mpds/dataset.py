@@ -34,7 +34,18 @@ from mpds.utils.time_cache import TimeFrame, TimeSegment, TimeSegmentCache
 from mpds.utils.av import av_is_video_format_equal, av_iter_frames, av_ensure_codec_log_level
 
 
+logger = logging.getLogger(__name__)
+if logger.isEnabledFor(logging.INFO):
+    logger.info("Logging enabled")
+
+
 MPTimeLike = int | float | fractions.Fraction
+r"""
+All types that can represent time in seconds.
+Designed to be used for the time and duration parameters 
+in :obj:`MPDataset` and related classes.
+"""
+
 
 MPFeatureKeyT = TypeVar("MPFeatureKeyT", bound=str)
 MPFeatureDataT = TypeVar("MPFeatureDataT")
@@ -121,6 +132,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         resource: str | IO,
         metadata: MPMetadata,
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
+        # TODO deprecate this
         compression: float | dict[MPFeatureKeyT, float] | None = None,
         handler: ProtoHandler = default_handler,
         # TODO
@@ -200,6 +212,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             match handler.resolve_codec(
                 data_type=feature["type"],
                 container=container,
+                # TODO deprecate
                 compression=stream_compression,
             ):
                 case UnsupportedType():
@@ -580,9 +593,13 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     # TODO NOTE required for last packet
                     packet.duration = _compute_pts(1, time_base=stream.time_base)
                     container.mux(packet)
+                    if logger.isEnabledFor(logging.DEBUG):
+                        logger.debug(f"Added data frame to stream {stream}: {packet}")
                 case av.VideoFrame() as frame:
                     assert isinstance(stream, av.VideoStream), stream
                     if not av_is_video_format_equal(stream.format, frame.format):
+                        if logger.isEnabledFor(logging.DEBUG):
+                            logger.debug(f"Video frame format different from stream's {stream.format}: {frame.format}")
                         if stream.codec.video_formats is not None:
                             format_best, _ = av.codec.find_best_pix_fmt_of_list(
                                 stream.codec.video_formats,
@@ -597,6 +614,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                                 width=frame.width,
                                 height=frame.height,
                             )
+                            if logger.isEnabledFor(logging.DEBUG):
+                                logger.debug(f"Inferred best format for stream {stream} from frame {frame}: {stream.format}")
                     # TODO
                     if time is not None:
                         frame.pts = _compute_pts(
@@ -605,6 +624,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     # TODO
                     frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
                     container.mux(stream.encode(frame.reformat(format=stream.format)))
+                    if logger.isEnabledFor(logging.DEBUG):
+                        logger.debug(f"Added video frame to stream {stream}: {frame}")
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
                     # TODO
@@ -615,6 +636,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     # TODO
                     frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
                     container.mux(stream.encode(frame))
+                    if logger.isEnabledFor(logging.DEBUG):
+                        logger.debug(f"Added audio frame to stream {stream}: {frame}")
                 case UnsupportedType() as error:
                     # TODO better msg
                     raise NotImplementedError(f"TODO: {error}")

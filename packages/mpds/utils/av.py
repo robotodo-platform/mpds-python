@@ -386,19 +386,14 @@ def av_ensure_codec_log_level(
                         case av.logging.DEBUG:
                             x26x_log_level = "debug"
                     match codec_name:
-                        case "libx264":
-                            stream.options["x264-params"] = str.join(
-                                ":", 
-                                [
-                                    f"log-level={x26x_log_level}",
-                                    str(stream.options.get("x264-params") or ""),
-                                ],
-                            )
+                        # NOTE libx264 linked with av doesn't seem to take log-level
+                        # case "libx264":
+                        #     x264_params_l = [f"log-level={x26x_log_level}"]
+                        #     if stream.options.get("x264-params"):
+                        #         x264_params_l.append(stream.options.get("x264-params"))
+                        #     stream.options["x264-params"] = str.join(":", x264_params_l)
                         case "libx265":
-                            stream.options["x265-params"] = str.join(
-                                ":", 
-                                [
-                                    f"log-level={x26x_log_level}",
-                                    str(stream.options.get("x265-params") or ""),
-                                ],
-                            )
+                            x265_params_l = [f"log-level={x26x_log_level}"]
+                            if stream.options.get("x264-params"):
+                                x265_params_l.append(stream.options.get("x265-params"))
+                            stream.options["x265-params"] = str.join(":", x265_params_l)

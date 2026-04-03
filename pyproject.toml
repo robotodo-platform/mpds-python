@@ -29,10 +29,14 @@ dependencies = [
 benchmark = [
     "prefixed",
 ]
-test = [
-    "pytest", 
-    "pytest-memray", 
+full = [
     "mpds[benchmark]",
+]
+test = [
+    "pytest>=6", 
+    "pytest-cov",
+    "pytest-memray", 
+    "mpds[full]",
 ]
 lint = [
     "ruff",
@@ -48,14 +52,13 @@ where = ["packages"]
 namespaces = true
 
 [tool.setuptools_scm]
-version_scheme = "release-branch-semver"
+version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"
 
 [tool.pytest.ini_options]
 minversion = "6.0"
 testpaths = ["packages"]
-addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --memray --log-cli-level=WARNING"
-# asyncio_mode = "auto"
+addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --log-cli-level=WARNING --cov --memray"
 
 [tool.ruff]
 line-length = 80
