@@ -436,7 +436,14 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             # TODO
             assert "index" in feature
             index = feature["index"]
-            stream = self._av_container.streams[index]
+            try:
+                stream = self._av_container.streams[index]
+            except IndexError:
+                warnings.warn(
+                    f"Feature declared in metadata appears to be missing "
+                    f"from the dataset (did you add the data when writing?): {feature_key}"
+                )
+                continue
             result[feature_key] = stream
 
         return bidict.bidict(result)
@@ -566,7 +573,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             feature_metadata = self.metadata["features"][feature_key]
 
             if feature_key not in self._av_streams:
-                raise ValueError("Impossible")
+                raise ValueError(f"Impossible: {feature_key}")
 
             stream = self._av_streams[feature_key]
             if stream.time_base is None:

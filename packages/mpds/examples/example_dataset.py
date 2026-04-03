@@ -36,9 +36,9 @@ def create_dataset(
             dataset.add(
                 time=i * time_base,
                 data={
-                    # "sample_image": PIL.Image.new("RGB", (20, 20)),
+                    "sample_image": PIL.Image.new("RGB", (20, 20)),
                     "sample_json": {"somekey": i},
-                    # "sample_tensor": numpy.empty((1,)),
+                    "sample_tensor": numpy.empty((1,)),
                 },
             )
 
