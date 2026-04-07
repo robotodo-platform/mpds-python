@@ -12,6 +12,7 @@ import pytest
 import numpy
 import numpy.random
 import numpy.testing
+from numpy.typing import ArrayLike
 from mpds.dataset import MPDataset, MPTimeLike, MPFeatureKeyT, MPFeatureDataT
 
 
@@ -214,7 +215,6 @@ def dataset_and_tester(request):
         buffer,
         # TODO
         time_base=params.time_base,
-        compression=0,
         metadata=metadata,
         _codec_overrides=_codec_overrides,
     ) as dataset:
@@ -251,12 +251,48 @@ def dataset_and_tester(request):
     )
 
 
-def _assert_dataset_get_equal(
+def dataset_assert_data_equal(
+    frame_data: ...,
+    frame_data_expected: ...,
+    are_pixels_lossless: bool = False,
+):
+    if (
+        numpy.asarray(frame_data["sample_image"]).size > 0
+        or numpy.asarray(frame_data_expected["sample_image"]).size > 0
+    ):
+        assert numpy.corrcoef(
+            numpy.reshape(frame_data["sample_image"], shape=-1),
+            numpy.reshape(frame_data_expected["sample_image"], shape=-1),
+        )[0, 1] >= .5
+    else:
+        numpy.testing.assert_equal(
+            frame_data["sample_image"], 
+            frame_data_expected["sample_image"],
+        )
+
+    if are_pixels_lossless:
+        numpy.testing.assert_equal(
+            frame_data["sample_image"], 
+            frame_data_expected["sample_image"],
+        )
+
+    numpy.testing.assert_equal(
+        frame_data["sample_json"], 
+        frame_data_expected["sample_json"],
+    )
+    
+    numpy.testing.assert_equal(
+        frame_data["sample_tensor"], 
+        frame_data_expected["sample_tensor"],
+    )
+
+
+def dataset_assert_get_equal(
     dataset: MPDataset,
     dataset_tester: MPDatasetTester,
     time: MPTimeLike | None = None,
     duration: MPTimeLike | None = None,
-    check_data: bool = True,
+    are_pixels_lossless: bool = False,
 ):
     frame_times, frame_data = dataset.get(time=time, duration=duration)
     frame_times_expected, frame_data_expected = dataset_tester.get(time=time, duration=duration)
@@ -266,64 +302,85 @@ def _assert_dataset_get_equal(
         desired=frame_times_expected,
         err_msg=f"{time=} {duration=}",
     )
+    
+    dataset_assert_data_equal(
+        frame_data=frame_data,
+        frame_data_expected=frame_data_expected,
+        are_pixels_lossless=are_pixels_lossless,
+    )
 
-    # TODO FIXME assert all close
-    if check_data:
+
+def dataset_assert_items_equal(
+    dataset: MPDataset,
+    dataset_tester: MPDatasetTester,
+    time: MPTimeLike | None = None,
+    duration: MPTimeLike | None = None,
+    are_pixels_lossless: bool = False,
+):
+    for dataset_item, dataset_tester_item in zip(
+        dataset.items(time=time, duration=duration), 
+        dataset_tester.items(time=time, duration=duration), 
+        strict=True,
+    ):
+        frame_time, frame_data = dataset_item
+        frame_time_expected, frame_data_expected = dataset_tester_item
+
         numpy.testing.assert_equal(
-            actual=frame_data,
-            desired=frame_data_expected,
-            err_msg=f"{time=} {duration=}",
+            actual=frame_time,
+            desired=frame_time_expected,
+        )
+
+        dataset_assert_data_equal(
+            frame_data=frame_data,
+            frame_data_expected=frame_data_expected,
+            are_pixels_lossless=are_pixels_lossless,
         )
 
 
 # TODO
 class TestMPDatasetRef:
-
     # TODO test time_bases
     # TODO test counts
 
     def test_duration(self, dataset_and_tester: DatasetFixture):
-        dataset, dataset_tester, params = dataset_and_tester
+        dataset, dataset_tester, _ = dataset_and_tester
+        assert dataset.duration is not None
         # TODO dataset_tester currently cannot return a correct duration due to off-by-one
-        # assert dataset.duration >= dataset_tester.duration
-        ...
+        assert dataset.duration >= dataset_tester.duration
 
     def test_get(self, dataset_and_tester: DatasetFixture):
         dataset, dataset_tester, params = dataset_and_tester
 
-        _assert_dataset_get_equal(
+        dataset_assert_get_equal(
             dataset=dataset,
             dataset_tester=dataset_tester,
-            check_data=params.is_lossless,
+            are_pixels_lossless=params.is_lossless,
         )
 
         # TODO use both non-rational and rational
         for i in range(params.num_frames):
-            _assert_dataset_get_equal(
+            dataset_assert_get_equal(
                 dataset=dataset,
                 dataset_tester=dataset_tester,
                 time=fractions.Fraction(i, params.time_base),
-                check_data=params.is_lossless,
+                are_pixels_lossless=params.is_lossless,
+            )
+
+            dataset_assert_get_equal(
+                dataset=dataset,
+                dataset_tester=dataset_tester,
+                time=i / params.time_base,
+                are_pixels_lossless=params.is_lossless,
             )
 
     def test_items(self, dataset_and_tester: DatasetFixture):
         dataset, dataset_tester, params = dataset_and_tester
 
-        for dataset_item, dataset_tester_item in zip(dataset.items(), dataset_tester.items()):
-            frame_time, frame_data = dataset_item
-            frame_time_expected, frame_data_expected = dataset_tester_item
-
-            numpy.testing.assert_equal(
-                actual=frame_time,
-                desired=frame_time_expected,
-            )
-
-            # TODO
-            if params.is_lossless:
-                numpy.testing.assert_equal(
-                    actual=frame_data,
-                    desired=frame_data_expected,
-                )
+        dataset_assert_items_equal(
+            dataset=dataset,
+            dataset_tester=dataset_tester,
+            are_pixels_lossless=params.is_lossless,
+        )
 
     # TODO
     @pytest.mark.parametrize("random_seed", [0, 42])
@@ -351,53 +408,47 @@ class TestMPDatasetRef:
                 match action:
                     case "cache_enable":
                         dataset.cache.enabled = True
+
                     case "cache_disable":
                         dataset.cache.enabled = False
+
                     case "cache_fetch":
                         time_prefetch = rng.uniform(low=0, high=dataset_tester.duration)
                         duration_prefetch = rng.uniform(low=0, high=dataset_tester.duration)
                         dataset.cache.fetch(time=time_prefetch, duration=duration_prefetch)
+
                     case "cache_evict":
                         time_evict = rng.uniform(low=0, high=dataset_tester.duration)
                         duration_evict = rng.uniform(low=0, high=dataset_tester.duration)
-                        dataset.cache.evict(time=time_evict, duration=duration_evict)            
+                        dataset.cache.evict(time=time_evict, duration=duration_evict)     
+
                     case "get":
                         # TODO
                         time = rng.uniform(low=0, high=dataset_tester.duration)
                         # time = rng.uniform(low=-10, high=dataset_tester.duration + 10)
                         duration = rng.uniform(low=0, high=dataset_tester.duration)
 
-                        frame_times, frame_data = dataset.get(time=time, duration=duration)
-                        frame_times_expected, frame_data_expected = dataset_tester.get(time=time, duration=duration)
+                        dataset_assert_get_equal(
+                            dataset=dataset,
+                            dataset_tester=dataset_tester,
+                            time=time,
+                            duration=duration,
+                            are_pixels_lossless=params.is_lossless,
+                        )
 
-                        assert frame_times == frame_times_expected, f"{time=} {duration=} (total {dataset_tester.duration=})"
-
-                        # TODO
-                        # numpy.testing.assert_equal(
-                        #     actual=frame_times,
-                        #     desired=frame_times_expected,
-                        #     err_msg=f"{time=} {duration=} {frame_times=} {frame_times_expected=}",
-                        # )
-
-                        # TODO
-                        if params.is_lossless:
-                            numpy.testing.assert_equal(
-                                actual=frame_data,
-                                desired=frame_data_expected,
-                                err_msg=f"{time=} {duration=}",
-                            )
                     case "items":
                         # TODO
                         time = rng.uniform(low=0, high=dataset_tester.duration)
                         # time = rng.uniform(low=-10, high=dataset_tester.duration + 10)
                         duration = rng.uniform(low=0, high=dataset_tester.duration)
 
-                        if params.is_lossless:
-                            numpy.testing.assert_equal(
-                                actual=list(dataset.items(time=time, duration=duration)),
-                                desired=list(dataset_tester.items(time=time, duration=duration)),
-                                err_msg=f"{time=} {duration=}",
-                            )
+                        dataset_assert_items_equal(
+                            dataset=dataset,
+                            dataset_tester=dataset_tester,
+                            time=time,
+                            duration=duration,
+                            are_pixels_lossless=params.is_lossless,
+                        )
 
 
 @pytest.mark.limit_leaks("1 MB")

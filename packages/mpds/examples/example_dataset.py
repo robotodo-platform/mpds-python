@@ -3,7 +3,6 @@
 import io
 import fractions
 
-import PIL.Image
 import numpy
 from mpds.dataset import MPDataset, MPTimeLike
 
@@ -32,11 +31,12 @@ def create_dataset(
             }
         },
     ) as dataset:
-        for i in range(duration):
+        # TODO
+        for i in range(int(duration / time_base)):
             dataset.add(
                 time=i * time_base,
                 data={
-                    "sample_image": PIL.Image.new("RGB", (20, 20)),
+                    "sample_image": numpy.zeros((20, 20, 3), dtype=numpy.uint8),
                     "sample_json": {"somekey": i},
                     "sample_tensor": numpy.empty((1,)),
                 },

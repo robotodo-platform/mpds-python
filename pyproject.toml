@@ -20,14 +20,13 @@ dependencies = [
     "bidict",
     "intervaltree",
     "sortedcontainers",
-    # TODO make optional
-    "pillow",
     "typing_extensions;python_version<='3.10'",
 ]
 
 [project.optional-dependencies]
 benchmark = [
     "prefixed",
+    "tqdm",
 ]
 full = [
     "mpds[benchmark]",
@@ -43,7 +42,7 @@ lint = [
 ]
 doc = [
     # TODO version
-    "jupyter-book>=1.0.0,<2.0.0",
+    "jupyter-book>=1,<2",
     "sphinxcontrib-mermaid",
 ]
 
@@ -56,7 +55,7 @@ version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"
 
 [tool.pytest.ini_options]
-minversion = "6.0"
+minversion = "6"
 testpaths = ["packages"]
 addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --log-cli-level=WARNING --cov --memray"
 

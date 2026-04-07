@@ -4,7 +4,7 @@ import contextlib
 import collections
 import time
 import statistics
-from typing import Hashable
+from typing import Iterable
 
 from mpds.benchmarks import _requirements
 with _requirements.check_imports():
@@ -13,17 +13,17 @@ with _requirements.check_imports():
 
 class BenchmarkTimer:
     def __init__(self):
-        self._timings = collections.defaultdict[Hashable, list[float]](list)
+        self._timings = collections.defaultdict[str, list[float]](list)
 
     @contextlib.contextmanager
-    def mark(self, name: Hashable):
+    def mark(self, name: str):
         start_time = time.perf_counter()
         yield
         self._timings[name].append(
             time.perf_counter() - start_time
         )
         
-    def describe(self, name: Hashable | None = None):
+    def describe(self, name: str | Iterable[str] | None = None):
         names = []
         match name:
             case None:

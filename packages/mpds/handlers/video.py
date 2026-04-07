@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import warnings
-from typing import Literal
 
 # TODO
 import av
 import av.container
-import PIL.Image
 import numpy
 import mimeparse
 from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 
+try:
+    from PIL.Image import Image as _PILImage
+except ImportError:
+    class _Missing:
+        pass    
+    _PILImage = _Missing
 
+
+# TODO
 class Image:
     __slots__ = ["_av_frame"]
 
@@ -38,7 +44,6 @@ class VideoHandler(ProtoHandler):
         self, 
         data_type: str, 
         container: av.container.Container | None = None,
-        compression: float | None = None,
     ):
         codec_name = None
         codec_options = dict()
@@ -49,46 +54,29 @@ class VideoHandler(ProtoHandler):
                     case av.container.OutputContainer():
                         codec_name = container.default_video_codec
                     case _:
-                        # TODO warn
-                        warnings.warn(
+                        raise RuntimeError(
                             f"{self}: refusing to handle generic video type {data_type!r} "
                             f"due to unsupported container passed: {container}"
                         )
-                        # TODO
-                        return UnsupportedType()
-            case "video", "h264", _:
+            case "video", "h264", options:
                 codec_name = "h264"
-            case "video", "h265", _:
+                if "crf" in options:
+                    codec_options["crf"] = options["crf"]
+            case "video", "h265", options:
                 codec_name = "hevc"
+                if "crf" in options:
+                    codec_options["crf"] = options["crf"]
             case "video", "ffv1", _:
                 codec_name = "ffv1"
             case unknown:
                 raise NotImplementedError(f"TODO {data_type}: {unknown}")
-        
-        modes = set[Literal["r", "w"]]()
-        if container is not None:
-            if container.format.is_input:
-                modes.add("r")
-            if container.format.is_output:
-                modes.add("w")
-        else:
-            modes = set(["r", "w"])
-
-        for mode in modes:
-            codec = av.Codec(codec_name, mode=mode)
-            if codec.id == av.Codec(name="h264", mode=mode).id:
-                if compression is not None:
-                    codec_options["crf"] = str(int(compression * 51))
-            if codec.id == av.Codec(name="hevc", mode=mode).id:
-                if compression is not None:
-                    codec_options["crf"] = str(int(compression * 51))
 
         return codec_name, codec_options
 
     def save(self, data, data_type):
         frame = Unsupported
         match data:
-            case PIL.Image.Image() as image:
+            case _PILImage() as image:
                 # TODO FIXME pyav round-trips to rgb
                 frame = av.VideoFrame.from_image(image)
             case _:

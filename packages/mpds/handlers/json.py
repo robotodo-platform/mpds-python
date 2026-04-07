@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
-import warnings
-import collections
 
 # TODO
 import av
-import av.container
-import numpy
-import mimeparse
 from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 
 

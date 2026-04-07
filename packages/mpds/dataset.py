@@ -23,8 +23,8 @@ import av.stream
 import av.container
 import av.codec
 # TODO
-import av.logging
-av.logging.set_level(logging.WARNING)
+# import av.logging
+# av.logging.set_level(logging.WARNING)
 import bidict
 import semver
 from mpds.handlers.base import ProtoHandler, UnsupportedType
@@ -131,10 +131,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         cls,
         resource: str | IO,
         metadata: MPMetadata,
-        time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
-        # TODO deprecate this
-        compression: float | dict[MPFeatureKeyT, float] | None = None,
         handler: ProtoHandler = default_handler,
+        time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
         # TODO
         _codec_overrides: Callable[[av.container.Container, str, dict], tuple[str, dict]] | None = None,
     ):
@@ -156,14 +154,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             For example, if the times passed to :obj:`add` are all multiples
             of 1/30, then a time base of 1/30 is sufficient to represent
             the timing of the frames without loss of accuracy.
-        :param compression:
-            Compression level of the dataset (Unit: percent),
-            which determines the trade-off between the size of the dataset and
-            the quality of the frames in the dataset;
-            If unspecified, the default compression level of the handler will be used.
-            The value should be between 0 and 1, where 0 means no compression (i.e. best quality)
-            and 1 means maximum compression (i.e. worst quality).
-            The statistical distribution of such value depends on the handler and codec used for each feature.
         :param handler:
             Handler to use for encoding and decoding feature data;
             If unspecified, the default handler :obj:`default_handler` is used.
@@ -191,16 +181,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         # TODO
         metadata.setdefault("version", "1.0.0")
         for feature_key, feature in metadata["features"].items():
-            stream_compression = None
-            match compression:
-                case dict():
-                    stream_compression = compression.get(feature_key, None)
-                case _:
-                    stream_compression = compression
-            # TODO warn if clipped
-            if stream_compression is not None:
-                stream_compression = max(0.0, min(1.0, stream_compression))
-
             stream_time_base = None
             match time_base:
                 case dict():
@@ -208,12 +188,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 case _:
                     stream_time_base = time_base
 
-            # TODO support options? necesito? use ._av_streams[...].options directly?
             match handler.resolve_codec(
                 data_type=feature["type"],
                 container=container,
-                # TODO deprecate
-                compression=stream_compression,
             ):
                 case UnsupportedType():
                     raise NotImplementedError(f"TODO: {feature}")
@@ -253,10 +230,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                             stream.codec_context.time_base = stream_time_base
                 case unknown:
                     raise ValueError(f"Invalid resolved codec and options: {unknown}")
-
-            # TODO
-            # if stream_time_base is not None:
-            #     stream.time_base = stream_time_base
 
             feature["index"] = stream.index
 

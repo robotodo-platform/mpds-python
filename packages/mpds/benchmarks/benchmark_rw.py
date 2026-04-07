@@ -3,11 +3,15 @@
 import io
 import dataclasses
 import fractions
+import logging
+import argparse
 
 from mpds.benchmarks import _requirements
+
 with _requirements.check_imports():
     import numpy
     import prefixed
+    import tqdm.auto
     from mpds.device import mp_use_device, mp_devices_available
     from mpds.dataset import MPDataset
     from mpds.benchmarks.utils import BenchmarkTimer
@@ -19,7 +23,6 @@ class BenchmarkConfig:
     time_base: fractions.Fraction = fractions.Fraction(1, 30)
     image_type: str = "video/ffv1"
     image_resolution: tuple[int, int] = (224, 224)
-    compression: float | None = None
 
 
 @dataclasses.dataclass
@@ -29,7 +32,10 @@ class BenchmarkResult:
 
     def describe(self) -> str:
         with io.StringIO() as output:
-            print(f"- storage: {prefixed.Float(self.usage_buf_nbytes):.2h}bytes", file=output)
+            print(
+                f"- storage: {prefixed.Float(self.usage_buf_nbytes):.2h}bytes",
+                file=output,
+            )
             print(f"- timing:", file=output)
             for line in self.timer.describe():
                 print(f"  - {line}", file=output)
@@ -53,15 +59,17 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
                 },
                 "sample_tensor": {
                     "type": "application/x-npy",
-                }
+                },
             }
         },
         time_base=config.time_base,
-        compression=config.compression,
     ) as dataset:
-        for time_s in range(config.num_frames):
+        # TODO logging
+        for time_s in tqdm.auto.tqdm(
+            range(config.num_frames), desc="progress: mpds/write_seq"
+        ):
             noise = numpy.asarray(
-                numpy.random.randint(0, 255, size=(*config.image_resolution, 3)), 
+                numpy.random.randint(0, 255, size=(*config.image_resolution, 3)),
                 dtype=numpy.uint8,
             )
 
@@ -72,28 +80,35 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
                         "sample_image": noise,
                         "sample_json": {"count": time_s},
                         "sample_tensor": time_s,
-                    }, 
+                    },
                 )
 
     with MPDataset.open(buffer) as dataset:
-        with benchmark_timer.mark("mpds/read_seq/oneshot"):
-            dataset.get(time=0.)
+        with tqdm.auto.tqdm(desc="progress: mpds/read_oneshot") as pbar:
+            with benchmark_timer.mark("mpds/read_oneshot"):
+                dataset.get(time=0.0)
+            pbar.update()
 
         # TODO
         dataset.cache.enabled = True
-        for time in numpy.linspace(0., float(dataset.duration or 0)):
-            with benchmark_timer.mark("mpds/read_seq/per_window_10s"):
+        for time in tqdm.auto.tqdm(
+            numpy.linspace(0.0, float(dataset.duration or 0)),
+            desc="progress: mpds/read_seq_per_window_10s",
+        ):
+            with benchmark_timer.mark("mpds/read_seq_per_window_10s"):
                 # lookahead 100s
-                dataset.cache.fetch(time=time, duration=100)
-                dataset.get(time=time, duration=10.)
+                # dataset.cache.fetch(time=time, duration=100)
+                dataset.get(time=time, duration=10.0)
 
-        iter_items = dataset.items(time=0.)
-        while True:
-            try: 
-                with benchmark_timer.mark("mpds/read_seq/per_frame"):
-                    next(iter_items)
-            except StopIteration:
-                break
+        iter_items = dataset.items(time=0.0)
+        with tqdm.auto.tqdm(desc="progress: mpds/read_seq_per_frame") as pbar:
+            while True:
+                try:
+                    with benchmark_timer.mark("mpds/read_seq_per_frame"):
+                        next(iter_items)
+                except StopIteration:
+                    break
+            pbar.update()
 
     return BenchmarkResult(
         timer=benchmark_timer,
@@ -102,30 +117,49 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
 
 
 def benchmark_cli():
-    for device in mp_devices_available():
+    argparser = argparse.ArgumentParser()
+    argparser.add_argument(
+        "--log-level", 
+        default="WARNING",
+        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+        help="Set the logging level (default: %(default)s)",
+    )
+    argparser.add_argument(
+        "--device",
+        action="append",
+        default=None,
+        choices=mp_devices_available(),
+        help="Specify the device to use for benchmarking (default: all available devices)",
+    )
+    args = argparser.parse_args()
+
+    #
+    logging.basicConfig(level=args.log_level)
+
+    #
+    for device in args.device or mp_devices_available():
         print(f"device: {device}")
+
         with mp_use_device(device):
             configs = [
                 BenchmarkConfig(
+                    image_type="video/ffv1",
+                    image_resolution=(224, 224),
+                ),
+                BenchmarkConfig(
                     image_type="video/h264",
                     image_resolution=(224, 224),
-                    # compression=0.,
                 ),
                 BenchmarkConfig(
                     image_type="video/h265",
                     image_resolution=(224, 224),
-                    # compression=0.,
                 ),
-                BenchmarkConfig(
-                    image_type="video/ffv1",
-                    image_resolution=(224, 224),
-                    # compression=0.,
-                ),                
             ]
 
             for config in configs:
                 print(f"benchmarking: {config}")
                 benchmark_results = benchmark(config=config)
+                print("stats:")
                 print(benchmark_results.describe())
 
 

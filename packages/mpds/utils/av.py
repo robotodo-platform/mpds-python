@@ -200,7 +200,14 @@ def av_iter_frames_timed_maybe_unordered(
                 # TODO
                 if not is_time_reachable:
                     if stream not in frame_time_overshoot_per_stream:
+                        frame_duration = frame.duration * frame.time_base if frame.duration is not None else None
                         frame_time_overshoot_per_stream[stream] = frame_time_overshoot
+                        # TODO
+                        if frame_duration is not None:
+                            frame_time_overshoot_per_stream[stream] = min(
+                                frame_time_overshoot_per_stream[stream], 
+                                -frame_duration,
+                            )
                         
                     if logger.isEnabledFor(logging.DEBUG):
                         logger.debug(
@@ -210,15 +217,15 @@ def av_iter_frames_timed_maybe_unordered(
                         )
 
                     if frame_time_overshoot_per_stream.keys() == streams:
-                        if logger.isEnabledFor(logging.INFO):
-                            logger.info(
+                        if logger.isEnabledFor(logging.DEBUG):
+                            logger.debug(
                                 f"{container}: "
                                 f"Seeking, periodic overshoot stats complete: "
                                 f"{frame_time_overshoot_per_stream}"
                             )
 
                         time_backoff = max(frame_time_overshoot_per_stream.values(), default=0)
-
+                        
                         if time_backoff > 0: 
                             assert time_cursor is not None
                             time_cursor -= time_backoff

@@ -24,6 +24,14 @@ class mp_use_device:
     :param device: 
         The name of the device to use, or None to disable hardware acceleration.
         See :func:`mp_devices_available` for a list of available devices.
+
+    :param num_threads:
+        The number of threads to use for encoding/decoding.
+
+        - If ``"auto"``, the value may be determined automatically during encoding/decoding.
+        - If ``"max"``, the value may be set to the number of hardware threads available.
+        - If an integer, the value is fixed to that number.
+
     :param force: 
         If ``True``, force the use of the specified device even if it is not available.
     """

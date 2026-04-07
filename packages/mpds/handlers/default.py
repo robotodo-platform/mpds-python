@@ -46,7 +46,6 @@ class Handler(ProtoHandler):
         self, 
         data_type: str, 
         container: av.container.OutputContainer | None = None,
-        compression: float | None = None,
     ):
         result = Unsupported
         for handler, _ in self._resolve_handlers(
@@ -56,7 +55,6 @@ class Handler(ProtoHandler):
             result = handler.resolve_codec(
                 data_type=data_type,
                 container=container,
-                compression=compression,
             )
             match result:
                 case UnsupportedType():
