@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import gc
-import weakref 
 import io
 import collections
-import dataclasses
 import fractions
-from typing import Generic, Literal, NamedTuple
+from typing import Callable, Generic, Literal, NamedTuple
+import weakref
 
 import pytest
 import numpy
 import numpy.random
 import numpy.testing
-from numpy.typing import ArrayLike
 from mpds.dataset import MPDataset, MPTimeLike, MPFeatureKeyT, MPFeatureDataT
 
 
@@ -23,9 +21,7 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
         resource: ...,
         metadata: ...,
     ):
-        return cls(
-            _metadata=metadata
-        )
+        return cls(_metadata=metadata)
 
     def __init__(self, _metadata: dict):
         self._metadata = _metadata
@@ -33,14 +29,14 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
         self._time_curr = None
 
     def add(
-        self, 
-        data: dict[MPFeatureKeyT, MPFeatureDataT], 
+        self,
+        data: dict[MPFeatureKeyT, MPFeatureDataT],
         time: MPTimeLike | None = None,
     ):
         if time is None:
             # TODO
             raise NotImplementedError
-        
+
         frame_data = self._frames.setdefault(time, dict())
         frame_data.update(data)
 
@@ -63,17 +59,17 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         if duration is None:
             duration = float("inf")
-    
+
         frame_times = sorted(self._frames.keys())
         for frame_time in frame_times:
             self._time_curr = frame_time
 
             if not (time <= frame_time and frame_time < time + duration):
                 continue
-            
+
             frames_per_feature = self._frames[frame_time]
             yield frame_time, frames_per_feature
-            
+
     def get(
         self,
         time: MPTimeLike | None = None,
@@ -92,7 +88,8 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         time_result = {
             feature_key: [
-                frame_time for frame_time in frames_by_feature[feature_key].keys()
+                frame_time
+                for frame_time in frames_by_feature[feature_key].keys()
             ]
             for feature_key in self.metadata["features"].keys()
         }
@@ -100,7 +97,9 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
         # TODO
         data_result = {
             # TODO use self._handler.load_many instead
-            feature_key: [frame for frame in frames_by_feature[feature_key].values()]
+            feature_key: [
+                frame for frame in frames_by_feature[feature_key].values()
+            ]
             for feature_key in self.metadata["features"].keys()
         }
 
@@ -110,7 +109,10 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
 # TODO
 def _generate_images_curated():
     import av.datasets
-    content = av.datasets.curated("pexels/time-lapse-video-of-night-sky-857195.mp4")
+
+    content = av.datasets.curated(
+        "pexels/time-lapse-video-of-night-sky-857195.mp4"
+    )
     while True:
         with av.open(content) as container:
             stream = container.streams.video[0]
@@ -140,9 +142,27 @@ class DatasetFixture(NamedTuple):
 # TODO parametrize
 @pytest.fixture(
     params=[
-        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/ffv1", is_lossless=True, seed=0),
-        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h264", is_lossless=False, seed=0),
-        DatasetFixtureParams(num_frames=100, time_base=fractions.Fraction(1, 24), image_type="video/h265", is_lossless=False, seed=0),
+        DatasetFixtureParams(
+            num_frames=100,
+            time_base=fractions.Fraction(1, 24),
+            image_type="video/ffv1",
+            is_lossless=True,
+            seed=0,
+        ),
+        DatasetFixtureParams(
+            num_frames=100,
+            time_base=fractions.Fraction(1, 24),
+            image_type="video/h264",
+            is_lossless=False,
+            seed=0,
+        ),
+        DatasetFixtureParams(
+            num_frames=100,
+            time_base=fractions.Fraction(1, 24),
+            image_type="video/h265",
+            is_lossless=False,
+            seed=0,
+        ),
     ],
 )
 def dataset_and_tester(request):
@@ -166,7 +186,7 @@ def dataset_and_tester(request):
     dataset_tester = MPDatasetTester.create(resource=None, metadata=metadata)
 
     buffer = io.BytesIO()
-        
+
     # NOTE "trickify" the encoded data
     def _codec_overrides(container, codec, options):
         options = dict(options or {})
@@ -222,7 +242,11 @@ def dataset_and_tester(request):
         rng = numpy.random.default_rng(seed=params.seed)
 
         # TODO paramize time base
-        times_n = numpy.sort(numpy.unique(rng.uniform(low=0, high=100, size=params.num_frames).astype(int)))
+        times_n = numpy.sort(
+            numpy.unique(
+                rng.uniform(low=0, high=100, size=params.num_frames).astype(int)
+            )
+        )
 
         # TODO
         # image_generator = _generate_images_curated()
@@ -237,7 +261,7 @@ def dataset_and_tester(request):
             }
             dataset.add(
                 time=time_s,
-                data=data, 
+                data=data,
             )
             dataset_tester.add(
                 time=time_s,
@@ -260,29 +284,32 @@ def dataset_assert_data_equal(
         numpy.asarray(frame_data["sample_image"]).size > 0
         or numpy.asarray(frame_data_expected["sample_image"]).size > 0
     ):
-        assert numpy.corrcoef(
-            numpy.reshape(frame_data["sample_image"], shape=-1),
-            numpy.reshape(frame_data_expected["sample_image"], shape=-1),
-        )[0, 1] >= .5
+        assert (
+            numpy.corrcoef(
+                numpy.reshape(frame_data["sample_image"], shape=-1),
+                numpy.reshape(frame_data_expected["sample_image"], shape=-1),
+            )[0, 1]
+            >= 0.5
+        )
     else:
         numpy.testing.assert_equal(
-            frame_data["sample_image"], 
+            frame_data["sample_image"],
             frame_data_expected["sample_image"],
         )
 
     if are_pixels_lossless:
         numpy.testing.assert_equal(
-            frame_data["sample_image"], 
+            frame_data["sample_image"],
             frame_data_expected["sample_image"],
         )
 
     numpy.testing.assert_equal(
-        frame_data["sample_json"], 
+        frame_data["sample_json"],
         frame_data_expected["sample_json"],
     )
-    
+
     numpy.testing.assert_equal(
-        frame_data["sample_tensor"], 
+        frame_data["sample_tensor"],
         frame_data_expected["sample_tensor"],
     )
 
@@ -295,14 +322,16 @@ def dataset_assert_get_equal(
     are_pixels_lossless: bool = False,
 ):
     frame_times, frame_data = dataset.get(time=time, duration=duration)
-    frame_times_expected, frame_data_expected = dataset_tester.get(time=time, duration=duration)
+    frame_times_expected, frame_data_expected = dataset_tester.get(
+        time=time, duration=duration
+    )
 
     numpy.testing.assert_equal(
         actual=frame_times,
         desired=frame_times_expected,
         err_msg=f"{time=} {duration=}",
     )
-    
+
     dataset_assert_data_equal(
         frame_data=frame_data,
         frame_data_expected=frame_data_expected,
@@ -318,8 +347,8 @@ def dataset_assert_items_equal(
     are_pixels_lossless: bool = False,
 ):
     for dataset_item, dataset_tester_item in zip(
-        dataset.items(time=time, duration=duration), 
-        dataset_tester.items(time=time, duration=duration), 
+        dataset.items(time=time, duration=duration),
+        dataset_tester.items(time=time, duration=duration),
         strict=True,
     ):
         frame_time, frame_data = dataset_item
@@ -385,18 +414,30 @@ class TestMPDatasetRef:
     # TODO
     @pytest.mark.parametrize("random_seed", [0, 42])
     @pytest.mark.parametrize("num_iterations", [100])
-    @pytest.mark.parametrize("actions", [
-        ["get", "items"],
-        # TODO
-        ["cache_enable", "cache_fetch", "cache_evict", "get", "items"],
-        ["cache_fetch", "cache_evict", "get", "items"],
-    ])
+    @pytest.mark.parametrize(
+        "actions",
+        [
+            ["get", "items"],
+            # TODO
+            ["cache_enable", "cache_fetch", "cache_evict", "get", "items"],
+            ["cache_fetch", "cache_evict", "get", "items"],
+        ],
+    )
     def test_random_access(
-        self, 
-        dataset_and_tester: DatasetFixture, 
+        self,
+        dataset_and_tester: DatasetFixture,
         random_seed: int,
         num_iterations: int,
-        actions: list[Literal["cache_enable", "cache_disable", "cache_fetch", "cache_evict", "get", "items"]],
+        actions: list[
+            Literal[
+                "cache_enable",
+                "cache_disable",
+                "cache_fetch",
+                "cache_evict",
+                "get",
+                "items",
+            ]
+        ],
     ):
         dataset, dataset_tester, params = dataset_and_tester
 
@@ -413,20 +454,36 @@ class TestMPDatasetRef:
                         dataset.cache.enabled = False
 
                     case "cache_fetch":
-                        time_prefetch = rng.uniform(low=0, high=dataset_tester.duration)
-                        duration_prefetch = rng.uniform(low=0, high=dataset_tester.duration)
-                        dataset.cache.fetch(time=time_prefetch, duration=duration_prefetch)
+                        time_prefetch = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
+                        duration_prefetch = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
+                        dataset.cache.fetch(
+                            time=time_prefetch, duration=duration_prefetch
+                        )
 
                     case "cache_evict":
-                        time_evict = rng.uniform(low=0, high=dataset_tester.duration)
-                        duration_evict = rng.uniform(low=0, high=dataset_tester.duration)
-                        dataset.cache.evict(time=time_evict, duration=duration_evict)     
+                        time_evict = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
+                        duration_evict = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
+                        dataset.cache.evict(
+                            time=time_evict, duration=duration_evict
+                        )
 
                     case "get":
                         # TODO
-                        time = rng.uniform(low=0, high=dataset_tester.duration)
-                        # time = rng.uniform(low=-10, high=dataset_tester.duration + 10)
-                        duration = rng.uniform(low=0, high=dataset_tester.duration)
+                        time = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
+                        # time = rng.uniform(low=-10, high=float(dataset_tester.duration) + 10)
+                        duration = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
 
                         dataset_assert_get_equal(
                             dataset=dataset,
@@ -438,9 +495,13 @@ class TestMPDatasetRef:
 
                     case "items":
                         # TODO
-                        time = rng.uniform(low=0, high=dataset_tester.duration)
-                        # time = rng.uniform(low=-10, high=dataset_tester.duration + 10)
-                        duration = rng.uniform(low=0, high=dataset_tester.duration)
+                        time = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
+                        # time = rng.uniform(low=-10, high=float(dataset_tester.duration) + 10)
+                        duration = rng.uniform(
+                            low=0, high=float(dataset_tester.duration)
+                        )
 
                         dataset_assert_items_equal(
                             dataset=dataset,
@@ -451,52 +512,62 @@ class TestMPDatasetRef:
                         )
 
 
+def _assert_gc_collected(obj_factory: Callable[[], object]):
+    obj = obj_factory()
+    ref = weakref.ref(obj)
+    del obj
+    gc.collect()
+    assert ref() is None
+
+
 @pytest.mark.limit_leaks("1 MB")
 def test_mpdataset_memory():
     for _ in range(10):
-        time_base = fractions.Fraction(1, 1)
-
         buffer = io.BytesIO()
-        dataset = MPDataset.create(
-            buffer,
-            time_base=time_base,
-            metadata={
-                "features": {
-                    "sample_image": {
-                        "type": "video/h265",
-                    },
-                    "sample_json": {
-                        "type": "application/json",
-                    },
-                    "sample_tensor": {
-                        "type": "application/x-npy",
-                    },
-                }
-            },
-        )
-        for i in range(100):
-            dataset.add(
-                time=i * time_base,
-                data={
-                    "sample_image": numpy.empty((16, 16, 3), dtype=numpy.uint8),
-                    "sample_json": {"somekey": 10},
-                    "sample_tensor": numpy.empty((1,)),
+
+        @_assert_gc_collected
+        def _():
+            time_base = fractions.Fraction(1, 1)
+
+            dataset = MPDataset.create(
+                buffer,
+                time_base=time_base,
+                metadata={
+                    "features": {
+                        "sample_image": {
+                            "type": "video/h265",
+                        },
+                        "sample_json": {
+                            "type": "application/json",
+                        },
+                        "sample_tensor": {
+                            "type": "application/x-npy",
+                        },
+                    }
                 },
             )
+            for i in range(100):
+                dataset.add(
+                    time=i * time_base,
+                    data={
+                        "sample_image": numpy.empty(
+                            (16, 16, 3), dtype=numpy.uint8
+                        ),
+                        "sample_json": {"somekey": 10},
+                        "sample_tensor": numpy.empty((1,)),
+                    },
+                )
 
-        dataset.close()
+            dataset.close()
 
-        del dataset
-        with pytest.raises(UnboundLocalError):
-            dataset
+            return dataset
 
-        dataset = MPDataset.open(buffer)
-        for _ in dataset.items():
-            pass
-
-        del dataset
-        with pytest.raises(UnboundLocalError):
-            dataset
+        @_assert_gc_collected
+        def _():
+            dataset = MPDataset.open(buffer)
+            for _ in dataset.items():
+                pass
+            return dataset
 
     # TODO
     gc.collect()

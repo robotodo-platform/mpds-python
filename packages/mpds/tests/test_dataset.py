@@ -4,12 +4,13 @@ import io
 import random
 import fractions
 
+import pytest
 import numpy
 from mpds.dataset import MPDataset
 
 
 class TestMPDataset:
-    def test_todo(self):
+    def test_create_open(self):
         buffer = io.BytesIO()
 
         # TODO
@@ -28,7 +29,7 @@ class TestMPDataset:
                     },
                     "sample_tensor": {
                         "type": "application/x-npy",
-                    }
+                    },
                 }
             },
             time_base=time_base,
@@ -36,28 +37,36 @@ class TestMPDataset:
             items = list()
 
             for time_s in sorted(times_s):
-                items.append((
-                    time_s,
-                    {
-                        "sample_image": numpy.full((2, 2, 3), time_s % 255, dtype=numpy.uint8),
-                        "sample_json": {"count": time_s},
-                        "sample_tensor": time_s,
-                    }, 
-                ))
+                items.append(
+                    (
+                        time_s,
+                        {
+                            "sample_image": numpy.full(
+                                (2, 2, 3), time_s % 255, dtype=numpy.uint8
+                            ),
+                            "sample_json": {"count": time_s},
+                            "sample_tensor": time_s,
+                        },
+                    )
+                )
 
                 use_partial_data = True
                 if use_partial_data:
-                    items.append((
-                        time_s + .5,
-                        {
-                            "sample_image": numpy.full((2, 2, 3), time_s % 255, dtype=numpy.uint8),
-                        }, 
-                    ))
+                    items.append(
+                        (
+                            time_s + 0.5,
+                            {
+                                "sample_image": numpy.full(
+                                    (2, 2, 3), time_s % 255, dtype=numpy.uint8
+                                ),
+                            },
+                        )
+                    )
 
             for time, data in items:
                 dataset.add(
                     time=time,
-                    data=data, 
+                    data=data,
                 )
 
             # TODO
@@ -74,7 +83,7 @@ class TestMPDataset:
 
                 for time_s in times_s:
                     # TODO randomize durations
-                    time, data = dataset.get(time=time_s, duration=.5)
+                    time, data = dataset.get(time=time_s, duration=0.5)
 
                     assert time["sample_image"] == [time_s]
                     assert time["sample_json"] == [time_s]
@@ -100,11 +109,108 @@ class TestMPDataset:
                     )
 
             # TODO random duration
-            data_times, _ = dataset.get(time=time_s, duration=2)
-            assert data_times["sample_image"] == sorted(data_times["sample_image"])
+            data_times, _ = dataset.get(time=time_s, duration=20)
+            assert data_times["sample_image"] == sorted(
+                data_times["sample_image"]
+            )
 
             # TODO
             numpy.testing.assert_equal(
-                actual=list(dataset.items(time=0.)),
+                actual=list(dataset.items(time=0.0)),
                 desired=items,
             )
+
+    def test_create_open_invalid_features(self):
+        buffer = io.BytesIO()
+
+        with MPDataset.create(
+            buffer,
+            metadata={
+                "features": {
+                    "sample_json": {
+                        "type": "application/json",
+                    },
+                }
+            },
+            time_base=1,
+        ) as dataset:
+            with pytest.raises(ValueError):
+                dataset.add(
+                    time=1,
+                    data={
+                        "sample_json": {"count": 1},
+                        "sample_?": "invalid something",
+                    },
+                )
+
+            dataset.add(
+                time=10,
+                data={
+                    "sample_json": {"count": 10},
+                },
+            )
+
+        with MPDataset.open(buffer) as dataset:
+            _, data_items = dataset.get(time=0, duration=1)
+            assert len(data_items["sample_json"]) == 0
+            assert "sample_?" not in data_items
+
+    def test_create_open_missing_features(self):
+        buffer = io.BytesIO()
+
+        with MPDataset.create(
+            buffer,
+            metadata={
+                "features": {
+                    "sample_image": {
+                        "type": "video/ffv1",
+                    },
+                    "sample_json": {
+                        "type": "application/json",
+                    },
+                    "sample_tensor": {
+                        "type": "application/x-npy",
+                    },
+                }
+            },
+            time_base=1,
+        ) as dataset:
+            dataset.add(
+                time=1,
+                data={
+                    "sample_image": numpy.empty((16, 16, 3), dtype=numpy.uint8),
+                    "sample_json": {"count": 1},
+                },
+            )
+
+        with MPDataset.open(buffer) as dataset:
+            _, data_items = dataset.get(time=0, duration=1)
+            assert "sample_image" in data_items
+            assert "sample_json" in data_items
+
+    def test_create_open_custom_metadata(self):
+        buffer = io.BytesIO()
+
+        metadata = {
+            "features": {
+                "sample_image": {
+                    "type": "video/ffv1",
+                },
+            },
+            "user_data0": "ok",
+        }
+
+        with MPDataset.create(
+            buffer,
+            metadata=metadata,
+        ) as dataset:
+            assert dataset.metadata["user_data0"] == metadata["user_data0"]
+            dataset.add(
+                time=1,
+                data={
+                    "sample_image": numpy.empty((16, 16, 3), dtype=numpy.uint8),
+                },
+            )
+
+        with MPDataset.open(buffer) as dataset:
+            assert dataset.metadata["user_data0"] == metadata["user_data0"]

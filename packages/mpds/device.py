@@ -21,7 +21,7 @@ class mp_use_device:
     r"""
     Use a device for hardware acceleration within the context.
 
-    :param device: 
+    :param device:
         The name of the device to use, or None to disable hardware acceleration.
         See :func:`mp_devices_available` for a list of available devices.
 
@@ -32,7 +32,7 @@ class mp_use_device:
         - If ``"max"``, the value may be set to the number of hardware threads available.
         - If an integer, the value is fixed to that number.
 
-    :param force: 
+    :param force:
         If ``True``, force the use of the specified device even if it is not available.
     """
 
@@ -41,8 +41,8 @@ class mp_use_device:
     _num_threads: int | Literal["auto", "max"] | None = None
 
     def __init__(
-        self, 
-        device: str | None = None, 
+        self,
+        device: str | None = None,
         num_threads: int | Literal["auto", "max"] | None = None,
         force: bool = False,
     ):
@@ -51,14 +51,14 @@ class mp_use_device:
             self.__class__._hwaccel = None
         else:
             self.__class__._hwaccel = av.codec.hwaccel.HWAccel(
-                device_type=device, 
+                device_type=device,
                 allow_software_fallback=not force,
             )
         self.__class__._num_threads = num_threads
 
     def __enter__(self):
         pass
-    
+
     def __exit__(self, *_):
         self.__class__._hwaccel = self.__class__._hwaccel_orig
         self.__class__._num_threads = None

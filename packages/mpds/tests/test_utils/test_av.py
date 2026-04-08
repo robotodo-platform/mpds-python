@@ -32,19 +32,21 @@ def test_av_is_video_format_equal():
 def test_av_compute_num_reordering_frames():
     buffer = io.BytesIO()
     container = av.open(buffer, format="mp4", mode="w")
-    stream = container.add_stream("libx265", options={
-        "x265-params": (
-            "keyint=60:"
-            "min-keyint=60:"
-            "scenecut=0:"
-            "bframes=16:"
-            "b-adapt=0:"
-        )
-    })
+    stream = container.add_stream(
+        "libx265",
+        options={
+            "x265-params": (
+                "keyint=60:min-keyint=60:scenecut=0:bframes=16:b-adapt=0:"
+            )
+        },
+    )
     stream.width = 480
     stream.height = 320
     for _ in range(100):
-        frame = av.VideoFrame.from_ndarray(numpy.empty((stream.height, stream.width, 3), dtype=numpy.uint8), format="rgb24")
+        frame = av.VideoFrame.from_ndarray(
+            numpy.empty((stream.height, stream.width, 3), dtype=numpy.uint8),
+            format="rgb24",
+        )
         for packet in stream.encode(frame):
             container.mux(packet)
     for packet in stream.encode():

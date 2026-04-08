@@ -17,10 +17,14 @@ Directory structure:
 
 Setup:
 - Clone this repository and `cd` into it.
-- Run `pip install --editable .`.
-- (Optional) Start unit testing: 
-    - Run `pip install --editable .[test]`.
-    - Run `pytest packages/`.
+- Run `python3 -m pip install --editable .`.
+- (Optional) Test: 
+    - Run `python3 -m pip install --editable .[test] pytest`.
+    - Run `python3 -m pytest packages/`.
 - (Optional) Build the documentation:
-    - Run `pip install --editable .[doc]`.
+    - Run `python3 -m pip install --editable .[doc] jupyter-book`.
     - Run `jupyter-book build docs/`.
+- (Optional) Check/format code:
+    - Run `python3 -m pip install --editable .[lint] ruff`
+    - Run `python3 -m ruff check packages/`
+    - Run `python3 -m ruff format packages/`

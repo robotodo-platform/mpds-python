@@ -15,15 +15,15 @@ class JSONHandler(ProtoHandler):
 
     def resolve_codec(self, **_):
         return None, {}
-    
+
     def save(self, data, data_type):
         # TODO match mime
         return av.Packet(json.dumps(data, ensure_ascii=False).encode("utf-8"))
-    
+
     def load(self, data_encoded, data_type):
         # TODO match mime
         return json.loads(bytes(data_encoded).decode("utf-8"))
-    
+
     def save_many(self, data, data_type):
         result = []
         for item in data:

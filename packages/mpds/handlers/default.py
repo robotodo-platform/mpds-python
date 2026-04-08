@@ -13,9 +13,7 @@ from mpds.handlers.video import VideoHandler
 
 
 class Handler(ProtoHandler):
-    supported_data_types = [
-        "*/*"
-    ]
+    supported_data_types = ["*/*"]
 
     def __init__(self, handlers: Iterable[ProtoHandler] | None = None):
         if handlers is None:
@@ -26,30 +24,36 @@ class Handler(ProtoHandler):
         self._handlers = (*self._handlers, handler)
 
     @functools.cache
-    def _resolve_handlers(self, data_type: str, handlers: tuple[ProtoHandler, ...]):
+    def _resolve_handlers(
+        self, data_type: str, handlers: tuple[ProtoHandler, ...]
+    ):
         handler_fitnesses = list[tuple[ProtoHandler, float]]()
         for handler in handlers:
-            fitness, _ = mimeparse.quality_and_fitness_parsed(data_type, [
-                mimeparse.parse_media_range(supported_data_type)
-                for supported_data_type in handler.supported_data_types
-            ])
-            if fitness <= 0.:
+            fitness, _ = mimeparse.quality_and_fitness_parsed(
+                data_type,
+                [
+                    mimeparse.parse_media_range(supported_data_type)
+                    for supported_data_type in handler.supported_data_types
+                ],
+            )
+            if fitness <= 0.0:
                 continue
             handler_fitnesses.append((handler, fitness))
-            
-        def _key_func(x): 
+
+        def _key_func(x):
             _, fitness = x
             return fitness
+
         return sorted(handler_fitnesses, key=_key_func, reverse=True)
-    
+
     def resolve_codec(
-        self, 
-        data_type: str, 
+        self,
+        data_type: str,
         container: av.container.OutputContainer | None = None,
     ):
         result = Unsupported
         for handler, _ in self._resolve_handlers(
-            data_type, 
+            data_type,
             handlers=self._handlers,
         ):
             result = handler.resolve_codec(
@@ -66,7 +70,7 @@ class Handler(ProtoHandler):
     def save(self, data, data_type):
         result = Unsupported
         for handler, _ in self._resolve_handlers(
-            data_type, 
+            data_type,
             handlers=self._handlers,
         ):
             result = handler.save(data, data_type=data_type)
@@ -76,11 +80,11 @@ class Handler(ProtoHandler):
                 case _:
                     return result
         return result
-    
+
     def load(self, data_encoded, data_type):
         result = Unsupported
         for handler, _ in self._resolve_handlers(
-            data_type, 
+            data_type,
             handlers=self._handlers,
         ):
             result = handler.load(data_encoded, data_type=data_type)
@@ -91,11 +95,11 @@ class Handler(ProtoHandler):
                     return result
         return result
 
-    # TODO    
+    # TODO
     # def save_many(self, data, data_type):
     #     result = Unsupported
     #     for handler, _ in self._resolve_handlers(
-    #         data_type, 
+    #         data_type,
     #         handlers=self._handlers,
     #     ):
     #         result = handler.save_many(data, data_type=data_type)
@@ -105,11 +109,11 @@ class Handler(ProtoHandler):
     #             case _:
     #                 return result
     #     return result
-    
+
     # def load_many(self, data_encoded, data_type):
     #     result = Unsupported
     #     for handler, _ in self._resolve_handlers(
-    #         data_type, 
+    #         data_type,
     #         handlers=self._handlers,
     #     ):
     #         result = handler.load_many(data_encoded, data_type=data_type)
@@ -119,10 +123,12 @@ class Handler(ProtoHandler):
     #             case _:
     #                 return result
     #     return result
-        
 
-handler = Handler([
-    JSONHandler(),
-    TensorHandler(),
-    VideoHandler(),
-])
+
+handler = Handler(
+    [
+        JSONHandler(),
+        TensorHandler(),
+        VideoHandler(),
+    ]
+)

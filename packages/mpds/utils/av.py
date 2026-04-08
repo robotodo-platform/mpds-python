@@ -27,7 +27,7 @@ AVTimeLike = int | float | fractions.Fraction
 
 def av_clip_time(
     time: AVTimeLike,
-    container: av.container.InputContainer, 
+    container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
 ):
     if streams is None:
@@ -61,11 +61,13 @@ def av_clip_time(
 
 
 def av_is_video_format_equal(format0: av.VideoFormat, format1: av.VideoFormat):
-    return all((
-        format0.name == format1.name,
-        format0.width == format1.width,
-        format0.height == format1.height,
-    ))
+    return all(
+        (
+            format0.name == format1.name,
+            format0.width == format1.width,
+            format0.height == format1.height,
+        )
+    )
 
 
 def av_compute_num_reordering_frames(
@@ -77,8 +79,10 @@ def av_compute_num_reordering_frames(
             pass
         case _:
             return None
-        
-    num_b_frames = int(codec_context.has_b_frames or 0) + codec_context.max_b_frames
+
+    num_b_frames = (
+        int(codec_context.has_b_frames or 0) + codec_context.max_b_frames
+    )
     # TODO FIXME for av<17 this is an estimate
     num_b_frames *= 16
     if hasattr(codec_context, "reorder_depth"):
@@ -86,8 +90,7 @@ def av_compute_num_reordering_frames(
 
     num_thread_frames = 0
     match codec_context.thread_type:
-        case codec_context.thread_type.FRAME \
-            | codec_context.thread_type.AUTO:
+        case codec_context.thread_type.FRAME | codec_context.thread_type.AUTO:
             # TODO
             if not codec_context.thread_count:
                 if (cpu_count := os.cpu_count()) is not None:
@@ -99,10 +102,10 @@ def av_compute_num_reordering_frames(
 
 
 def av_seek_and_flush(
-    container: av.container.InputContainer, 
+    container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
     # TODO
-    time: AVTimeLike | None = None, 
+    time: AVTimeLike | None = None,
 ):
     if time is None:
         return
@@ -122,10 +125,10 @@ def av_seek_and_flush(
 
 
 def av_iter_frames_maybe_unordered(
-    container: av.container.InputContainer, 
+    container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
-    _retry_interval_secs: float | None = .1,
-    _retry_interval_secs_max: float = 1.,
+    _retry_interval_secs: float | None = 0.1,
+    _retry_interval_secs_max: float = 1.0,
 ):
     if streams is None:
         streams = container.streams
@@ -139,10 +142,14 @@ def av_iter_frames_maybe_unordered(
                 while True:
                     try:
                         for frame in packet.decode():
-                            assert isinstance(frame, (av.VideoFrame, av.AudioFrame))
+                            assert isinstance(
+                                frame, (av.VideoFrame, av.AudioFrame)
+                            )
                             yield stream, frame
                     except av.error.BlockingIOError as error:
-                        warnings.warn(f"Packet decoding not available, retrying: {error}")
+                        warnings.warn(
+                            f"Packet decoding not available, retrying: {error}"
+                        )
                         is_debug = logger.isEnabledFor(logging.DEBUG)
                         if is_debug:
                             logging.debug(
@@ -151,7 +158,12 @@ def av_iter_frames_maybe_unordered(
                                 exc_info=is_debug,
                             )
                         if _retry_interval_secs is not None:
-                            time.sleep(min(_retry_interval_secs * _retry_num_attempts, _retry_interval_secs_max))
+                            time.sleep(
+                                min(
+                                    _retry_interval_secs * _retry_num_attempts,
+                                    _retry_interval_secs_max,
+                                )
+                            )
                         _retry_num_attempts += 1
                         continue
                     except av.error.EOFError:
@@ -163,10 +175,10 @@ def av_iter_frames_maybe_unordered(
 
 
 def av_iter_frames_timed_maybe_unordered(
-    container: av.container.InputContainer, 
+    container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
-    # TODO 
-    time: AVTimeLike | None = None, 
+    # TODO
+    time: AVTimeLike | None = None,
 ):
     if streams is None:
         streams = container.streams
@@ -183,7 +195,9 @@ def av_iter_frames_timed_maybe_unordered(
     while not is_time_reachable:
         frame_time_overshoot_per_stream = dict[av.stream.Stream, AVTimeLike]()
 
-        for stream, frame in av_iter_frames_maybe_unordered(container, streams=streams):
+        for stream, frame in av_iter_frames_maybe_unordered(
+            container, streams=streams
+        ):
             # TODO
             if frame.pts is None:
                 continue
@@ -200,15 +214,21 @@ def av_iter_frames_timed_maybe_unordered(
                 # TODO
                 if not is_time_reachable:
                     if stream not in frame_time_overshoot_per_stream:
-                        frame_duration = frame.duration * frame.time_base if frame.duration is not None else None
-                        frame_time_overshoot_per_stream[stream] = frame_time_overshoot
+                        frame_duration = (
+                            frame.duration * frame.time_base
+                            if frame.duration is not None
+                            else None
+                        )
+                        frame_time_overshoot_per_stream[stream] = (
+                            frame_time_overshoot
+                        )
                         # TODO
                         if frame_duration is not None:
                             frame_time_overshoot_per_stream[stream] = min(
-                                frame_time_overshoot_per_stream[stream], 
+                                frame_time_overshoot_per_stream[stream],
                                 -frame_duration,
                             )
-                        
+
                     if logger.isEnabledFor(logging.DEBUG):
                         logger.debug(
                             f"{stream}: "
@@ -224,9 +244,11 @@ def av_iter_frames_timed_maybe_unordered(
                                 f"{frame_time_overshoot_per_stream}"
                             )
 
-                        time_backoff = max(frame_time_overshoot_per_stream.values(), default=0)
-                        
-                        if time_backoff > 0: 
+                        time_backoff = max(
+                            frame_time_overshoot_per_stream.values(), default=0
+                        )
+
+                        if time_backoff > 0:
                             assert time_cursor is not None
                             time_cursor -= time_backoff
                             if logger.isEnabledFor(logging.INFO):
@@ -259,20 +281,21 @@ def av_iter_frames_timed_maybe_unordered(
                 logger.debug(f"Emitting frame from stream {stream}: {frame}")
             yield stream, frame, may_frame_repeat
 
-            
+
 @dataclasses.dataclass(slots=True)
 class _AVIterPendingItem:
-    value: dict[av.stream.Stream, av.Packet | av.frame.Frame] \
-        = dataclasses.field(default_factory=dict)
+    value: dict[av.stream.Stream, av.Packet | av.frame.Frame] = (
+        dataclasses.field(default_factory=dict)
+    )
     num_reordered_frames: int = 0
 
 
 # TODO testing
 def av_iter_frames_unbounded(
-    container: av.container.InputContainer, 
-    streams: Iterable[av.stream.Stream] | None = None, 
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
     # TODO
-    time: AVTimeLike | None = None, 
+    time: AVTimeLike | None = None,
 ):
     match container:
         case av.container.InputContainer():
@@ -292,23 +315,25 @@ def av_iter_frames_unbounded(
     num_reordered_frames_max = 0
     for stream in streams:
         num_reordered_frames_max += (
-            av_compute_num_reordering_frames(stream) 
-            or
-            0
+            av_compute_num_reordering_frames(stream) or 0
         )
 
-    frame_datas_pending = TimeFrameQueue[fractions.Fraction, _AVIterPendingItem](
+    frame_datas_pending = TimeFrameQueue[
+        fractions.Fraction, _AVIterPendingItem
+    ](
         default_factory=_AVIterPendingItem,
     )
 
-    for stream, frame, may_frame_repeat in av_iter_frames_timed_maybe_unordered(container, streams=streams, time=time):
+    for stream, frame, may_frame_repeat in av_iter_frames_timed_maybe_unordered(
+        container, streams=streams, time=time
+    ):
         # TODO
         if frame.pts is None:
             continue
         if frame.time_base is None:
             # TODO
             raise NotImplementedError("TODO")
-        
+
         frame_time = frame.pts * frame.time_base
         pending_item = frame_datas_pending[frame_time]
         pending_item.value[stream] = frame
@@ -316,7 +341,7 @@ def av_iter_frames_unbounded(
             pending_item.num_reordered_frames -= 1
 
         def done_key(
-            pending_time: fractions.Fraction, 
+            pending_time: fractions.Fraction,
             pending_data: _AVIterPendingItem,
         ):
             if pending_data.value.keys() == streams:
@@ -326,7 +351,8 @@ def av_iter_frames_unbounded(
             if frame_time - pending_time > 0:
                 pending_data.num_reordered_frames += 1
             return False
-        result = frame_datas_pending.pop(done_key=done_key)
+
+        result = frame_datas_pending.pop(done_func=done_key)
         if result is not None:
             # TODO
             result_time, result_data = result
@@ -339,9 +365,9 @@ def av_iter_frames_unbounded(
 
 
 def av_iter_frames(
-    container: av.container.InputContainer, 
-    streams: Iterable[av.stream.Stream] | None = None, 
-    time: AVTimeLike | None = None, 
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
+    time: AVTimeLike | None = None,
     duration: AVTimeLike | None = None,
 ):
     initial_time = None
@@ -352,17 +378,10 @@ def av_iter_frames(
         time=time,
     ):
         if initial_time is None:
-            initial_time = (
-                time
-                if time is not None else
-                frame_time
-            )
+            initial_time = time if time is not None else frame_time
 
         # TODO
-        if (
-            initial_time is not None
-            and duration is not None
-        ):
+        if initial_time is not None and duration is not None:
             if frame_time - initial_time >= duration:
                 break
 
@@ -402,5 +421,9 @@ def av_ensure_codec_log_level(
                         case "libx265":
                             x265_params_l = [f"log-level={x26x_log_level}"]
                             if stream.options.get("x264-params"):
-                                x265_params_l.append(stream.options.get("x265-params"))
-                            stream.options["x265-params"] = str.join(":", x265_params_l)
+                                x265_params_l.append(
+                                    stream.options.get("x265-params")
+                                )
+                            stream.options["x265-params"] = str.join(
+                                ":", x265_params_l
+                            )

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 
-import warnings
 
 # TODO
 import av
@@ -12,9 +11,7 @@ from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 try:
     from PIL.Image import Image as _PILImage
 except ImportError:
-    class _Missing:
-        pass    
-    _PILImage = _Missing
+    _PILImage = None
 
 
 # TODO
@@ -41,8 +38,8 @@ class VideoHandler(ProtoHandler):
 
     # TODO
     def resolve_codec(
-        self, 
-        data_type: str, 
+        self,
+        data_type: str,
         container: av.container.Container | None = None,
     ):
         codec_name = None
@@ -75,34 +72,35 @@ class VideoHandler(ProtoHandler):
 
     def save(self, data, data_type):
         frame = Unsupported
-        match data:
-            case _PILImage() as image:
-                # TODO FIXME pyav round-trips to rgb
-                frame = av.VideoFrame.from_image(image)
+        if _PILImage is not None:
+            match data:
+                case _PILImage() as image:
+                    # TODO FIXME pyav round-trips to rgb
+                    return av.VideoFrame.from_image(image)
+                    
+        # TODO
+        tensor = numpy.asarray(data)
+        *_n, _height, _width, n_channels = tensor.shape
+        match n_channels, tensor.dtype:
+            case 1, numpy.uint8:
+                frame = av.VideoFrame.from_ndarray(
+                    data,
+                    format="gray8",
+                    channel_last=True,
+                )
+            case 3, numpy.uint8:
+                frame = av.VideoFrame.from_ndarray(
+                    data,
+                    format="rgb24",
+                    channel_last=True,
+                )
             case _:
-                # TODO
-                tensor = numpy.asarray(data)
-                *_n, _height, _width, n_channels = tensor.shape
-                match n_channels, tensor.dtype:
-                    case 1, numpy.uint8:
-                        frame = av.VideoFrame.from_ndarray(
-                            data, 
-                            format="gray8",
-                            channel_last=True,
-                        )
-                    case 3, numpy.uint8:
-                        frame = av.VideoFrame.from_ndarray(
-                            data, 
-                            format="rgb24",
-                            channel_last=True,
-                        )
-                    case _:
-                        raise NotImplementedError(
-                            f"Failed to infer pixel format from image tensor, "
-                            f"check shape ({tensor.shape}) and dtype ({tensor.dtype}): {tensor}"
-                        )
+                raise NotImplementedError(
+                    f"Failed to infer pixel format from image tensor, "
+                    f"check shape ({tensor.shape}) and dtype ({tensor.dtype}): {tensor}"
+                )
         return frame
-    
+
     def load(self, data_encoded: av.VideoFrame, data_type: str):
         # TODO FIXME using this results in higher mem usage; investigate
         # return Image(_av_frame=data_encoded)
@@ -110,7 +108,7 @@ class VideoHandler(ProtoHandler):
         # # TODO FIXME perf: this is very slow
         # # TODO FIXME pyav round-trips to rgb
         # return data_encoded.to_image()
-    
+
     def save_many(self, data, data_type):
         result = []
         for item in data:

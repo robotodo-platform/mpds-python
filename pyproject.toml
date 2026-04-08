@@ -41,7 +41,9 @@ lint = [
     "ruff",
 ]
 doc = [
-    # TODO version
+    #
+    "pillow",
+    # TODO
     "jupyter-book>=1,<2",
     "sphinxcontrib-mermaid",
 ]
@@ -67,3 +69,4 @@ target-version = "py311"
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+docstring-code-format = true

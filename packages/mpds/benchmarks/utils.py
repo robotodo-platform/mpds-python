@@ -7,6 +7,7 @@ import statistics
 from typing import Iterable
 
 from mpds.benchmarks import _requirements
+
 with _requirements.check_imports():
     import prefixed
 
@@ -19,15 +20,13 @@ class BenchmarkTimer:
     def mark(self, name: str):
         start_time = time.perf_counter()
         yield
-        self._timings[name].append(
-            time.perf_counter() - start_time
-        )
-        
+        self._timings[name].append(time.perf_counter() - start_time)
+
     def describe(self, name: str | Iterable[str] | None = None):
         names = []
         match name:
             case None:
-                names = self._timings.keys()            
+                names = self._timings.keys()
             case str():
                 names = [name]
             case _:
@@ -49,4 +48,3 @@ class BenchmarkTimer:
             )
 
         return results
-    

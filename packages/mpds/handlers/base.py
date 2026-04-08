@@ -4,7 +4,6 @@ import abc
 from typing import TypeVar, Generic
 
 import av
-import av.stream
 import av.container
 import av.frame
 
@@ -16,10 +15,12 @@ class UnsupportedType:
 Unsupported = UnsupportedType()
 
 
-MaybeAVFrame = av.Packet | av.AudioFrame | av.VideoFrame
+MaybeAVFrame = av.Packet | av.AudioFrame | av.VideoFrame | av.frame.Frame
 
 
 _DataT = TypeVar("_DataT")
+
+
 class ProtoHandler(Generic[_DataT], abc.ABC):
     # TODO
     supported_data_types: list[str]
@@ -37,22 +38,23 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
     # TODO rm
     @abc.abstractmethod
     def resolve_codec(
-        self, 
+        self,
         data_type: str,
         container: av.container.Container | None = None,
-    ) -> tuple[str | None, dict] | UnsupportedType:
-        ...
+    ) -> tuple[str | None, dict] | UnsupportedType: ...
 
     # TODO skip encoding if already av.Packet??
     @abc.abstractmethod
-    def save(self, data: _DataT, data_type: str) -> MaybeAVFrame | UnsupportedType:
-        ...
+    def save(
+        self, data: _DataT, data_type: str
+    ) -> MaybeAVFrame | UnsupportedType: ...
 
     @abc.abstractmethod
-    def load(self, data_encoded: MaybeAVFrame, data_type: str) -> _DataT | UnsupportedType:
-        ...
+    def load(
+        self, data_encoded: MaybeAVFrame, data_type: str
+    ) -> _DataT | UnsupportedType: ...
 
-    # TODO 
+    # TODO
     # @abc.abstractmethod
     # def save_many(self, data: _DataT, data_type: str) -> list[MaybeAVFrame] | UnsupportedType:
     #     ...
@@ -60,4 +62,3 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
     # @abc.abstractmethod
     # def load_many(self, data_encoded: list[MaybeAVFrame], data_type: str) -> _DataT | UnsupportedType:
     #     ...
-

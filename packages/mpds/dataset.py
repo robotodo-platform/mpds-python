@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import os
-import abc
 import fractions
-import io
 import copy
 import json
 import warnings
 import collections
-import dataclasses
 import functools
 import logging
 from types import MappingProxyType
-from typing import IO, Any, Generic, Iterable, TypeVar, Generic, Callable, cast
+from typing import IO, Any, Iterable, TypeVar, Generic, Callable, cast
+
 try:
     from typing_extensions import NotRequired, TypedDict
 except ImportError:  # Python > 3.10
@@ -22,16 +20,17 @@ import av
 import av.stream
 import av.container
 import av.codec
-# TODO
-# import av.logging
-# av.logging.set_level(logging.WARNING)
 import bidict
 import semver
 from mpds.handlers.base import ProtoHandler, UnsupportedType
 from mpds.handlers.default import handler
 from mpds.device import mp_use_device
 from mpds.utils.time_cache import TimeFrame, TimeSegment, TimeSegmentCache
-from mpds.utils.av import av_is_video_format_equal, av_iter_frames, av_ensure_codec_log_level
+from mpds.utils.av import (
+    av_is_video_format_equal,
+    av_iter_frames,
+    av_ensure_codec_log_level,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -49,6 +48,9 @@ in :obj:`MPDataset` and related classes.
 
 MPFeatureKeyT = TypeVar("MPFeatureKeyT", bound=str)
 MPFeatureDataT = TypeVar("MPFeatureDataT")
+
+
+mp_std_version = "1.1.0"
 
 
 class MPMetadata(TypedDict, Generic[MPFeatureKeyT]):
@@ -107,12 +109,10 @@ class _MPMetadataHandler:
     def validate(cls, metadata: MPMetadata):
         version = metadata.get("version", None)
         if version is not None:
-            if semver.Version.parse(version) > semver.Version(1):
-                raise NotImplementedError("TODO")
-
-        features = metadata.get("features", {})
-        # TODO
-        ...
+            if semver.Version.parse(version) > semver.Version.parse(
+                mp_std_version
+            ):
+                raise RuntimeError(f"Unsupported MPDS version: {version}")
 
 
 class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
@@ -133,17 +133,17 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         metadata: MPMetadata,
         handler: ProtoHandler = default_handler,
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
-        # TODO
-        _codec_overrides: Callable[[av.container.Container, str, dict], tuple[str, dict]] | None = None,
+        _codec_overrides: Callable[
+            [av.container.Container, str, dict], tuple[str, dict]
+        ]
+        | None = None,
     ):
         r"""
         Create the dataset.
 
         :param resource:
             URL, path, or buffer referencing the underlying storage resource
-            of the created dataset.
-            For example, ``"udp://localhost:1234"``,
-            ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``, etc.
+            of the dataset to open (e.g. ``"some/path/to/dataset.mpds"``, ``io.BytesIO()``).
         :param metadata:
             Metadata describing the dataset, including the features and their types.
             TODO doc
@@ -157,6 +157,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         :param handler:
             Handler to use for encoding and decoding feature data;
             If unspecified, the default handler :obj:`default_handler` is used.
+        :param _codec_overrides:
+            Internal parameter for overriding the resolved codec and options.
+            Use only when codec resolution needs to be customized (e.g. for hardware acceleration).
         :returns:
             The created dataset.
         """
@@ -175,11 +178,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         metadata = copy.deepcopy(metadata)
 
-        if _codec_overrides is None:
-            _codec_overrides = lambda _, codec, options: (codec, options)
-
         # TODO
-        metadata.setdefault("version", "1.0.0")
+        metadata.setdefault("version", str(mp_std_version))
         for feature_key, feature in metadata["features"].items():
             stream_time_base = None
             match time_base:
@@ -192,21 +192,22 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 data_type=feature["type"],
                 container=container,
             ):
-                case UnsupportedType():
-                    raise NotImplementedError(f"TODO: {feature}")
                 case None, options:
-                    codec_name, options = _codec_overrides(container, "bin_data", options)
+                    codec_name = "bin_data"
+                    if _codec_overrides is not None:
+                        codec_name, options = _codec_overrides(
+                            container, codec_name, options
+                        )
                     stream = container.add_data_stream(
                         codec_name=codec_name,
                         options=options,
                     )
-                    if stream_time_base is not None:
-                        stream.time_base = stream_time_base
+
                 case codec_name, options:
                     rate = (
-                        fractions.Fraction(1, stream_time_base)
-                        if stream_time_base is not None else
-                        None
+                        1 / stream_time_base
+                        if stream_time_base is not None
+                        else None
                     )
                     match rate:
                         case float():
@@ -217,20 +218,34 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                                     f"Playback timing accuracy may suffer"
                                 )
                             rate = int(round(rate))
-                    codec_name, options = _codec_overrides(container, codec_name, options)
+                    if _codec_overrides is not None:
+                        codec_name, options = _codec_overrides(
+                            container, codec_name, options
+                        )
                     stream = container.add_stream(
                         codec_name=codec_name,
                         # TODO NOTE this only serves as a hint to the player
                         rate=rate,
                         options=options,
                     )
-                    if stream_time_base is not None:
-                        stream.time_base = stream_time_base
-                        if stream.codec_context is not None:
-                            stream.codec_context.time_base = stream_time_base
-                case unknown:
-                    raise ValueError(f"Invalid resolved codec and options: {unknown}")
 
+                case UnsupportedType():
+                    raise RuntimeError(
+                        f"Feature {feature_key!r} does not have a supported handler: {feature}"
+                    )
+
+                case unknown:
+                    raise ValueError(
+                        f"Invalid resolved codec and options: {unknown}"
+                    )
+
+            if stream_time_base is not None:
+                stream.time_base = stream_time_base
+                if stream.codec_context is not None:
+                    stream.codec_context.time_base = stream_time_base
+
+            # NOTE valid stream.id starts from 1; stream.index is unreliable
+            stream.id = stream.index + 1
             feature["index"] = stream.index
 
         container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
@@ -280,23 +295,19 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         for stream in container.streams:
             av_ensure_codec_log_level(stream)
 
-        match mp_use_device._num_threads:
-            case None:
-                pass
-            case "auto":
-                for stream in container.streams:
-                    if stream.codec_context is not None:
-                        stream.codec_context.thread_type = "AUTO"
-            case "max":
-                for stream in container.streams:
-                    if stream.codec_context is not None:
-                        stream.codec_context.thread_type = "AUTO"
-                        stream.codec_context.thread_count = os.cpu_count() or 1
-            case num_threads:
-                for stream in container.streams:
-                    if stream.codec_context is not None:
-                        stream.codec_context.thread_type = "AUTO"
-                        stream.codec_context.thread_count = num_threads
+            if stream.codec_context is None:
+                continue
+            match mp_use_device._num_threads:
+                case None:
+                    pass
+                case "auto":
+                    stream.codec_context.thread_type = "AUTO"
+                case "max":
+                    stream.codec_context.thread_type = "AUTO"
+                    stream.codec_context.thread_count = os.cpu_count() or 1
+                case num_threads:
+                    stream.codec_context.thread_type = "AUTO"
+                    stream.codec_context.thread_count = num_threads
 
         # TODO
         return cls(
@@ -315,7 +326,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
     ):
         self._av_container = _av_container
         self._handler = _handler
-        self._feature_keys = set(_feature_keys) if _feature_keys is not None else None
+        self._feature_keys = (
+            set(_feature_keys) if _feature_keys is not None else None
+        )
         # NOTE this option is needed because pyav's container does not close automatically
         self._autoclose = _autoclose
 
@@ -348,7 +361,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             _handler=self._handler,
             _feature_keys=feature_keys,
         )
-    
+
     # TODO
     def close(self):
         r"""
@@ -379,7 +392,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         Read-only metadata of this dataset.
         """
 
-        value = _MPMetadataHandler.load(self._av_container.metadata["mpds_metadata"])
+        value = _MPMetadataHandler.load(
+            self._av_container.metadata["mpds_metadata"]
+        )
         return cast(
             MPMetadata,
             MappingProxyType(
@@ -390,8 +405,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         for feature_key, feature in value["features"].items()
                         if (
                             feature_key in self._feature_keys
-                            if self._feature_keys is not None else
-                            True
+                            if self._feature_keys is not None
+                            else True
                         )
                     },
                 }
@@ -400,35 +415,25 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
     @functools.cached_property
     def _av_streams(self):
-        metadata = self.metadata
-
         result = dict[MPFeatureKeyT, av.stream.Stream]()
-        # TODO
-        assert "features" in metadata
-        for feature_key, feature in metadata["features"].items():
-            # TODO
-            assert "index" in feature
-            index = feature["index"]
-            try:
-                stream = self._av_container.streams[index]
-            except IndexError:
-                warnings.warn(
-                    f"Feature declared in metadata appears to be missing "
-                    f"from the dataset (did you add the data when writing?): {feature_key}"
-                )
-                continue
-            result[feature_key] = stream
+
+        for stream in self._av_container.streams:
+            feature_index = stream.index if stream.id <= 0 else stream.id - 1
+            for feature_key, feature in self.metadata["features"].items():
+                assert "index" in feature
+                if feature["index"] == feature_index:
+                    result[feature_key] = stream
 
         return bidict.bidict(result)
-    
+
     @property
     def time_bases(self):
         r"""
         The time base of each feature in this dataset (Unit: seconds).
-        Time base refers to the smallest time step 
+        Time base refers to the smallest time step
         that can be represented accurately in the dataset.
         """
-        
+
         metadata = self.metadata
 
         result = dict[MPFeatureKeyT, fractions.Fraction]()
@@ -444,15 +449,15 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                             f"{self._av_container}"
                         )
                     result[feature_key] = (
-                        1 / stream.base_rate 
-                        if stream.base_rate is not None else 
-                        stream.time_base
+                        1 / stream.base_rate
+                        if stream.base_rate is not None
+                        else stream.time_base
                     )
                 case av.stream.DataStream():
                     result[feature_key] = stream.time_base
-                    
+
         return result
-    
+
     @property
     def counts(self):
         r"""
@@ -466,9 +471,11 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             index = feature["index"]
             stream = self._av_container.streams[index]
             match stream:
-                case av.VideoStream() | av.AudioStream() | av.stream.DataStream():
+                case (
+                    av.VideoStream() | av.AudioStream() | av.stream.DataStream()
+                ):
                     result[feature_key] = stream.frames
-                    
+
         return result
 
     @property
@@ -493,9 +500,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 raise ValueError(f"Impossible: {unknown}")
 
     def add(
-        self, 
+        self,
         time: MPTimeLike | None,
-        data: dict[MPFeatureKeyT, MPFeatureDataT], 
+        data: dict[MPFeatureKeyT, MPFeatureDataT],
     ):
         r"""
         Add one frame to this dataset.
@@ -504,10 +511,15 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         :param time:
             Time in which the frame appears (Unit: seconds).
-            TODO If unspecified, the time of the frame will be determined.        
+            TODO If unspecified, the time of the frame will be determined.
         :param data:
             Data to add, mapping feature keys in
             :obj:`self.metadata["features"]` to their corresponding data.
+        :raises ValueError:
+            If any feature key in ``data`` is not present in the dataset metadata.
+        :raises NotImplementedError:
+            If the dataset is opened in read-only mode,
+            or if any feature in ``data`` does not have a supported handler.
         """
 
         def _compute_pts(time, time_base, warn_division: bool = True):
@@ -536,13 +548,16 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             case unknown:
                 raise ValueError(f"Impossible: {unknown}")
 
-        for feature_key, feature_value in data.items():
-            if feature_key not in self.metadata["features"]:
-                raise ValueError(
-                    f"""Feature {feature_key!r} not one of features present in metadata: """
-                    f"""{list(self.metadata["features"].keys())}"""
-                )
+        if (
+            feature_keys_unknown := data.keys()
+            - self.metadata["features"].keys()
+        ):
+            raise ValueError(
+                f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
+                f"""{set(self.metadata["features"].keys())}"""
+            )
 
+        for feature_key, feature_value in data.items():
             feature_metadata = self.metadata["features"][feature_key]
 
             if feature_key not in self._av_streams:
@@ -567,19 +582,29 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     assert isinstance(stream, av.stream.DataStream), stream
                     packet.stream = stream
                     if time is not None:
-                        packet.pts = _compute_pts(time, time_base=stream.time_base)
+                        packet.pts = _compute_pts(
+                            time, time_base=stream.time_base
+                        )
                         # NOTE dts must be specified or else deprecation warnings may result
                         packet.dts = packet.pts
                     # TODO NOTE required for last packet
-                    packet.duration = _compute_pts(1, time_base=stream.time_base)
+                    packet.duration = _compute_pts(
+                        1, time_base=stream.time_base
+                    )
                     container.mux(packet)
                     if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(f"Added data frame to stream {stream}: {packet}")
+                        logger.debug(
+                            f"Added data frame to stream {stream}: {packet}"
+                        )
                 case av.VideoFrame() as frame:
                     assert isinstance(stream, av.VideoStream), stream
-                    if not av_is_video_format_equal(stream.format, frame.format):
+                    if not av_is_video_format_equal(
+                        stream.format, frame.format
+                    ):
                         if logger.isEnabledFor(logging.DEBUG):
-                            logger.debug(f"Video frame format different from stream's {stream.format}: {frame.format}")
+                            logger.debug(
+                                f"Video frame format different from stream's {stream.format}: {frame.format}"
+                            )
                         if stream.codec.video_formats is not None:
                             format_best, _ = av.codec.find_best_pix_fmt_of_list(
                                 stream.codec.video_formats,
@@ -595,17 +620,25 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                                 height=frame.height,
                             )
                             if logger.isEnabledFor(logging.DEBUG):
-                                logger.debug(f"Inferred best format for stream {stream} from frame {frame}: {stream.format}")
+                                logger.debug(
+                                    f"Inferred best format for stream {stream} from frame {frame}: {stream.format}"
+                                )
                     # TODO
                     if time is not None:
                         frame.pts = _compute_pts(
                             time, time_base=stream.codec_context.time_base
                         )
                     # TODO
-                    frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
-                    container.mux(stream.encode(frame.reformat(format=stream.format)))
+                    frame.duration = _compute_pts(
+                        1, time_base=stream.codec_context.time_base
+                    )
+                    container.mux(
+                        stream.encode(frame.reformat(format=stream.format))
+                    )
                     if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(f"Added video frame to stream {stream}: {frame}")
+                        logger.debug(
+                            f"Added video frame to stream {stream}: {frame}"
+                        )
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
                     # TODO
@@ -614,13 +647,18 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                             time, time_base=stream.codec_context.time_base
                         )
                     # TODO
-                    frame.duration = _compute_pts(1, time_base=stream.codec_context.time_base)
+                    frame.duration = _compute_pts(
+                        1, time_base=stream.codec_context.time_base
+                    )
                     container.mux(stream.encode(frame))
                     if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(f"Added audio frame to stream {stream}: {frame}")
+                        logger.debug(
+                            f"Added audio frame to stream {stream}: {frame}"
+                        )
                 case UnsupportedType() as error:
-                    # TODO better msg
-                    raise NotImplementedError(f"TODO: {error}")
+                    raise NotImplementedError(
+                        f"Feature {feature_key!r} does not have a supported handler: {error}"
+                    )
                 case unknown:
                     # TODO
                     raise ValueError(
@@ -628,43 +666,17 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         f"must be of type: {av.Packet, av.VideoFrame, av.AudioFrame}"
                     )
 
-    def _clip_time_duration(
-        self, time: MPTimeLike | None = None, duration: MPTimeLike | None = None
-    ):
-        time_min = min(
-            (
-                stream.start_time
-                for stream in self._av_streams.values()
-                if stream.start_time is not None
-            ),
-            default=None,
-        )
-
-        if time is not None and time_min is not None:
-            time = max(time_min, time)
-        
-        # TODO FIXME duration cannot be clipped bc its open
-        # duration_max = self.duration
-        # if duration is not None and duration_max is not None:
-        #     duration = min(
-        #         duration_max - time if time is not None else duration_max,
-        #         duration,
-        #     )
-
-        return time, duration
-
     def _iter_frames(
         self,
         time: MPTimeLike | None = None,
         duration: MPTimeLike | None = None,
     ):
-        time, duration = self._clip_time_duration(time, duration)
-        features = self.metadata["features"]
+        assert isinstance(self._av_container, av.container.InputContainer), (
+            f"AV container opened as write-only: {self._av_container!r}"
+        )
         for frame_time, frames_per_stream in av_iter_frames(
             container=self._av_container,
-            streams=set(
-                self._av_streams[feature_key] for feature_key in features.keys()
-            ),
+            streams=set(self._av_streams.values()),
             time=time,
             duration=duration,
         ):
@@ -672,17 +684,11 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             for stream, frame in frames_per_stream.items():
                 feature_key = self._av_streams.inverse[stream]
                 feature = self.metadata["features"][feature_key]
-                feature_data = self._handler.load(frame, data_type=feature["type"])
+                feature_data = self._handler.load(
+                    frame, data_type=feature["type"]
+                )
                 frame_data[feature_key] = feature_data
             yield frame_time, frame_data
-
-    @functools.cached_property
-    def cache(self):
-        r"""
-        Cache for this dataset.
-        """
-
-        return MPDatasetCacheContext(_dataset=self)
 
     def items(
         self,
@@ -703,7 +709,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             times of the returned frames, and data maps feature keys to the corresponding data.
         """
 
-        for frame_time, frames_per_feature in self.cache.fetch(
+        for frame_time, frames_per_feature in self._iter_frames(
             time=time,
             duration=duration,
         ):
@@ -734,7 +740,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         frames_by_feature = collections.defaultdict(dict)
         features = self.metadata["features"]
 
-        for frame_time, frames_per_feature in self.cache.fetch(
+        for frame_time, frames_per_feature in self._iter_frames(
             time=time,
             duration=duration,
         ):
@@ -743,7 +749,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         time_result = {
             feature_key: [
-                frame_time for frame_time in frames_by_feature[feature_key].keys()
+                frame_time
+                for frame_time in frames_by_feature[feature_key].keys()
             ]
             for feature_key, _ in features.items()
         }
@@ -751,12 +758,23 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         # TODO
         data_result = {
             # TODO use self._handler.load_many instead
-            feature_key: [frame for frame in frames_by_feature[feature_key].values()]
+            feature_key: [
+                frame for frame in frames_by_feature[feature_key].values()
+            ]
             for feature_key, _ in features.items()
         }
 
-        # TODO 
+        # TODO
         return time_result, data_result
+
+    # TODO
+    @functools.cached_property
+    def cache(self):
+        r"""
+        Cache for this dataset.
+        """
+
+        return MPDatasetCacheContext(_dataset=self)
 
 
 class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
@@ -788,6 +806,31 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         # TODO FIXME
         self._enabled = False
 
+    def _clip_time_duration(
+        self, time: MPTimeLike | None = None, duration: MPTimeLike | None = None
+    ):
+        time_min = min(
+            (
+                stream.start_time
+                for stream in self._dataset._av_streams.values()
+                if stream.start_time is not None
+            ),
+            default=None,
+        )
+
+        if time is not None and time_min is not None:
+            time = max(time_min, time)
+
+        # TODO FIXME duration cannot be clipped bc its open
+        # duration_max = self.duration
+        # if duration is not None and duration_max is not None:
+        #     duration = min(
+        #         duration_max - time if time is not None else duration_max,
+        #         duration,
+        #     )
+
+        return time, duration
+
     def fetch(
         self,
         time: MPTimeLike | None = None,
@@ -809,7 +852,8 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
             TODO A generator of (time, data) pairs.
         """
 
-        time, duration = self._dataset._clip_time_duration(time, duration)
+        # TODO keep old values
+        time, duration = self._clip_time_duration(time, duration)
 
         if not self._enabled:
             return self._dataset._iter_frames(time=time, duration=duration)
@@ -821,12 +865,10 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         def segment_factory(begin: ..., end: ...):
             # TODO cache miss callback
             # TODO logging
-            # print("TODO rm cache miss", (time, duration), float(begin), 
-            # float(end - begin), 
+            # print("TODO rm cache miss", (time, duration), float(begin),
+            # float(end - begin),
             # [(float(i.begin), float(i.end - i.begin)) for i in self._cached_frames._segment_intervaltree])
-            begin, begin_duration = self._dataset._clip_time_duration(
-                begin, end - begin
-            )
+            begin, begin_duration = self._clip_time_duration(begin, end - begin)
             end = begin + begin_duration
             return TimeSegment(
                 frames=(

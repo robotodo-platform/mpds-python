@@ -2,7 +2,7 @@
 
 import fractions
 import dataclasses
-from typing import NamedTuple, Iterator, Protocol, Generic, TypeVar, Any, Callable, Mapping, Iterable
+from typing import Iterator, Protocol, Generic, TypeVar, Iterable
 
 from sortedcontainers import SortedSet
 from intervaltree import Interval, IntervalTree
@@ -27,13 +27,15 @@ class TimeSegment(Generic[_DataT]):
     __slots__ = ["_frames", "_begin", "_end"]
 
     def __init__(
-        self, 
+        self,
         frames: Iterable[TimeFrame[_DataT]] | None = None,
         begin: TimeLike | None = None,
         end: TimeLike | None = None,
     ):
         # TODO fast path if already sorted?
-        self._frames = SortedSet[TimeFrame[_DataT]](frames, key=lambda frame: frame.time)
+        self._frames = SortedSet[TimeFrame[_DataT]](
+            frames, key=lambda frame: frame.time
+        )
         self._begin = begin
         self._end = end
 
@@ -57,20 +59,20 @@ class TimeSegment(Generic[_DataT]):
     def slice(self, begin: TimeLike | None = None, end: TimeLike | None = None):
         return self.__class__(
             frames=self._frames.irange_key(
-                min_key=begin, 
-                max_key=end, 
+                min_key=begin,
+                max_key=end,
                 inclusive=(True, False),
                 # inclusive=(True, True),
             )
         )
-    
+
     def update(self, *segments: "TimeSegment[_DataT]"):
         self._frames.update(*(segment._frames for segment in segments))
         return self
-    
+
     def __len__(self):
         return len(self._frames)
-    
+
     def __iter__(self) -> Iterator[TimeFrame[_DataT]]:
         return iter(self._frames)
 
@@ -80,13 +82,14 @@ class TimeSegmentCache(Generic[_DataT]):
         self._segment_intervaltree = IntervalTree()
 
     class _SegmentFactory(Protocol[_DataT]):
-        def __call__(self, begin: TimeLike, end: TimeLike) -> TimeSegment[_DataT]:
-            ...
+        def __call__(
+            self, begin: TimeLike, end: TimeLike
+        ) -> TimeSegment[_DataT]: ...
 
     @property
     def begin(self):
         return self._segment_intervaltree.begin()
-    
+
     @property
     def end(self):
         return self._segment_intervaltree.end()
@@ -98,7 +101,7 @@ class TimeSegmentCache(Generic[_DataT]):
         segment_factory: _SegmentFactory[_DataT],
     ):
         missing_intervals, _ = _intervaltree_partition(
-            tree=self._segment_intervaltree, 
+            tree=self._segment_intervaltree,
             interval=Interval(begin=begin, end=end),
         )
         for missing_interval in missing_intervals:
@@ -117,7 +120,7 @@ class TimeSegmentCache(Generic[_DataT]):
             )
 
         complete_intervals = self._segment_intervaltree.overlap(
-            begin=begin, 
+            begin=begin,
             end=end,
         )
         complete_segments = []
@@ -128,16 +131,16 @@ class TimeSegmentCache(Generic[_DataT]):
                 complete_segment.slice(begin=begin, end=end)
             )
         return TimeSegment().update(*complete_segments)
-    
+
     def delete(
         self,
         begin: TimeLike | None = None,
         end: TimeLike | None = None,
     ):
         def _interval_constructor(
-            begin, 
-            end, 
-            data: TimeSegment, 
+            begin,
+            end,
+            data: TimeSegment,
             # is_lower
         ):
             data_n = data.slice(begin=begin, end=end)
@@ -149,6 +152,7 @@ class TimeSegmentCache(Generic[_DataT]):
                 end=data_n.end,
                 data=data_n,
             )
+
         # TODO
         _intervaltree_chop(
             tree=self._segment_intervaltree,
@@ -170,7 +174,9 @@ def _intervaltree_partition(tree: IntervalTree, interval: Interval):
 
     existing_intervals = tree.overlap(interval.begin, interval.end)
     # TODO
-    missing_intervals = IntervalTree([interval]) if not interval.is_null() else IntervalTree()
+    missing_intervals = (
+        IntervalTree([interval]) if not interval.is_null() else IntervalTree()
+    )
 
     for overlapping_interval in existing_intervals:
         overlapping_interval: Interval
@@ -183,14 +189,13 @@ def _intervaltree_partition(tree: IntervalTree, interval: Interval):
 
 
 class _IntervalConstructor(Protocol):
-    def __call__(self, begin: TimeLike, end: TimeLike) -> Interval:
-        ...
+    def __call__(self, begin: TimeLike, end: TimeLike) -> Interval: ...
 
 
 def _intervaltree_chop(
-    tree: IntervalTree, 
-    begin: TimeLike | None, 
-    end: TimeLike | None, 
+    tree: IntervalTree,
+    begin: TimeLike | None,
+    end: TimeLike | None,
     interval_constructor: _IntervalConstructor,
 ):
     """
@@ -218,7 +223,7 @@ def _intervaltree_chop(
 
     for iv in end_hits:
         interval_n = interval_constructor(
-            end, 
+            end,
             iv.end,
             iv.data,
             # is_lower=False,

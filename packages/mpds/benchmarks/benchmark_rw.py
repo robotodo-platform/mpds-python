@@ -36,7 +36,7 @@ class BenchmarkResult:
                 f"- storage: {prefixed.Float(self.usage_buf_nbytes):.2h}bytes",
                 file=output,
             )
-            print(f"- timing:", file=output)
+            print("- timing:", file=output)
             for line in self.timer.describe():
                 print(f"  - {line}", file=output)
             return output.getvalue()
@@ -69,7 +69,9 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
             range(config.num_frames), desc="progress: mpds/write_seq"
         ):
             noise = numpy.asarray(
-                numpy.random.randint(0, 255, size=(*config.image_resolution, 3)),
+                numpy.random.randint(
+                    0, 255, size=(*config.image_resolution, 3)
+                ),
                 dtype=numpy.uint8,
             )
 
@@ -119,7 +121,7 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
 def benchmark_cli():
     argparser = argparse.ArgumentParser()
     argparser.add_argument(
-        "--log-level", 
+        "--log-level",
         default="WARNING",
         choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
         help="Set the logging level (default: %(default)s)",
