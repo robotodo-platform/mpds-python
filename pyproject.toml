@@ -59,7 +59,8 @@ local_scheme = "no-local-version"
 [tool.pytest.ini_options]
 minversion = "6"
 testpaths = ["packages"]
-addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --log-cli-level=WARNING --cov --memray"
+# NOTE pytest-cov should not be enabled by default as it conflicts with debugging
+addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --log-cli-level=WARNING --memray"
 
 [tool.ruff]
 line-length = 80

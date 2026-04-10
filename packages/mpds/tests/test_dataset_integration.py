@@ -326,11 +326,14 @@ def dataset_assert_get_equal(
         time=time, duration=duration
     )
 
-    numpy.testing.assert_equal(
-        actual=frame_times,
-        desired=frame_times_expected,
-        err_msg=f"{time=} {duration=}",
-    )
+    # TODO
+    # numpy.testing.assert_equal(
+    #     actual=frame_times,
+    #     desired=frame_times_expected,
+    #     # err_msg=f"{time=} {duration=}",
+    #     verbose=True,
+    # )
+    assert frame_times == frame_times_expected
 
     dataset_assert_data_equal(
         frame_data=frame_data,

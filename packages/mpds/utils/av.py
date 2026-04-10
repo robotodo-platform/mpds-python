@@ -25,14 +25,9 @@ if logger.isEnabledFor(logging.INFO):
 AVTimeLike = int | float | fractions.Fraction
 
 
-def av_clip_time(
-    time: AVTimeLike,
-    container: av.container.InputContainer,
-    streams: Iterable[av.stream.Stream] | None = None,
+def av_get_time_range(
+    streams: Iterable[av.stream.Stream],
 ):
-    if streams is None:
-        streams = container.streams
-
     time_min = min(
         (
             stream.start_time * stream.time_base
@@ -50,14 +45,8 @@ def av_clip_time(
         ),
         default=None,
     )
-
-    if time_min is not None:
-        time = max(time_min, time)
-
-    if time_max is not None:
-        time = min(time_max, time)
-
-    return time
+    
+    return (time_min, time_max)
 
 
 def av_is_video_format_equal(format0: av.VideoFormat, format1: av.VideoFormat):
@@ -360,17 +349,23 @@ def av_iter_frames_unbounded(
 
     # NOTE drain pending frames
     while len(frame_datas_pending) > 0:
-        result_time, result_data = frame_datas_pending.pop()
+        result = frame_datas_pending.pop()
+        if result is None:
+            raise RuntimeError("Impossible")
+        result_time, result_data = result
         yield result_time, result_data.value
 
 
 def av_iter_frames(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
+    # TODO 
     time: AVTimeLike | None = None,
     duration: AVTimeLike | None = None,
+    inclusive: tuple[bool, bool] = (True, False),
 ):
     initial_time = None
+    end_time = None
 
     for frame_time, frames_per_stream in av_iter_frames_unbounded(
         container=container,
@@ -379,11 +374,24 @@ def av_iter_frames(
     ):
         if initial_time is None:
             initial_time = time if time is not None else frame_time
+        if end_time is None:
+            if duration is not None:
+                end_time = initial_time + duration
 
-        # TODO
-        if initial_time is not None and duration is not None:
-            if frame_time - initial_time >= duration:
-                break
+        if not inclusive[0]:
+            if frame_time <= initial_time:
+                continue
+        else:
+            # NOTE av_iter_frames_unbounded already guarantees inclusive initial time
+            pass
+
+        if end_time is not None:
+            if not inclusive[1]:
+                if frame_time >= end_time:
+                    break
+            else:
+                if frame_time > end_time:
+                    break
 
         yield frame_time, frames_per_stream
 

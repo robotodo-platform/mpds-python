@@ -25,8 +25,9 @@ import semver
 from mpds.handlers.base import ProtoHandler, UnsupportedType
 from mpds.handlers.default import handler
 from mpds.device import mp_use_device
-from mpds.utils.time_cache import TimeFrame, TimeSegment, TimeSegmentCache
+from mpds.utils.time_cache import Interval, Segment, SegmentSet
 from mpds.utils.av import (
+    av_get_time_range,
     av_is_video_format_equal,
     av_iter_frames,
     av_ensure_codec_log_level,
@@ -297,16 +298,15 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
             if stream.codec_context is None:
                 continue
+            stream.codec_context.thread_type = "AUTO"
             match mp_use_device._num_threads:
                 case None:
-                    pass
+                    stream.codec_context.thread_count = 1
                 case "auto":
-                    stream.codec_context.thread_type = "AUTO"
+                    stream.codec_context.thread_count = 0
                 case "max":
-                    stream.codec_context.thread_type = "AUTO"
                     stream.codec_context.thread_count = os.cpu_count() or 1
                 case num_threads:
-                    stream.codec_context.thread_type = "AUTO"
                     stream.codec_context.thread_count = num_threads
 
         # TODO
@@ -670,6 +670,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         self,
         time: MPTimeLike | None = None,
         duration: MPTimeLike | None = None,
+        inclusive: tuple[bool, bool] = (True, False),
     ):
         assert isinstance(self._av_container, av.container.InputContainer), (
             f"AV container opened as write-only: {self._av_container!r}"
@@ -679,6 +680,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             streams=set(self._av_streams.values()),
             time=time,
             duration=duration,
+            inclusive=inclusive,
         ):
             frame_data = dict[MPFeatureKeyT, Any]()
             for stream, frame in frames_per_stream.items():
@@ -690,10 +692,29 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 frame_data[feature_key] = feature_data
             yield frame_time, frame_data
 
+    def _iter_frames_maybe_cached(
+        self,
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
+        inclusive: tuple[bool, bool] = (True, False),
+    ):
+        if self.cache._enabled:
+            return self.cache._iter_frames_cached(
+                time=time,
+                duration=duration,
+                inclusive=inclusive,
+            )
+        return self._iter_frames(
+            time=time,
+            duration=duration,
+            inclusive=inclusive,
+        )
+
     def items(
         self,
         time: MPTimeLike | None = None,
         duration: MPTimeLike | None = None,
+        inclusive: tuple[bool, bool] = (True, False),
     ):
         r"""
         Iterate over frames from this dataset in time range `[time, time + duration)`.
@@ -709,9 +730,10 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             times of the returned frames, and data maps feature keys to the corresponding data.
         """
 
-        for frame_time, frames_per_feature in self._iter_frames(
+        for frame_time, frames_per_feature in self._iter_frames_maybe_cached(
             time=time,
             duration=duration,
+            inclusive=inclusive,
         ):
             yield frame_time, frames_per_feature
 
@@ -719,6 +741,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         self,
         time: MPTimeLike | None = None,
         duration: MPTimeLike | None = None,
+        inclusive: tuple[bool, bool] = (True, False),
     ):
         r"""
         Get one or more frames from this dataset in time range `[time, time + duration)`.
@@ -740,9 +763,10 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         frames_by_feature = collections.defaultdict(dict)
         features = self.metadata["features"]
 
-        for frame_time, frames_per_feature in self._iter_frames(
+        for frame_time, frames_per_feature in self._iter_frames_maybe_cached(
             time=time,
             duration=duration,
+            inclusive=inclusive,
         ):
             for feature_key, frame in frames_per_feature.items():
                 frames_by_feature[feature_key][frame_time] = frame
@@ -783,13 +807,21 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
     for faster subsequent access.
     """
 
-    def __init__(self, _dataset: MPDataset[MPFeatureKeyT, MPFeatureDataT]):
-        self._dataset = _dataset
+    _logger: logging.Logger = logging.getLogger(f"{__name__}.MPDatasetCacheContext")
+
+    def __init__(
+        self, 
+        _dataset: MPDataset[MPFeatureKeyT, MPFeatureDataT],
+        _logger: logging.Logger | None = None,
+    ):
         self._enabled = False
+        self._dataset = _dataset
+        if _logger is not None:
+            self._logger = _logger
 
     @functools.cached_property
-    def _cached_frames(self):
-        return TimeSegmentCache[dict[MPFeatureKeyT, MPFeatureDataT]]()
+    def _cached_segments(self):
+        return SegmentSet[tuple[MPTimeLike, dict[MPFeatureKeyT, MPFeatureDataT]]]()
 
     @property
     def enabled(self):
@@ -803,38 +835,82 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
     @enabled.setter
     def enabled(self, value: bool):
         self._enabled = value
-        # TODO FIXME
-        self._enabled = False
 
-    def _clip_time_duration(
-        self, time: MPTimeLike | None = None, duration: MPTimeLike | None = None
+    def _normalize_time(
+        self,
+        time: MPTimeLike,
     ):
-        time_min = min(
-            (
-                stream.start_time
-                for stream in self._dataset._av_streams.values()
-                if stream.start_time is not None
-            ),
-            default=None,
+        time_min, time_max = av_get_time_range(self._dataset._av_streams.values())
+        return max(
+            time_min if time_min is not None else time, 
+            min(time, time_max) if time_max is not None else time,
         )
 
-        if time is not None and time_min is not None:
-            time = max(time_min, time)
+    def _iter_frames_cached(
+        self,
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
+        inclusive: tuple[bool, bool] = (True, False),
+    ):
+        if not self._enabled:
+            return self._dataset._iter_frames(time=time, duration=duration)
 
-        # TODO FIXME duration cannot be clipped bc its open
-        # duration_max = self.duration
-        # if duration is not None and duration_max is not None:
-        #     duration = min(
-        #         duration_max - time if time is not None else duration_max,
-        #         duration,
-        #     )
+        # TODO cache when time is known
+        if time is None or duration is None:
+            return self._dataset._iter_frames(time=time, duration=duration)
 
-        return time, duration
+        def segment_factory(interval: Interval):
+            if self._logger.isEnabledFor(logging.INFO):
+                self._logger.info(f"{self}: Cache missing for interval {interval}")
 
+            def key_func(x):
+                time, _ = x
+                return time
+            return Segment(
+                frames=[
+                    (time, data)
+                    for time, data in self._dataset._iter_frames(
+                        time=interval.begin, 
+                        duration=interval.end - interval.begin,
+                        inclusive=interval.inclusive,
+                    )
+                ],
+                frames_is_sorted=True,
+                key_func=key_func,
+                # TODO
+                # interval=interval,
+            )
+        
+        # TODO time=None should be current time
+        begin_normalized = self._normalize_time(time if time is not None else float("-inf"))
+        end_normalized = self._normalize_time(
+            (time + duration) 
+            if time is not None and duration is not None else 
+            # TODO
+            float("+inf")
+        )
+    
+        # TODO
+        segments = self._cached_segments.setdefault(
+            Interval(
+                begin=begin_normalized,
+                end=end_normalized,
+                inclusive=inclusive,
+            ),
+            default_factory=segment_factory,
+        )
+
+        return (
+            (frame_time, frame_data)
+            for segment in segments
+            for frame_time, frame_data in segment
+        )
+    
     def fetch(
         self,
         time: MPTimeLike | None = None,
         duration: MPTimeLike | None = None,
+        inclusive: tuple[bool, bool] = (True, False),
     ):
         r"""
         Fetch frames from this dataset in time range `[time, time + duration)`
@@ -852,51 +928,17 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
             TODO A generator of (time, data) pairs.
         """
 
-        # TODO keep old values
-        time, duration = self._clip_time_duration(time, duration)
-
-        if not self._enabled:
-            return self._dataset._iter_frames(time=time, duration=duration)
-
-        # TODO cache when time is known
-        if time is None or duration is None:
-            return self._dataset._iter_frames(time=time, duration=duration)
-
-        def segment_factory(begin: ..., end: ...):
-            # TODO cache miss callback
-            # TODO logging
-            # print("TODO rm cache miss", (time, duration), float(begin),
-            # float(end - begin),
-            # [(float(i.begin), float(i.end - i.begin)) for i in self._cached_frames._segment_intervaltree])
-            begin, begin_duration = self._clip_time_duration(begin, end - begin)
-            end = begin + begin_duration
-            return TimeSegment(
-                frames=(
-                    TimeFrame(time=time, data=data)
-                    for time, data in self._dataset._iter_frames(
-                        time=begin, duration=end - begin
-                    )
-                ),
-                begin=begin,
-                end=end,
-            )
-
-        segment = self._cached_frames.setdefault(
-            begin=time,
-            end=time + duration,
-            segment_factory=segment_factory,
-        )
-
-        return (
-            (frame.time, frame.data)
-            for frame in segment
-            if time <= frame.time and frame.time < time + duration
+        return self._iter_frames_cached(
+            time=time,
+            duration=duration,
+            inclusive=inclusive,
         )
 
     def evict(
         self,
         time: MPTimeLike | None = None,
         duration: MPTimeLike | None = None,
+        inclusive: tuple[bool, bool] = (True, False),
     ):
         r"""
         Evict frames from the cache in time range `[time, time + duration)`.
@@ -909,7 +951,17 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
             TODO If unspecified, evict until the end of the cache.
         """
 
-        self._cached_frames.delete(
-            begin=time,
-            end=(None if time is None or duration is None else time + duration),
+        begin_normalized = time if time is not None else float("-inf")
+        end_normalized = (
+            time + duration
+            if time is not None and duration is not None else 
+            float("+inf")
+        )
+
+        self._cached_segments.delete(
+            Interval(
+                begin=begin_normalized,
+                end=end_normalized,
+                inclusive=inclusive,                
+            )
         )

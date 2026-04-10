@@ -99,7 +99,7 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
         ):
             with benchmark_timer.mark("mpds/read_seq_per_window_10s"):
                 # lookahead 100s
-                # dataset.cache.fetch(time=time, duration=100)
+                dataset.cache.fetch(time=time, duration=100)
                 dataset.get(time=time, duration=10.0)
 
         iter_items = dataset.items(time=0.0)
@@ -131,31 +131,37 @@ def benchmark_cli():
         action="append",
         default=None,
         choices=mp_devices_available(),
-        help="Specify the device to use for benchmarking (default: all available devices)",
+        help="Specify the device to use for benchmarking (default: no device)",
+    )
+    argparser.add_argument(
+        "--video-type",
+        action="append",
+        default=None,
+        choices=["video/ffv1", "video/h264", "video/h265"],
+        help="Specify the video type to benchmark (default: all supported video types)",
     )
     args = argparser.parse_args()
+    
+    if args.device is None:
+        args.device = [None]
+
+    if args.video_type is None:
+        args.video_type = ["video/ffv1", "video/h264", "video/h265"]
 
     #
     logging.basicConfig(level=args.log_level)
 
     #
-    for device in args.device or mp_devices_available():
+    for device in args.device:
         print(f"device: {device}")
 
         with mp_use_device(device):
             configs = [
                 BenchmarkConfig(
-                    image_type="video/ffv1",
+                    image_type=video_type,
                     image_resolution=(224, 224),
-                ),
-                BenchmarkConfig(
-                    image_type="video/h264",
-                    image_resolution=(224, 224),
-                ),
-                BenchmarkConfig(
-                    image_type="video/h265",
-                    image_resolution=(224, 224),
-                ),
+                )
+                for video_type in args.video_type
             ]
 
             for config in configs:

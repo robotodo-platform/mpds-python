@@ -47,13 +47,14 @@ class mp_use_device:
         force: bool = False,
     ):
         self.__class__._hwaccel_orig = self.__class__._hwaccel
-        if device is None:
-            self.__class__._hwaccel = None
-        else:
-            self.__class__._hwaccel = av.codec.hwaccel.HWAccel(
-                device_type=device,
-                allow_software_fallback=not force,
-            )
+        match device:
+            case None:
+                self.__class__._hwaccel = None
+            case _:
+                self.__class__._hwaccel = av.codec.hwaccel.HWAccel(
+                    device_type=device,
+                    allow_software_fallback=not force,
+                )
         self.__class__._num_threads = num_threads
 
     def __enter__(self):
