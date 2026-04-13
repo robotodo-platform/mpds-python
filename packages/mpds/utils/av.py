@@ -45,7 +45,7 @@ def av_get_time_range(
         ),
         default=None,
     )
-    
+
     return (time_min, time_max)
 
 
@@ -359,7 +359,7 @@ def av_iter_frames_unbounded(
 def av_iter_frames(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
-    # TODO 
+    # TODO
     time: AVTimeLike | None = None,
     duration: AVTimeLike | None = None,
     inclusive: tuple[bool, bool] = (True, False),

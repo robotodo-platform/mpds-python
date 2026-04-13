@@ -2,13 +2,14 @@
 
 import io
 import fractions
+from typing import IO
 
 import numpy
 from mpds.dataset import MPDataset, MPTimeLike
 
 
 def create_dataset(
-    resource: ... = None,
+    resource: str | IO | None = None,
     duration: MPTimeLike = 100,
     time_base: MPTimeLike = fractions.Fraction(1, 1),
 ):

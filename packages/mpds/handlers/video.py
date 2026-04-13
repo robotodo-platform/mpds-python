@@ -77,7 +77,7 @@ class VideoHandler(ProtoHandler):
                 case _PILImage() as image:
                     # TODO FIXME pyav round-trips to rgb
                     return av.VideoFrame.from_image(image)
-                    
+
         # TODO
         tensor = numpy.asarray(data)
         *_n, _height, _width, n_channels = tensor.shape

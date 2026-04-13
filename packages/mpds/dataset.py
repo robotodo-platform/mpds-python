@@ -51,7 +51,7 @@ MPFeatureKeyT = TypeVar("MPFeatureKeyT", bound=str)
 MPFeatureDataT = TypeVar("MPFeatureDataT")
 
 
-mp_std_version = "1.1.0"
+mp_std_version = "1.0.0"
 
 
 class MPMetadata(TypedDict, Generic[MPFeatureKeyT]):
@@ -301,7 +301,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             stream.codec_context.thread_type = "AUTO"
             match mp_use_device._num_threads:
                 case None:
-                    stream.codec_context.thread_count = 1
+                    pass
                 case "auto":
                     stream.codec_context.thread_count = 0
                 case "max":
@@ -807,10 +807,12 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
     for faster subsequent access.
     """
 
-    _logger: logging.Logger = logging.getLogger(f"{__name__}.MPDatasetCacheContext")
+    _logger: logging.Logger = logging.getLogger(
+        f"{__name__}.MPDatasetCacheContext"
+    )
 
     def __init__(
-        self, 
+        self,
         _dataset: MPDataset[MPFeatureKeyT, MPFeatureDataT],
         _logger: logging.Logger | None = None,
     ):
@@ -821,7 +823,9 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
     @functools.cached_property
     def _cached_segments(self):
-        return SegmentSet[tuple[MPTimeLike, dict[MPFeatureKeyT, MPFeatureDataT]]]()
+        return SegmentSet[
+            tuple[MPTimeLike, dict[MPFeatureKeyT, MPFeatureDataT]]
+        ]()
 
     @property
     def enabled(self):
@@ -840,9 +844,11 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         self,
         time: MPTimeLike,
     ):
-        time_min, time_max = av_get_time_range(self._dataset._av_streams.values())
+        time_min, time_max = av_get_time_range(
+            self._dataset._av_streams.values()
+        )
         return max(
-            time_min if time_min is not None else time, 
+            time_min if time_min is not None else time,
             min(time, time_max) if time_max is not None else time,
         )
 
@@ -861,16 +867,20 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         def segment_factory(interval: Interval):
             if self._logger.isEnabledFor(logging.INFO):
-                self._logger.info(f"{self}: Cache missing for interval {interval}")
+                self._logger.info(
+                    f"{self}: Cache missing for interval {interval}, cached intervals: "
+                    f"{[_segment.interval for _segment in self._cached_segments]}"
+                )
 
             def key_func(x):
                 time, _ = x
                 return time
+
             return Segment(
                 frames=[
                     (time, data)
                     for time, data in self._dataset._iter_frames(
-                        time=interval.begin, 
+                        time=interval.begin,
                         duration=interval.end - interval.begin,
                         inclusive=interval.inclusive,
                     )
@@ -878,18 +888,20 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 frames_is_sorted=True,
                 key_func=key_func,
                 # TODO
-                # interval=interval,
+                interval=interval,
             )
-        
+
         # TODO time=None should be current time
-        begin_normalized = self._normalize_time(time if time is not None else float("-inf"))
-        end_normalized = self._normalize_time(
-            (time + duration) 
-            if time is not None and duration is not None else 
-            # TODO
-            float("+inf")
+        begin_normalized = self._normalize_time(
+            time if time is not None else float("-inf")
         )
-    
+        end_normalized = self._normalize_time(
+            (time + duration)
+            if time is not None and duration is not None
+            # TODO
+            else float("+inf")
+        )
+
         # TODO
         segments = self._cached_segments.setdefault(
             Interval(
@@ -905,7 +917,7 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
             for segment in segments
             for frame_time, frame_data in segment
         )
-    
+
     def fetch(
         self,
         time: MPTimeLike | None = None,
@@ -954,14 +966,14 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         begin_normalized = time if time is not None else float("-inf")
         end_normalized = (
             time + duration
-            if time is not None and duration is not None else 
-            float("+inf")
+            if time is not None and duration is not None
+            else float("+inf")
         )
 
         self._cached_segments.delete(
             Interval(
                 begin=begin_normalized,
                 end=end_normalized,
-                inclusive=inclusive,                
+                inclusive=inclusive,
             )
         )

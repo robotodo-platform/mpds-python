@@ -141,7 +141,7 @@ def benchmark_cli():
         help="Specify the video type to benchmark (default: all supported video types)",
     )
     args = argparser.parse_args()
-    
+
     if args.device is None:
         args.device = [None]
 
