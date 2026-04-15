@@ -41,7 +41,15 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
         self,
         data_type: str,
         container: av.container.Container | None = None,
-    ) -> tuple[str | None, dict] | UnsupportedType: ...
+    ) -> tuple[str | None, dict] | UnsupportedType: 
+        r"""
+        Resolve codec for encoding.
+
+        :param data_type: MIME type of the data to be encoded.
+        :param container: Optional container to consider when resolving codec.
+        :return: Tuple of codec name and codec options if resolved, or :obj:`UnsupportedType` if unsupported.
+        """
+        ...
 
     # TODO skip encoding if already av.Packet??
     @abc.abstractmethod

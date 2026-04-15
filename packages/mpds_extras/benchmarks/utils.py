@@ -6,7 +6,7 @@ import time
 import statistics
 from typing import Iterable
 
-from mpds.benchmarks import _requirements
+from mpds_extras.benchmarks import _requirements
 
 with _requirements.check_imports():
     import prefixed

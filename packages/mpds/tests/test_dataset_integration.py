@@ -163,6 +163,15 @@ class DatasetFixture(NamedTuple):
             is_lossless=False,
             seed=0,
         ),
+        DatasetFixtureParams(
+            num_frames=100,
+            time_base=fractions.Fraction(1, 24),
+            image_type="video/h265; lossless=true",
+            # TODO
+            # is_lossless=True,
+            is_lossless=False,
+            seed=0,
+        ),
     ],
 )
 def dataset_and_tester(request):

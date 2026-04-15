@@ -63,6 +63,17 @@ class VideoHandler(ProtoHandler):
                 codec_name = "hevc"
                 if "crf" in options:
                     codec_options["crf"] = options["crf"]
+                match options.get("lossless", None):
+                    case None:
+                        pass
+                    case "true": 
+                        # TODO support other encoders
+                        codec_name = "libx265"
+                        codec_options["x265-params"] = "lossless=1"
+                    case "false":
+                        pass
+                    case _unknown:
+                        raise ValueError(_unknown)
             case "video", "ffv1", _:
                 codec_name = "ffv1"
             case unknown:

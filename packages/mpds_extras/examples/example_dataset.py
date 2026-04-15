@@ -12,7 +12,14 @@ def create_dataset(
     resource: str | IO | None = None,
     duration: MPTimeLike = 100,
     time_base: MPTimeLike = fractions.Fraction(1, 1),
+    feature_types: dict[str, str] = {},
 ):
+    feature_types = {
+        "video/*": "video/*",
+        "application/json": "application/json",
+        "application/x-npy": "application/x-npy",
+        **feature_types,
+    }
     if resource is None:
         resource = io.BytesIO()
     with MPDataset.create(
@@ -21,13 +28,13 @@ def create_dataset(
         metadata={
             "features": {
                 "sample_image": {
-                    "type": "video/h265",
+                    "type": feature_types.get("video/*", "video/*"),
                 },
                 "sample_json": {
-                    "type": "application/json",
+                    "type": feature_types.get("application/json", "application/json"),
                 },
                 "sample_tensor": {
-                    "type": "application/x-npy",
+                    "type": feature_types.get("application/x-npy", "application/x-npy"),
                 },
             }
         },

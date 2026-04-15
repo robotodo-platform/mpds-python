@@ -25,6 +25,47 @@ if logger.isEnabledFor(logging.INFO):
 AVTimeLike = int | float | fractions.Fraction
 
 
+def av_ensure_codec_log_level(
+    stream: av.stream.Stream,
+    log_level: int | None = None,
+):
+    if log_level is None:
+        log_level = av.logging.get_level()
+
+    match stream:
+        case av.VideoStream():
+            match stream.codec.name:
+                case "libx264" | "libx265" as codec_name:
+                    x26x_log_level = "none"
+                    match log_level:
+                        case None:
+                            x26x_log_level = "none"
+                        case av.logging.ERROR:
+                            x26x_log_level = "error"
+                        case av.logging.WARNING:
+                            x26x_log_level = "warning"
+                        case av.logging.INFO:
+                            x26x_log_level = "info"
+                        case av.logging.DEBUG:
+                            x26x_log_level = "debug"
+                    match codec_name:
+                        # NOTE libx264 linked with av doesn't seem to take log-level
+                        # case "libx264":
+                        #     x264_params_l = [f"log-level={x26x_log_level}"]
+                        #     if stream.options.get("x264-params"):
+                        #         x264_params_l.append(stream.options.get("x264-params"))
+                        #     stream.options["x264-params"] = str.join(":", x264_params_l)
+                        case "libx265":
+                            x265_params_l = [f"log-level={x26x_log_level}"]
+                            if stream.options.get("x265-params"):
+                                x265_params_l.append(
+                                    stream.options.get("x265-params")
+                                )
+                            stream.options["x265-params"] = str.join(
+                                ":", x265_params_l
+                            )
+
+
 def av_get_time_range(
     streams: Iterable[av.stream.Stream],
 ):
@@ -102,8 +143,8 @@ def av_seek_and_flush(
     if streams is None:
         streams = container.streams
 
-    # # TODO not accurate??
-    # # TODO NOTE not thread safe use thread lock
+    # TODO NOTE not accurate
+    # TODO NOTE not thread safe use thread lock
     container.seek(int(time * av.time_base), backward=True, any_frame=False)
     for stream in streams:
         if stream.codec_context is None:
@@ -169,6 +210,15 @@ def av_iter_frames_timed_maybe_unordered(
     # TODO
     time: AVTimeLike | None = None,
 ):
+    def _clip_time(time: AVTimeLike, stream: av.stream.Stream):
+        time_min, time_max = av_get_time_range(streams=[stream])
+        if time_min is not None: 
+            time = max(time, time_min)
+        # TODO
+        # if time_max is not None:
+        #     time = min(time, time_max)
+        return time
+
     if streams is None:
         streams = container.streams
 
@@ -180,6 +230,14 @@ def av_iter_frames_timed_maybe_unordered(
         streams=streams,
         time=time,
     )
+
+    target_time_per_stream = {
+        stream: (
+            _clip_time(time, stream=stream) 
+            if time is not None else None
+        )
+        for stream in streams
+    }
 
     while not is_time_reachable:
         frame_time_overshoot_per_stream = dict[av.stream.Stream, AVTimeLike]()
@@ -194,11 +252,12 @@ def av_iter_frames_timed_maybe_unordered(
                 # TODO
                 raise NotImplementedError("TODO")
 
+            frame_time_target = target_time_per_stream[stream]
             frame_time = frame.pts * frame.time_base
-            if time is None:
+            if frame_time_target is None:
                 is_time_reachable = True
             else:
-                frame_time_overshoot = frame_time - time
+                frame_time_overshoot = frame_time - _clip_time(frame_time_target, stream=stream)
 
                 # TODO
                 if not is_time_reachable:
@@ -213,21 +272,22 @@ def av_iter_frames_timed_maybe_unordered(
                         )
                         # TODO
                         if frame_duration is not None:
-                            frame_time_overshoot_per_stream[stream] = min(
-                                frame_time_overshoot_per_stream[stream],
-                                -frame_duration,
-                            )
+                            if frame_time_overshoot_per_stream[stream] > 0:
+                                frame_time_overshoot_per_stream[stream] = max(
+                                    frame_time_overshoot_per_stream[stream],
+                                    frame_duration,
+                                )
 
                     if logger.isEnabledFor(logging.DEBUG):
                         logger.debug(
                             f"{stream}: "
                             f"Seeking, overshoot {frame_time_overshoot}secs "
-                            f"(current time - target time = {frame_time} - {time})"
+                            f"(current time - target time = {frame_time} - {frame_time_target})"
                         )
 
                     if frame_time_overshoot_per_stream.keys() == streams:
-                        if logger.isEnabledFor(logging.DEBUG):
-                            logger.debug(
+                        if logger.isEnabledFor(logging.INFO):
+                            logger.info(
                                 f"{container}: "
                                 f"Seeking, periodic overshoot stats complete: "
                                 f"{frame_time_overshoot_per_stream}"
@@ -329,19 +389,35 @@ def av_iter_frames_unbounded(
         if may_frame_repeat:
             pending_item.num_reordered_frames -= 1
 
-        def done_key(
+        def _done_func(
             pending_time: fractions.Fraction,
             pending_data: _AVIterPendingItem,
         ):
             if pending_data.value.keys() == streams:
                 return True
             if pending_data.num_reordered_frames > num_reordered_frames_max:
-                return True
+                # TODO better msg; or necessary?
+                warnings.warn(
+                    f"{container}: At least one frame exceeded the maximum "
+                    f"reordering limit ({num_reordered_frames_max}). "
+                    f"Expect increased memory usage or OOM. "
+                    f"Check container for long GOPs and large B-frame intervals. "
+                    f"For details (e.g. exact timestamps and frames), enable debug logging" # TODO show how
+                )
+                if logger.isEnabledFor(logging.DEBUG):
+                    logger.warning(
+                        f"{container}: Frame reordering limit exceeded "
+                        f"({pending_data.num_reordered_frames} > {num_reordered_frames_max}) "
+                        f"for data at {pending_time}secs: {pending_data}"
+                    )
+                # TODO rm?
+                # return True
+                pass
             if frame_time - pending_time > 0:
                 pending_data.num_reordered_frames += 1
             return False
 
-        result = frame_datas_pending.pop(done_func=done_key)
+        result = frame_datas_pending.pop(done_func=_done_func)
         if result is not None:
             # TODO
             result_time, result_data = result
@@ -394,44 +470,3 @@ def av_iter_frames(
                     break
 
         yield frame_time, frames_per_stream
-
-
-def av_ensure_codec_log_level(
-    stream: av.stream.Stream,
-    log_level: int | None = None,
-):
-    if log_level is None:
-        log_level = av.logging.get_level()
-
-    match stream:
-        case av.VideoStream():
-            match stream.codec.name:
-                case "libx264" | "libx265" as codec_name:
-                    x26x_log_level = "none"
-                    match log_level:
-                        case None:
-                            x26x_log_level = "none"
-                        case av.logging.ERROR:
-                            x26x_log_level = "error"
-                        case av.logging.WARNING:
-                            x26x_log_level = "warning"
-                        case av.logging.INFO:
-                            x26x_log_level = "info"
-                        case av.logging.DEBUG:
-                            x26x_log_level = "debug"
-                    match codec_name:
-                        # NOTE libx264 linked with av doesn't seem to take log-level
-                        # case "libx264":
-                        #     x264_params_l = [f"log-level={x26x_log_level}"]
-                        #     if stream.options.get("x264-params"):
-                        #         x264_params_l.append(stream.options.get("x264-params"))
-                        #     stream.options["x264-params"] = str.join(":", x264_params_l)
-                        case "libx265":
-                            x265_params_l = [f"log-level={x26x_log_level}"]
-                            if stream.options.get("x264-params"):
-                                x265_params_l.append(
-                                    stream.options.get("x265-params")
-                                )
-                            stream.options["x265-params"] = str.join(
-                                ":", x265_params_l
-                            )

@@ -5,8 +5,9 @@ import dataclasses
 import fractions
 import logging
 import argparse
+import sys
 
-from mpds.benchmarks import _requirements
+from mpds_extras.benchmarks import _requirements
 
 with _requirements.check_imports():
     import numpy
@@ -14,7 +15,7 @@ with _requirements.check_imports():
     import tqdm.auto
     from mpds.device import mp_use_device, mp_devices_available
     from mpds.dataset import MPDataset
-    from mpds.benchmarks.utils import BenchmarkTimer
+    from mpds_extras.benchmarks.utils import BenchmarkTimer
 
 
 @dataclasses.dataclass
@@ -118,7 +119,7 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
     )
 
 
-def benchmark_cli():
+def benchmark_cli(argv: list[str] = []):
     argparser = argparse.ArgumentParser()
     argparser.add_argument(
         "--log-level",
@@ -134,19 +135,26 @@ def benchmark_cli():
         help="Specify the device to use for benchmarking (default: no device)",
     )
     argparser.add_argument(
+        "--num-frames",
+        type=int, 
+        default=100,
+        help="Number of frames (default: %(default)s)",
+    )
+    argparser.add_argument(
         "--video-type",
         action="append",
         default=None,
-        choices=["video/ffv1", "video/h264", "video/h265"],
+        # TODO rm
+        # choices=["video/ffv1", "video/h264", "video/h265", "video/h265; lossless=true"],
         help="Specify the video type to benchmark (default: all supported video types)",
     )
-    args = argparser.parse_args()
+    args = argparser.parse_args(argv)
 
     if args.device is None:
         args.device = [None]
 
     if args.video_type is None:
-        args.video_type = ["video/ffv1", "video/h264", "video/h265"]
+        args.video_type = ["video/ffv1", "video/h264", "video/h265", "video/h265; lossless=true"]
 
     #
     logging.basicConfig(level=args.log_level)
@@ -158,6 +166,7 @@ def benchmark_cli():
         with mp_use_device(device):
             configs = [
                 BenchmarkConfig(
+                    num_frames=args.num_frames,
                     image_type=video_type,
                     image_resolution=(224, 224),
                 )
@@ -172,4 +181,4 @@ def benchmark_cli():
 
 
 if __name__ == "__main__":
-    benchmark_cli()
+    benchmark_cli(sys.argv[1:])

@@ -121,6 +121,10 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
     Motion-Picture Dataset (MPDS) implementation.
     """
 
+    _logger: logging.Logger = logging.getLogger(
+        f"{__name__}.MPDataset"
+    )
+
     default_handler = handler
     r"""
     The default handler used for 
@@ -138,6 +142,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             [av.container.Container, str, dict], tuple[str, dict]
         ]
         | None = None,
+        _logger: logging.Logger | None = None,
     ):
         r"""
         Create the dataset.
@@ -161,6 +166,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         :param _codec_overrides:
             Internal parameter for overriding the resolved codec and options.
             Use only when codec resolution needs to be customized (e.g. for hardware acceleration).
+        :param _logger:
+            Logger to use for logging messages.
         :returns:
             The created dataset.
         """
@@ -260,6 +267,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             _av_container=container,
             _handler=handler,
             _autoclose=True,
+            _logger=_logger,
         )
 
     @classmethod
@@ -268,6 +276,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         resource: str | IO,
         handler: ProtoHandler = default_handler,
         feature_keys: Iterable[MPFeatureKeyT] | None = None,
+        _logger: logging.Logger | None = None,
     ):
         r"""
         Open an existing dataset.
@@ -281,6 +290,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         :param feature_keys:
             Keys of the features (:obj:`metadata["features"]`) to select.
             If unspecified, all features are selected.
+        :param _logger:
+            Logger to use for logging messages.
         :returns:
             The opened dataset.
         """
@@ -315,6 +326,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             _handler=handler,
             _feature_keys=feature_keys,
             _autoclose=True,
+            _logger=_logger,
         )
 
     def __init__(
@@ -323,6 +335,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         _handler: ProtoHandler = handler,
         _feature_keys: Iterable[MPFeatureKeyT] | None = None,
         _autoclose: bool = False,
+        _logger: logging.Logger | None = None,
     ):
         self._av_container = _av_container
         self._handler = _handler
@@ -331,6 +344,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         )
         # NOTE this option is needed because pyav's container does not close automatically
         self._autoclose = _autoclose
+        if _logger is not None:
+            self._logger = _logger
 
     def __del__(self):
         if self._autoclose:
@@ -592,8 +607,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         1, time_base=stream.time_base
                     )
                     container.mux(packet)
-                    if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(
+                    if self._logger.isEnabledFor(logging.DEBUG):
+                        self._logger.debug(
                             f"Added data frame to stream {stream}: {packet}"
                         )
                 case av.VideoFrame() as frame:
@@ -601,8 +616,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     if not av_is_video_format_equal(
                         stream.format, frame.format
                     ):
-                        if logger.isEnabledFor(logging.DEBUG):
-                            logger.debug(
+                        if self._logger.isEnabledFor(logging.DEBUG):
+                            self._logger.debug(
                                 f"Video frame format different from stream's {stream.format}: {frame.format}"
                             )
                         if stream.codec.video_formats is not None:
@@ -619,8 +634,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                                 width=frame.width,
                                 height=frame.height,
                             )
-                            if logger.isEnabledFor(logging.DEBUG):
-                                logger.debug(
+                            if self._logger.isEnabledFor(logging.DEBUG):
+                                self._logger.debug(
                                     f"Inferred best format for stream {stream} from frame {frame}: {stream.format}"
                                 )
                     # TODO
@@ -635,8 +650,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     container.mux(
                         stream.encode(frame.reformat(format=stream.format))
                     )
-                    if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(
+                    if self._logger.isEnabledFor(logging.DEBUG):
+                        self._logger.debug(
                             f"Added video frame to stream {stream}: {frame}"
                         )
                 case av.AudioFrame() as frame:
@@ -651,8 +666,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         1, time_base=stream.codec_context.time_base
                     )
                     container.mux(stream.encode(frame))
-                    if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(
+                    if self._logger.isEnabledFor(logging.DEBUG):
+                        self._logger.debug(
                             f"Added audio frame to stream {stream}: {frame}"
                         )
                 case UnsupportedType() as error:

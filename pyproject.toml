@@ -18,7 +18,6 @@ dependencies = [
     "av>=16,<17",
     "python-mimeparse",
     "bidict",
-    "intervaltree",
     "sortedcontainers",
     "typing_extensions;python_version<='3.10'",
 ]
@@ -28,8 +27,10 @@ benchmark = [
     "prefixed",
     "tqdm",
 ]
+example = []
 full = [
     "mpds[benchmark]",
+    "mpds[example]",
 ]
 test = [
     "pytest>=6", 
