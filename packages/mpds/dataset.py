@@ -548,7 +548,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     )
             return int(round(pts))
 
-        # TODO
+        # TODO mv av_write_frames
         container = self._av_container
         match container:
             case av.container.InputContainer():
@@ -571,6 +571,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
                 f"""{set(self.metadata["features"].keys())}"""
             )
+        
+        packets = list[av.Packet]()
 
         for feature_key, feature_value in data.items():
             feature_metadata = self.metadata["features"][feature_key]
@@ -606,20 +608,16 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     packet.duration = _compute_pts(
                         1, time_base=stream.time_base
                     )
-                    container.mux(packet)
                     if self._logger.isEnabledFor(logging.DEBUG):
                         self._logger.debug(
-                            f"Added data frame to stream {stream}: {packet}"
-                        )
+                            f"{stream}: Adding data frame: {packet}"
+                        )                    
+                    packets.append(packet)
                 case av.VideoFrame() as frame:
                     assert isinstance(stream, av.VideoStream), stream
                     if not av_is_video_format_equal(
                         stream.format, frame.format
                     ):
-                        if self._logger.isEnabledFor(logging.DEBUG):
-                            self._logger.debug(
-                                f"Video frame format different from stream's {stream.format}: {frame.format}"
-                            )
                         if stream.codec.video_formats is not None:
                             format_best, _ = av.codec.find_best_pix_fmt_of_list(
                                 stream.codec.video_formats,
@@ -636,7 +634,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                             )
                             if self._logger.isEnabledFor(logging.DEBUG):
                                 self._logger.debug(
-                                    f"Inferred best format for stream {stream} from frame {frame}: {stream.format}"
+                                    f"{stream}: Inferred best format for stream from frame {frame}: {stream.format}"
                                 )
                     # TODO
                     if time is not None:
@@ -647,13 +645,14 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     frame.duration = _compute_pts(
                         1, time_base=stream.codec_context.time_base
                     )
-                    container.mux(
-                        stream.encode(frame.reformat(format=stream.format))
-                    )
+                    frame_compat = frame.reformat(format=stream.format)
                     if self._logger.isEnabledFor(logging.DEBUG):
                         self._logger.debug(
-                            f"Added video frame to stream {stream}: {frame}"
-                        )
+                            f"{stream}: Adding video frame: {frame_compat}"
+                        )                    
+                    packets.extend(
+                        stream.encode(frame_compat)
+                    )
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
                     # TODO
@@ -665,11 +664,11 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     frame.duration = _compute_pts(
                         1, time_base=stream.codec_context.time_base
                     )
-                    container.mux(stream.encode(frame))
                     if self._logger.isEnabledFor(logging.DEBUG):
                         self._logger.debug(
-                            f"Added audio frame to stream {stream}: {frame}"
-                        )
+                            f"{stream}: Adding audio frame: {frame}"
+                        )                    
+                    packets.extend(stream.encode(frame))
                 case UnsupportedType() as error:
                     raise NotImplementedError(
                         f"Feature {feature_key!r} does not have a supported handler: {error}"
@@ -680,6 +679,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         f"Invalid encoded data {unknown!r}, "
                         f"must be of type: {av.Packet, av.VideoFrame, av.AudioFrame}"
                     )
+                
+        # NOTE BUG this is a workaround: seealso https://github.com/PyAV-Org/PyAV/issues/2232
+        container.mux(packets)
 
     def _iter_frames(
         self,
