@@ -24,6 +24,7 @@ class BenchmarkConfig:
     time_base: fractions.Fraction = fractions.Fraction(1, 30)
     image_type: str = "video/ffv1"
     image_resolution: tuple[int, int] = (224, 224)
+    enable_cache: bool = False
 
 
 @dataclasses.dataclass
@@ -93,7 +94,7 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
             pbar.update()
 
         # TODO
-        dataset.cache.enabled = True
+        dataset.cache.enabled = config.enable_cache
         for time in tqdm.auto.tqdm(
             numpy.linspace(0.0, float(dataset.duration or 0)),
             desc="progress: mpds/read_seq_per_window_10s",
@@ -141,6 +142,11 @@ def benchmark_cli(argv: list[str] = []):
         help="Number of frames (default: %(default)s)",
     )
     argparser.add_argument(
+        "--enable-cache", 
+        type=bool,
+        help="Whether to enable cache for read benchmarks (default: False)",
+    )
+    argparser.add_argument(
         "--video-type",
         action="append",
         default=None,
@@ -169,6 +175,7 @@ def benchmark_cli(argv: list[str] = []):
                     num_frames=args.num_frames,
                     image_type=video_type,
                     image_resolution=(224, 224),
+                    enable_cache=args.enable_cache if args.enable_cache is not None else False,
                 )
                 for video_type in args.video_type
             ]

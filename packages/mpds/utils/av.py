@@ -262,20 +262,15 @@ def av_iter_frames_timed_maybe_unordered(
                 # TODO
                 if not is_time_reachable:
                     if stream not in frame_time_overshoot_per_stream:
-                        frame_duration = (
-                            frame.duration * frame.time_base
-                            if frame.duration is not None
-                            else None
-                        )
                         frame_time_overshoot_per_stream[stream] = (
                             frame_time_overshoot
                         )
-                        # TODO
-                        if frame_duration is not None:
+                        # TODO necesito?
+                        if frame.duration is not None and frame.time_base is not None:
                             if frame_time_overshoot_per_stream[stream] > 0:
                                 frame_time_overshoot_per_stream[stream] = max(
                                     frame_time_overshoot_per_stream[stream],
-                                    frame_duration,
+                                    frame.duration * frame.time_base,
                                 )
 
                     if logger.isEnabledFor(logging.DEBUG):
@@ -395,19 +390,24 @@ def av_iter_frames_unbounded(
         ):
             if pending_data.value.keys() == streams:
                 return True
-            if pending_data.num_reordered_frames > num_reordered_frames_max:
+            # TODO
+            # if pending_data.num_reordered_frames > num_reordered_frames_max:
+            if len(frame_datas_pending) > num_reordered_frames_max:
                 # TODO better msg; or necessary?
                 warnings.warn(
                     f"{container}: At least one frame exceeded the maximum "
                     f"reordering limit ({num_reordered_frames_max}). "
                     f"Expect increased memory usage or OOM. "
                     f"Check container for long GOPs and large B-frame intervals. "
-                    f"For details (e.g. exact timestamps and frames), enable debug logging" # TODO show how
+                    f"For details (e.g. exact timestamps and frames), enable info logging" # TODO show how
                 )
-                if logger.isEnabledFor(logging.DEBUG):
+                if logger.isEnabledFor(logging.INFO):
                     logger.warning(
                         f"{container}: Frame reordering limit exceeded "
-                        f"({pending_data.num_reordered_frames} > {num_reordered_frames_max}) "
+                        # TODO
+                        # f"({pending_data.num_reordered_frames} > {num_reordered_frames_max}, "
+                        # f"queue length {len(frame_datas_pending)}) "
+                        f"({len(frame_datas_pending)} > {num_reordered_frames_max}) "
                         f"for data at {pending_time}secs: {pending_data}"
                     )
                 # TODO rm?
