@@ -260,7 +260,7 @@ def av_iter_frames_timed_maybe_unordered(
             if frame_time_target is None:
                 is_time_reachable = True
             else:
-                frame_time_overshoot = frame_time - _clip_time(frame_time_target, stream=stream)
+                frame_time_overshoot = frame_time - frame_time_target
 
                 # TODO
                 if not is_time_reachable:
@@ -447,14 +447,25 @@ def av_iter_frames(
                 # TODO rm?
                 # return True
                 pass
-            if frame_time - pending_time > 0:
-                pending_data.num_reordered_frames += 1
+            # TODO rm
+            # if frame_time - pending_time > 0:
+            #     pending_data.num_reordered_frames += 1
             return False
 
         result = frame_datas_pending.pop(done_func=_done_func)
         if result is not None:
             # TODO
             result_time, result_data = result
+
+            # TODO end_time > interval
+            if end_time is not None:
+                if not inclusive[1]:
+                    if result_time >= end_time:
+                        break
+                else:
+                    if result_time > end_time:
+                        break
+
             yield result_time, result_data.value
 
     # NOTE drain pending frames

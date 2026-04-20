@@ -7,3 +7,6 @@ parts:
 - caption: References
   chapters:
   - glob: content/references/*
+- caption: Specification
+  chapters:
+  - file: content/specification/index.rst
