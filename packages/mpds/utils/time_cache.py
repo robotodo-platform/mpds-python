@@ -43,7 +43,7 @@ class Interval:
             inclusive_len == 0 and not all(self.inclusive)
         )
 
-    def partition(self, interval: "Interval"):
+    def partition(self, interval: "Interval | _Comparable"):
         r"""
         TODO doc
 
@@ -88,6 +88,12 @@ class Interval:
             return left[0] < right[0] or (
                 left[0] == right[0] and not (left[1] and right[1])
             )
+        
+        match interval:
+            case Interval():
+                pass
+            case _ as comparable:
+                interval = Interval(comparable, comparable, inclusive=(True, True))
 
         begin, begin_inclusive = max(
             (self.begin, self.inclusive[0]),
@@ -135,11 +141,11 @@ class Interval:
 
         return left, middle, right
 
-    def slice(self, interval: "Interval"):
+    def slice(self, interval: "Interval | _Comparable"):
         _, middle, _ = self.partition(interval)
         return middle
 
-    def contains(self, interval: "Interval"):
+    def contains(self, interval: "Interval | _Comparable"):
         interval_sliced = self.slice(interval)
         return interval_sliced is not None and not interval_sliced.is_empty
 

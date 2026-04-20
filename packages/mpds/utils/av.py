@@ -15,6 +15,8 @@ import av.stream
 import av.frame
 import av.logging
 from mpds.utils.time_queue import TimeFrameQueue
+# TODO mv
+from mpds.utils.time_cache import Interval
 
 
 logger = logging.getLogger(__name__)
@@ -207,6 +209,8 @@ def av_iter_frames_maybe_unordered(
 def av_iter_frames_timed_maybe_unordered(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
+    # TODO full interval?
+    # time_interval: Interval | None = None,
     # TODO
     time: AVTimeLike | None = None,
 ):
@@ -254,6 +258,7 @@ def av_iter_frames_timed_maybe_unordered(
 
             frame_time_target = target_time_per_stream[stream]
             frame_time = frame.pts * frame.time_base
+            
             if frame_time_target is None:
                 is_time_reachable = True
             else:
@@ -335,11 +340,13 @@ class _AVIterPendingItem:
 
 
 # TODO testing
-def av_iter_frames_unbounded(
+def av_iter_frames(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
-    # TODO
+    # TODO full interval?
     time: AVTimeLike | None = None,
+    duration: AVTimeLike | None = None,
+    inclusive: tuple[bool, bool] = (True, False),
 ):
     match container:
         case av.container.InputContainer():
@@ -368,8 +375,13 @@ def av_iter_frames_unbounded(
         default_factory=_AVIterPendingItem,
     )
 
+    initial_time: AVTimeLike | None = None
+    end_time: AVTimeLike | None = None
+
     for stream, frame, may_frame_repeat in av_iter_frames_timed_maybe_unordered(
-        container, streams=streams, time=time
+        container, 
+        streams=streams, 
+        time=time,
     ):
         # TODO
         if frame.pts is None:
@@ -379,6 +391,30 @@ def av_iter_frames_unbounded(
             raise NotImplementedError("TODO")
 
         frame_time = frame.pts * frame.time_base
+        
+        # TODO
+        if initial_time is None:
+            initial_time = time if time is not None else frame_time
+        if end_time is None:
+            if duration is not None:
+                end_time = initial_time + duration
+
+        # TODO Interval(initial_time, end_time, inclusive=inclusive).contains(frame_time)
+        if not inclusive[0]:
+            if frame_time <= initial_time:
+                continue
+        else:
+            # NOTE av_iter_frames_unbounded already guarantees inclusive initial time
+            pass
+
+        if end_time is not None:
+            if not inclusive[1]:
+                if frame_time >= end_time:
+                    continue
+            else:
+                if frame_time > end_time:
+                    continue
+
         pending_item = frame_datas_pending[frame_time]
         pending_item.value[stream] = frame
         if may_frame_repeat:
@@ -430,43 +466,3 @@ def av_iter_frames_unbounded(
             raise RuntimeError("Impossible")
         result_time, result_data = result
         yield result_time, result_data.value
-
-
-def av_iter_frames(
-    container: av.container.InputContainer,
-    streams: Iterable[av.stream.Stream] | None = None,
-    # TODO
-    time: AVTimeLike | None = None,
-    duration: AVTimeLike | None = None,
-    inclusive: tuple[bool, bool] = (True, False),
-):
-    initial_time = None
-    end_time = None
-
-    for frame_time, frames_per_stream in av_iter_frames_unbounded(
-        container=container,
-        streams=streams,
-        time=time,
-    ):
-        if initial_time is None:
-            initial_time = time if time is not None else frame_time
-        if end_time is None:
-            if duration is not None:
-                end_time = initial_time + duration
-
-        if not inclusive[0]:
-            if frame_time <= initial_time:
-                continue
-        else:
-            # NOTE av_iter_frames_unbounded already guarantees inclusive initial time
-            pass
-
-        if end_time is not None:
-            if not inclusive[1]:
-                if frame_time >= end_time:
-                    break
-            else:
-                if frame_time > end_time:
-                    break
-
-        yield frame_time, frames_per_stream
