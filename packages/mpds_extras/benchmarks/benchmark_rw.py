@@ -160,7 +160,13 @@ def benchmark_cli(argv: list[str] = []):
         args.device = [None]
 
     if args.video_type is None:
-        args.video_type = ["video/ffv1", "video/h264", "video/h265", "video/h265; lossless=true"]
+        args.video_type = [
+            "video/av1", 
+            "video/ffv1", 
+            "video/h264", 
+            "video/h265", 
+            "video/h265; lossless=true",
+        ]
 
     #
     logging.basicConfig(level=args.log_level)

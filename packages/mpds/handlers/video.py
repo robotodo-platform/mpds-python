@@ -76,6 +76,8 @@ class VideoHandler(ProtoHandler):
                         raise ValueError(_unknown)
             case "video", "ffv1", _:
                 codec_name = "ffv1"
+            case "video", "av1", _:
+                codec_name = "av1"
             case unknown:
                 raise NotImplementedError(f"TODO {data_type}: {unknown}")
 

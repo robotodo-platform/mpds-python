@@ -145,6 +145,13 @@ class DatasetFixture(NamedTuple):
         DatasetFixtureParams(
             num_frames=100,
             time_base=fractions.Fraction(1, 24),
+            image_type="video/av1",
+            is_lossless=False,
+            seed=0,
+        ),
+        DatasetFixtureParams(
+            num_frames=100,
+            time_base=fractions.Fraction(1, 24),
             image_type="video/ffv1",
             is_lossless=True,
             seed=0,
@@ -207,7 +214,9 @@ def dataset_and_tester(request):
                 return "ffv1", {
                     "coder": "range_tab",
                     "context": "1",
-                    "slicecrc": "1",
+                    "g": "32",
+                    # NOTE disable to catch any frame corruption bugs
+                    "slicecrc": "0",
                     "slices": "16",
                     **options,
                 }

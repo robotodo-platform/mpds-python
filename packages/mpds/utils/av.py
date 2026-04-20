@@ -15,8 +15,6 @@ import av.stream
 import av.frame
 import av.logging
 from mpds.utils.time_queue import TimeFrameQueue
-# TODO mv
-from mpds.utils.time_cache import Interval
 
 
 logger = logging.getLogger(__name__)

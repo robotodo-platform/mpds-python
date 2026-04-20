@@ -17,6 +17,7 @@ except ImportError:  # Python > 3.10
     from typing import NotRequired, TypedDict
 
 import av
+import av.frame
 import av.stream
 import av.container
 import av.codec
@@ -572,8 +573,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 f"""{set(self.metadata["features"].keys())}"""
             )
         
-        packets = list[av.Packet]()
-
+        # TODO
+        todos = list[tuple[av.stream.Stream, av.Packet | av.frame.Frame]]()
+        
         for feature_key, feature_value in data.items():
             feature_metadata = self.metadata["features"][feature_key]
 
@@ -612,7 +614,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         self._logger.debug(
                             f"{stream}: Adding data frame: {packet}"
                         )                    
-                    packets.append(packet)
+                    todos.append((stream, packet))
                 case av.VideoFrame() as frame:
                     assert isinstance(stream, av.VideoStream), stream
                     if not av_is_video_format_equal(
@@ -650,9 +652,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         self._logger.debug(
                             f"{stream}: Adding video frame: {frame_compat}"
                         )                    
-                    packets.extend(
-                        stream.encode(frame_compat)
-                    )
+                    todos.append((stream, frame_compat))
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
                     # TODO
@@ -668,7 +668,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         self._logger.debug(
                             f"{stream}: Adding audio frame: {frame}"
                         )                    
-                    packets.extend(stream.encode(frame))
+                    todos.append((stream, frame))
                 case UnsupportedType() as error:
                     raise NotImplementedError(
                         f"Feature {feature_key!r} does not have a supported handler: {error}"
@@ -680,8 +680,18 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         f"must be of type: {av.Packet, av.VideoFrame, av.AudioFrame}"
                     )
                 
-        # NOTE BUG this is a workaround: seealso https://github.com/PyAV-Org/PyAV/issues/2232
-        container.mux(packets)
+        # NOTE BUG seealso https://github.com/PyAV-Org/PyAV/issues/2232
+        for stream, packet_or_frame in todos:
+            match packet_or_frame:
+                case av.Packet() as _packet:
+                    _packet.stream = stream
+                    container.mux(_packet)
+                case av.VideoFrame() as _frame:
+                    assert isinstance(stream, av.VideoStream), stream
+                    container.mux(stream.encode(_frame))                    
+                case av.AudioFrame() as _frame:
+                    assert isinstance(stream, av.AudioStream), stream
+                    container.mux(stream.encode(_frame))
 
     def _iter_frames(
         self,
