@@ -15,7 +15,7 @@ with _requirements.check_imports():
     import tqdm.auto
     from mpds.device import mp_use_device, mp_devices_available
     from mpds.dataset import MPDataset
-    from mpds_extras.benchmarks.utils import BenchmarkTimer
+    from mpds_extras.benchmarks._utils import BenchmarkTimer
 
 
 @dataclasses.dataclass
@@ -100,8 +100,8 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
             desc="progress: mpds/read_seq_per_window_10s",
         ):
             with benchmark_timer.mark("mpds/read_seq_per_window_10s"):
-                # lookahead 100s
-                dataset.cache.fetch(time=time, duration=100)
+                # lookahead 10s
+                dataset.cache.fetch(time=time, duration=10)
                 dataset.get(time=time, duration=10.0)
 
         iter_items = dataset.items(time=0.0)
@@ -166,6 +166,7 @@ def benchmark_cli(argv: list[str] = []):
             "video/h264", 
             "video/h265", 
             "video/h265; lossless=true",
+            "video/h266",
         ]
 
     #

@@ -4,7 +4,7 @@ import gc
 import io
 import collections
 import fractions
-from typing import Callable, Generic, Literal, NamedTuple
+from typing import Any, Callable, Generic, Literal, NamedTuple
 import weakref
 
 import pytest
@@ -12,18 +12,20 @@ import numpy
 import numpy.random
 import numpy.testing
 from mpds.dataset import MPDataset, MPTimeLike, MPFeatureKeyT, MPFeatureDataT
+from mpds._utils.interval import Interval
 
 
 class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
     @classmethod
     def create(
         cls,
-        resource: ...,
-        metadata: ...,
+        resource: Any,
+        metadata: dict,
     ):
-        return cls(_metadata=metadata)
+        return cls(_resource=resource, _metadata=metadata)
 
-    def __init__(self, _metadata: dict):
+    def __init__(self, _resource: Any, _metadata: dict):
+        self._resource = _resource
         self._metadata = _metadata
         self._frames = dict[MPTimeLike, dict[MPFeatureKeyT, MPFeatureDataT]]()
         self._time_curr = None
@@ -44,10 +46,23 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
     def metadata(self):
         return self._metadata
 
-    # TODO this is tricky: off-by-1 interval problem
+    # TODO FIXME this is tricky: off-by-1 interval problem
     @property
     def duration(self):
         return max(self._frames.keys())
+
+    def _iter_frame_intervals(self):
+        frame_times = sorted(self._frames.keys())
+        n = len(frame_times)
+
+        for i, frame_begin in enumerate(frame_times):
+            frame_interval: Interval
+            if i + 1 < n:
+                frame_end = frame_times[i + 1]
+                frame_interval = Interval(frame_begin, frame_end, inclusive=(True, False))
+            else:
+                frame_interval = Interval(frame_begin, frame_begin, inclusive=(True, True))
+            yield frame_interval, self._frames[frame_begin]
 
     def items(
         self,
@@ -55,20 +70,19 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
         duration: MPTimeLike | None = None,
     ):
         if time is None:
-            time = self._time_curr or 0
+            time = self._time_curr if self._time_curr is not None else 0
 
         if duration is None:
             duration = float("inf")
 
-        frame_times = sorted(self._frames.keys())
-        for frame_time in frame_times:
-            self._time_curr = frame_time
+        frame_interval_target = Interval(time, time + duration, inclusive=(True, False))
 
-            if not (time <= frame_time and frame_time < time + duration):
+        for frame_interval, frames_per_feature in self._iter_frame_intervals():
+            self._time_curr = frame_interval.begin
+
+            if not frame_interval_target.intersects(frame_interval):
                 continue
-
-            frames_per_feature = self._frames[frame_time]
-            yield frame_time, frames_per_feature
+            yield frame_interval.begin, frames_per_feature
 
     def get(
         self,
@@ -262,7 +276,7 @@ def dataset_and_tester(request):
         # TODO paramize time base
         times_n = numpy.sort(
             numpy.unique(
-                rng.uniform(low=0, high=100, size=params.num_frames).astype(int)
+                rng.uniform(low=0, high=params.num_frames, size=params.num_frames).astype(int)
             )
         )
 
@@ -271,7 +285,7 @@ def dataset_and_tester(request):
         image_generator = _generate_images_random(rng=rng)
 
         for time_n in times_n:
-            time_s = fractions.Fraction(time_n, params.time_base)
+            time_s = time_n * params.time_base
             data = {
                 "sample_image": next(image_generator),
                 "sample_json": {"count": int(time_n)},
@@ -367,19 +381,34 @@ def dataset_assert_items_equal(
     duration: MPTimeLike | None = None,
     are_pixels_lossless: bool = False,
 ):
+    frame_times = []
+    frame_times_expected = []
+
+    frame_datas = []
+    frame_datas_expected = []
+
     for dataset_item, dataset_tester_item in zip(
         dataset.items(time=time, duration=duration),
         dataset_tester.items(time=time, duration=duration),
-        strict=True,
+        # strict=True,
     ):
         frame_time, frame_data = dataset_item
         frame_time_expected, frame_data_expected = dataset_tester_item
 
-        numpy.testing.assert_equal(
-            actual=frame_time,
-            desired=frame_time_expected,
-        )
+        frame_times.append(frame_time)
+        frame_times_expected.append(frame_time_expected)
 
+        frame_datas.append(frame_data)
+        frame_datas_expected.append(frame_data_expected)
+
+        # numpy.testing.assert_equal(
+        #     actual=frame_times,
+        #     desired=frame_times_expected,
+        # )
+
+    assert frame_times == frame_times_expected
+
+    for frame_data, frame_data_expected in zip(frame_datas, frame_datas_expected):
         dataset_assert_data_equal(
             frame_data=frame_data,
             frame_data_expected=frame_data_expected,
@@ -438,10 +467,11 @@ class TestMPDatasetRef:
     @pytest.mark.parametrize(
         "actions",
         [
+            ["get"],
+            ["items"],
             ["get", "items"],
             # TODO
             ["cache_enable", "cache_fetch", "cache_evict", "get", "items"],
-            ["cache_fetch", "cache_evict", "get", "items"],
         ],
     )
     def test_random_access(

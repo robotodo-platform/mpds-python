@@ -6,11 +6,13 @@ from typing import Callable, Generic, TypeVar
 from sortedcontainers import SortedDict
 
 
-_TimeT = TypeVar("_TimeT")
-_FrameT = TypeVar("_FrameT")
+_KeyT = TypeVar("_KeyT")
 
 
-class TimeFrameQueue(Generic[_TimeT, _FrameT]):
+_ValueT = TypeVar("_ValueT")
+
+
+class CompletionQueue(Generic[_KeyT, _ValueT]):
     """
     Head-of-line time-keyed queue
     with approximate lookup and ordered draining.
@@ -18,8 +20,8 @@ class TimeFrameQueue(Generic[_TimeT, _FrameT]):
 
     def __init__(
         self,
-        tolerance: _TimeT | None = None,
-        default_factory: Callable[[], _FrameT] | None = None,
+        tolerance: _KeyT | None = None,
+        default_factory: Callable[[], _ValueT] | None = None,
     ):
         r"""
         Create a frame queue with the specified tolerance and default factory.
@@ -37,7 +39,7 @@ class TimeFrameQueue(Generic[_TimeT, _FrameT]):
         self._tolerance = tolerance
         self._default_factory = default_factory
         # TODO optimize
-        self._frames_by_time = SortedDict[_TimeT, _FrameT]()
+        self._frames_by_time = SortedDict[_KeyT, _ValueT]()
 
     def __len__(self) -> int:
         r"""
@@ -48,7 +50,7 @@ class TimeFrameQueue(Generic[_TimeT, _FrameT]):
 
         return len(self._frames_by_time)
 
-    def _get_nearest_time(self, target_time: _TimeT) -> _TimeT | None:
+    def _get_nearest_time(self, target_time: _KeyT) -> _KeyT | None:
         r"""
         Get the time key nearest to the target time within tolerance.
         Average time complexity: ``O(log n)``
@@ -71,7 +73,7 @@ class TimeFrameQueue(Generic[_TimeT, _FrameT]):
         best_key = None
         best_distance = None
 
-        # Candidate on the right (>= target_time)
+        # candidate on the right (>= target_time)
         if insertion_index < len(self._frames_by_time):
             right_key = self._frames_by_time.keys()[insertion_index]
             right_distance = right_key - target_time
@@ -79,7 +81,7 @@ class TimeFrameQueue(Generic[_TimeT, _FrameT]):
                 best_key = right_key
                 best_distance = right_distance
 
-        # Candidate on the left (< target_time)
+        # candidate on the left (< target_time)
         if insertion_index > 0:
             left_key = self._frames_by_time.keys()[insertion_index - 1]
             left_distance = target_time - left_key
@@ -91,7 +93,7 @@ class TimeFrameQueue(Generic[_TimeT, _FrameT]):
 
         return best_key
 
-    def __getitem__(self, time_approx: _TimeT) -> _FrameT:
+    def __getitem__(self, time_approx: _KeyT) -> _ValueT:
         r"""
         Get the item closest to the time
         specified within the tolerance specified at initialization.
@@ -114,8 +116,8 @@ class TimeFrameQueue(Generic[_TimeT, _FrameT]):
 
     def pop(
         self,
-        done_func: Callable[[_TimeT, _FrameT], bool] | None = None,
-    ) -> tuple[_TimeT, _FrameT] | None:
+        done_func: Callable[[_KeyT, _ValueT], bool] | None = None,
+    ) -> tuple[_KeyT, _ValueT] | None:
         """
         Remove one item from the queue and return (time, item),
         or ``None`` if no item is ready to be popped.

@@ -4,7 +4,7 @@ import io
 
 import av
 import numpy
-from mpds.utils.av import (
+from mpds._utils.av import (
     av_is_video_format_equal,
     av_compute_num_reordering_frames,
 )
@@ -40,6 +40,7 @@ def test_av_compute_num_reordering_frames():
             )
         },
     )
+    assert isinstance(stream, av.VideoStream)
     stream.width = 480
     stream.height = 320
     for _ in range(100):
@@ -57,7 +58,9 @@ def test_av_compute_num_reordering_frames():
     container = av.open(buffer, mode="r")
     # TODO
     # assert av_compute_num_reordering_frames(container.streams[0]) >= 16
-    assert av_compute_num_reordering_frames(container.streams[0]) > 0
+    num_reordering_frames = av_compute_num_reordering_frames(container.streams[0]) 
+    assert num_reordering_frames is not None
+    assert num_reordering_frames > 0
 
 
 # TODO

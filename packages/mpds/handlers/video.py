@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
-# TODO
 import av
 import av.container
 import numpy
@@ -30,13 +29,12 @@ class Image:
 
 
 class VideoHandler(ProtoHandler):
-    # TODO
     supported_data_types = [
         "video/*",
+        # TODO add support for this
         # "image/*",
     ]
 
-    # TODO
     def resolve_codec(
         self,
         data_type: str,
@@ -55,6 +53,12 @@ class VideoHandler(ProtoHandler):
                             f"{self}: refusing to handle generic video type {data_type!r} "
                             f"due to unsupported container passed: {container}"
                         )
+            case "video", "av1", options:
+                codec_name = "av1"
+                if "crf" in options:
+                    codec_options["crf"] = options["crf"]
+            case "video", "ffv1", _:
+                codec_name = "ffv1"                    
             case "video", "h264", options:
                 codec_name = "h264"
                 if "crf" in options:
@@ -73,15 +77,14 @@ class VideoHandler(ProtoHandler):
                     case "false":
                         pass
                     case _unknown:
-                        raise ValueError(_unknown)
-            case "video", "ffv1", _:
-                codec_name = "ffv1"
-            case "video", "av1", options:
-                codec_name = "av1"
-                if "crf" in options:
-                    codec_options["crf"] = options["crf"]
-            case unknown:
-                raise NotImplementedError(f"TODO {data_type}: {unknown}")
+                        raise ValueError(f"Invalid `lossless` option value in {data_type!r}: {_unknown}")
+            # TODO not supported by upstream pyav yet
+            # case "video", "h266", options:
+            #     codec_name = "vvc"
+            #     if "crf" in options:
+            #         codec_options["crf"] = options["crf"]
+            case _:
+                return UnsupportedType(f"Unknown/unsupported video data type: {data_type!r}")
 
         return codec_name, codec_options
 
@@ -90,7 +93,7 @@ class VideoHandler(ProtoHandler):
         if _PILImage is not None:
             match data:
                 case _PILImage() as image:
-                    # TODO FIXME pyav round-trips to rgb
+                    # TODO FIXME perf: pyav round-trips to rgb
                     return av.VideoFrame.from_image(image)
 
         # TODO

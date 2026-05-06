@@ -9,6 +9,7 @@ from sortedcontainers import SortedList
 
 _Comparable = Any
 
+
 _FrameT = TypeVar("_FrameT")
 
 
@@ -21,6 +22,59 @@ class Interval:
     begin: _Comparable
     end: _Comparable
     inclusive: Tuple[bool, bool] = (True, True)
+
+    @classmethod
+    def _cast(cls, other: "Interval | _Comparable") -> "Interval":
+        match other:
+            case Interval():
+                return other
+            case _:
+                return Interval(other, other, inclusive=(True, True))
+
+    @classmethod
+    def enclose(cls, *intervals: "Interval"):
+        r"""
+        TODO doc
+
+        >>> Interval.enclose(Interval(0, 1, inclusive=(True, True)))
+        Interval(begin=0, end=1, inclusive=(True, True))
+        >>> Interval.enclose(
+        ...     Interval(0, 1, inclusive=(True, True)), 
+        ...     Interval(2, 3, inclusive=(True, True)),
+        ... )
+        Interval(begin=0, end=3, inclusive=(True, True))
+
+        """
+
+        if not intervals:
+            raise ValueError("At least one interval is required")
+
+        # Empty intervals contribute no points to the hull.
+        intervals = [interval for interval in intervals if not interval.is_empty]
+        if not intervals:
+            raise ValueError("Cannot take convex hull of only empty intervals")
+
+        begin = min(interval.begin for interval in intervals)
+        end = max(interval.end for interval in intervals)
+
+        # The hull includes the left endpoint iff some interval that starts
+        # at the leftmost begin actually includes that endpoint.
+        begin_inclusive = any(
+            interval.begin == begin and interval.inclusive[0]
+            for interval in intervals
+        )
+
+        # Same idea for the right endpoint.
+        end_inclusive = any(
+            interval.end == end and interval.inclusive[1]
+            for interval in intervals
+        )
+
+        return cls(
+            begin=begin,
+            end=end,
+            inclusive=(begin_inclusive, end_inclusive),
+        )
 
     @property
     def is_empty(self):
@@ -89,11 +143,7 @@ class Interval:
                 left[0] == right[0] and not (left[1] and right[1])
             )
         
-        match interval:
-            case Interval():
-                pass
-            case _ as comparable:
-                interval = Interval(comparable, comparable, inclusive=(True, True))
+        interval = self._cast(interval)
 
         begin, begin_inclusive = max(
             (self.begin, self.inclusive[0]),
@@ -145,9 +195,168 @@ class Interval:
         _, middle, _ = self.partition(interval)
         return middle
 
+    # TODO mv encloses
     def contains(self, interval: "Interval | _Comparable"):
-        interval_sliced = self.slice(interval)
-        return interval_sliced is not None and not interval_sliced.is_empty
+        r"""
+        Whether ``self`` fully contains ``interval``.
+
+        :param interval:
+            The interval or point to test.
+        :returns:
+            ``True`` if every point in ``interval`` is also in ``self``.
+
+        >>> Interval(0, 10).contains(Interval(3, 7))
+        True
+        >>> Interval(0, 10, inclusive=(True, False)).contains(Interval(10, 10))
+        False
+        >>> Interval(0, 10).contains(Interval(10, 10))
+        True
+        >>> Interval(0, 10).contains(Interval(100, 100, inclusive=(False, False)))
+        True
+        """
+
+        interval = self._cast(interval)
+
+        if interval.is_empty:
+            return True
+
+        if self.is_empty:
+            return False
+
+        return (
+            not self._boundary_is_strictly_before(
+                (interval.begin, interval.inclusive[0]),
+                (self.begin, self.inclusive[0]),
+            )
+            and not self._boundary_is_strictly_before(
+                (self.end, self.inclusive[1]),
+                (interval.end, interval.inclusive[1]),
+            )
+        )
+
+    @classmethod
+    def _boundary_is_strictly_before(
+        cls,
+        left: tuple[_Comparable, bool],
+        right: tuple[_Comparable, bool],
+    ) -> bool:
+        return left[0] < right[0] or (
+            left[0] == right[0] and not (left[1] and right[1])
+        )
+
+    def is_left_of(self, other: "Interval | _Comparable") -> bool:
+        other = self._cast(other)
+        return self._boundary_is_strictly_before(
+            (self.end, self.inclusive[1]),
+            (other.begin, other.inclusive[0]),
+        )
+
+    def is_right_of(self, other: "Interval | _Comparable") -> bool:
+        other = self._cast(other)
+        return self._boundary_is_strictly_before(
+            (other.end, other.inclusive[1]),
+            (self.begin, self.inclusive[0]),
+        )
+
+    def intersect(self, interval: "Interval") -> "Interval":
+        r"""
+        Return the intersection of this interval with another interval.
+
+        :param interval:
+            The interval to intersect with ``self``.
+        :returns:
+            The intersection of ``self`` and ``interval``. If the intersection is
+            empty, an empty :class:`Interval` is returned.
+
+        Examples
+        --------
+
+        >>> Interval(0, 10).intersect(Interval(3, 7))
+        Interval(begin=3, end=7, inclusive=(True, True))
+
+        >>> Interval(0, 10, inclusive=(True, False)).intersect(
+        ...     Interval(10, 20, inclusive=(True, True))
+        ... )
+        Interval(begin=10, end=10, inclusive=(False, False))
+
+        >>> Interval(0, 10).intersect(Interval(10, 20, inclusive=(False, True)))
+        Interval(begin=10, end=10, inclusive=(False, False))
+
+        >>> Interval(0, 10).intersect(Interval(10, 20, inclusive=(True, True)))
+        Interval(begin=10, end=10, inclusive=(True, True))
+
+        >>> Interval(0, 10).intersect(Interval(11, 20))
+        Interval(begin=11, end=10, inclusive=(True, True))
+
+        >>> Interval(0, 0, inclusive=(False, False)).intersect(Interval(0, 0))
+        Interval(begin=0, end=0, inclusive=(False, False))
+
+        >>> Interval(0, 5, inclusive=(False, True)).intersect(
+        ...     Interval(0, 5, inclusive=(True, False))
+        ... )
+        Interval(begin=0, end=5, inclusive=(False, False))
+        """
+
+        begin, begin_inclusive = max(
+            (self.begin, self.inclusive[0]),
+            (interval.begin, interval.inclusive[0]),
+            key=lambda x: (x[0], not x[1]),
+        )
+        end, end_inclusive = min(
+            (self.end, self.inclusive[1]),
+            (interval.end, interval.inclusive[1]),
+            key=lambda x: (x[0], x[1]),
+        )
+
+        if begin == end:
+            begin_inclusive = end_inclusive = (
+                begin_inclusive and end_inclusive
+            )
+
+        return Interval(
+            begin=begin,
+            end=end,
+            inclusive=(begin_inclusive, end_inclusive),
+        )
+
+    def intersects(self, other: "Interval") -> bool:
+        r"""
+        Whether two intervals intersect.
+
+        >>> Interval(0, 10).intersects(Interval(5, 15))
+        True
+        >>> Interval(0, 10, inclusive=(True, False)).intersects(
+        ...     Interval(10, 20, inclusive=(True, True))
+        ... )
+        False
+        >>> Interval(0, 10, inclusive=(True, True)).intersects(
+        ...     Interval(10, 20, inclusive=(True, True))
+        ... )
+        True
+        >>> Interval(0, 0, inclusive=(False, False)).intersects(
+        ...     Interval(0, 10)
+        ... )
+        False
+        >>> Interval(3, 7).intersects(Interval(7, 7))
+        True
+        >>> Interval(3, 7, inclusive=(True, False)).intersects(Interval(7, 7))
+        False
+        """
+
+        if self.is_empty or other.is_empty:
+            return False
+
+        if self.end < other.begin:
+            return False
+        if other.end < self.begin:
+            return False
+
+        if self.end == other.begin:
+            return self.inclusive[1] and other.inclusive[0]
+        if other.end == self.begin:
+            return other.inclusive[1] and self.inclusive[0]
+
+        return True
 
 
 class Segment(Generic[_FrameT]):
@@ -163,13 +372,20 @@ class Segment(Generic[_FrameT]):
         self,
         frames: Sequence[_FrameT],
         frames_is_sorted: bool = False,
-        key_func: Callable[[_FrameT], _Comparable] = lambda x: x,
+        key_func: Callable[[_FrameT], Interval | _Comparable] = lambda x: x,
         interval: Interval | None = None,
     ):
+        def _interval_key_func(frame: _FrameT):
+            key = key_func(frame)
+            return Interval._cast(key)
+
         self._frames = frames
         if not frames_is_sorted:
-            self._frames = sorted(frames, key=key_func)
-        self._key_func = key_func
+            self._frames = sorted(
+                frames, 
+                key=lambda x, _interval_key_func=_interval_key_func: _interval_key_func(x).begin,
+            )
+        self._key_func = _interval_key_func
         self._interval = interval
 
     def __repr__(self):
@@ -179,23 +395,37 @@ class Segment(Generic[_FrameT]):
         return self._frames.__iter__()
 
     def _get_index_range(self, interval: Interval):
-        bisect_begin = (
-            bisect.bisect_left if interval.inclusive[0] else bisect.bisect_right
-        )
-        bisect_end = (
-            bisect.bisect_right if interval.inclusive[1] else bisect.bisect_left
-        )
+        key_begin = lambda frame: self._key_func(frame).begin
 
-        index_begin = bisect_begin(
+        index_begin = bisect.bisect_left(
             self._frames,
             interval.begin,
-            key=self._key_func,
+            key=key_begin,
         )
-        index_end = bisect_end(
+
+        while (
+            index_begin > 0
+            and self._key_func(self._frames[index_begin - 1]).intersects(interval)
+        ):
+            index_begin -= 1
+
+        while (
+            index_begin < len(self._frames)
+            and not self._key_func(self._frames[index_begin]).intersects(interval)
+        ):
+            index_begin += 1
+
+        index_end = bisect.bisect_right(
             self._frames,
             interval.end,
-            key=self._key_func,
+            key=key_begin,
         )
+
+        while (
+            index_end > index_begin
+            and not self._key_func(self._frames[index_end - 1]).intersects(interval)
+        ):
+            index_end -= 1
 
         return index_begin, index_end
 
@@ -203,26 +433,27 @@ class Segment(Generic[_FrameT]):
     def is_empty(self):
         return len(self._frames) <= 0
 
-    # TODO
     @property
     def interval(self):
-        if self._interval is not None:
-            # TODO assert overlap
-            return self._interval
+        extrinsic_interval = self._interval
 
-        if len(self._frames) <= 0:
+        intrinsic_interval = None
+        if len(self._frames) > 0:
+            intrinsic_interval = Interval.enclose(
+                self._key_func(self._frames[0]), 
+                self._key_func(self._frames[-1]),
+            )
+            return intrinsic_interval
+
+        intervals = [
+            interval 
+            for interval in (extrinsic_interval, intrinsic_interval) 
+            if interval is not None
+        ]
+        if len(intervals) == 0:
             return None
+        return Interval.enclose(*intervals)
 
-        begin = self._key_func(self._frames[0])
-        end = self._key_func(self._frames[-1])
-
-        return Interval(
-            begin=begin,
-            end=end,
-            inclusive=(True, True),
-        )
-
-    # TODO
     def partition(
         self, interval: Interval
     ) -> Tuple["Segment", "Segment", "Segment"]:
@@ -253,6 +484,24 @@ class Segment(Generic[_FrameT]):
         )
 
     def slice(self, interval: Interval):
+        r"""
+        TODO doc
+        
+        >>> Segment([1, 2, 3, 4]).slice(Interval(2, 3))
+        Segment([2, 3])
+
+        >>> Segment([1, 2, 3, 4]).slice(
+        ...     Interval(begin=2, end=3, inclusive=(False, True))
+        ... )
+        Segment([3])
+
+        >>> Segment([1, 2, 3, 4]).slice(Interval(0, 10))
+        Segment([1, 2, 3, 4])
+
+        >>> Segment([1, 2, 3, 4]).slice(Interval(5, 6))
+        Segment([])
+        """
+
         _, middle, _ = self.partition(interval)
         return middle
 
@@ -279,14 +528,15 @@ class SegmentSet(Generic[_FrameT]):
     def __iter__(self):
         return self._segments.__iter__()
 
-    def _get_segment_index(self, key: _Comparable):
+    def _get_first_segment_in_interval(self, interval: Interval):
         segments = self._segments
 
-        segment_index = segments.bisect_key_left(key)
-        while (
-            segment_index > 0
-            and segments[segment_index - 1].interval.end >= key
-        ):
+        segment_index = segments.bisect_key_left(interval.begin)
+
+        while segment_index > 0:
+            segment_prev: Segment = segments[segment_index - 1]
+            if not segment_prev.interval.intersects(interval):
+                break
             segment_index -= 1
 
         return segment_index
@@ -314,7 +564,7 @@ class SegmentSet(Generic[_FrameT]):
         candidate_segments = list[tuple[Segment | Interval, int]]()
 
         segments = self._segments
-        segment_index = self._get_segment_index(key=interval.begin)
+        segment_index = self._get_first_segment_in_interval(interval)
         while segment_index < len(segments):
             if interval_remaining is None:
                 break
@@ -407,12 +657,14 @@ class SegmentSet(Generic[_FrameT]):
         ) in self._get_segments_in_interval(interval):
             match candidate_segment:
                 case Segment():
+                    if not interval.contains(candidate_segment.interval):
+                        continue                    
                     segment_indices_to_remove.append(candidate_segment_index)
                     segments_to_add.extend(
                         self._segments[candidate_segment_index].split(interval)
                     )
 
-        # TODO NOTE
+        # NOTE delete backwards to avoid index shifting
         for index in reversed(segment_indices_to_remove):
             del self._segments[index]
         self.update(segments_to_add)
@@ -425,10 +677,10 @@ class SegmentSet(Generic[_FrameT]):
 
         for _segment, _ in self._get_segments_in_interval(interval):
             match _segment:
-                case Segment() as _segment:
-                    if _segment.interval.contains(interval):
-                        return True
-        return False
+                case Interval() as missing:
+                    if not missing.is_empty:
+                        return False
+        return True
 
     def setdefault(
         self,
@@ -474,6 +726,8 @@ class SegmentSet(Generic[_FrameT]):
                     _result_segment = default_factory(_pending_interval)
                     if _result_segment is None:
                         continue
+                    # TODO do not slice left/right when left/right has no intervals?
+                    _result_segment = _result_segment.slice(_pending_interval)
                     self.update([_result_segment])
                 case _:
                     raise RuntimeError("Impossible")

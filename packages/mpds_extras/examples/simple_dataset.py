@@ -8,7 +8,7 @@ import numpy
 from mpds.dataset import MPDataset, MPTimeLike
 
 
-def create_dataset(
+def create_simple_dataset(
     resource: str | IO | None = None,
     duration: MPTimeLike = 100,
     time_base: MPTimeLike = fractions.Fraction(1, 1),
@@ -39,15 +39,13 @@ def create_dataset(
             }
         },
     ) as dataset:
-        # TODO
         for i in range(int(duration / time_base)):
             dataset.add(
                 time=i * time_base,
                 data={
-                    "sample_image": numpy.zeros((20, 20, 3), dtype=numpy.uint8),
+                    "sample_image": numpy.zeros((240, 424, 3), dtype=numpy.uint8),
                     "sample_json": {"somekey": i},
                     "sample_tensor": numpy.empty((1,)),
                 },
             )
-
     return resource

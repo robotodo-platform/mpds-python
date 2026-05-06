@@ -2,7 +2,6 @@
 
 import json
 
-# TODO
 import av
 from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 

@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import abc
-from typing import TypeVar, Generic
+import dataclasses
+from typing import Any, TypeVar, Generic
 
 import av
 import av.container
 import av.frame
 
 
+@dataclasses.dataclass(slots=True)
 class UnsupportedType:
-    pass
+    reason: Any | None = None
 
 
 Unsupported = UnsupportedType()
@@ -35,7 +37,6 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
     #     raise NotImplementedError
     #     ...
 
-    # TODO rm
     @abc.abstractmethod
     def resolve_codec(
         self,

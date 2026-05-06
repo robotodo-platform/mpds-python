@@ -10,6 +10,95 @@ from mpds.dataset import MPDataset
 
 
 class TestMPDataset:
+    @pytest.fixture
+    def dataset(self):
+        buffer = io.BytesIO()
+        # TODO
+        time_base = fractions.Fraction(1, 10)
+
+        return MPDataset.create(
+            buffer,
+            metadata={
+                "features": {
+                    "sample_image": {
+                        "type": "video/ffv1",
+                    },
+                    "sample_json": {
+                        "type": "application/json",
+                    },
+                    "sample_tensor": {
+                        "type": "application/x-npy",
+                    },
+                }
+            },
+            time_base=time_base,
+        )
+    
+    @pytest.fixture
+    def datapoint(self):
+        return {
+            "sample_image": numpy.empty(
+                (2, 2, 3), 
+                dtype=numpy.uint8,
+            ),
+            "sample_json": "sample",
+            "sample_tensor": numpy.asarray("sample"),
+        }
+
+    def test_add_duplicate(self, dataset: MPDataset, datapoint: dict):
+        # TODO ensure error??
+        dataset.add(
+            time=0,
+            data=datapoint,
+        )
+        dataset.add(
+            time=0,
+            data=datapoint,
+        )
+
+    # TODO FIXME
+    @pytest.mark.skip(reason="not finalized yet")
+    def test_add_out_of_order(self, dataset: MPDataset, datapoint: dict):
+        dataset.add(
+            time=10,
+            data=datapoint,
+        )
+        dataset.add(
+            time=0,
+            data=datapoint,
+        )
+
+    # TODO FIXME
+    @pytest.mark.skip(reason="not fixed yet")
+    def test_add_missing(self, dataset: MPDataset, datapoint: dict):
+        dataset.add(
+            time=0,
+            data={
+                "sample_json": datapoint["sample_json"],
+            },
+        )
+        dataset.add(
+            time=1,
+            data=datapoint,
+        )
+
+    def test_add_inaccurate(self, dataset: MPDataset, datapoint: dict):
+        with pytest.warns():
+            dataset.add(
+                time=fractions.Fraction(1, 3),
+                data=datapoint,
+            )
+
+    def test_add_extra(self, dataset: MPDataset, datapoint: dict):
+        with pytest.raises(Exception):
+            dataset.add(
+                time=0,
+                data={
+                    **datapoint,
+                    "todo": ...,
+                },
+            )
+
     def test_create_open(self):
         buffer = io.BytesIO()
 

@@ -2,7 +2,6 @@
 
 import io
 
-# TODO
 import av
 import mimeparse
 import numpy
