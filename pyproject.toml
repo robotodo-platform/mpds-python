@@ -34,8 +34,6 @@ full = [
 ]
 test = [
     "pytest>=6", 
-    "pytest-cov",
-    "pytest-memray", 
     "mpds[full]",
 ]
 lint = [
@@ -60,7 +58,7 @@ local_scheme = "no-local-version"
 minversion = "6"
 testpaths = ["packages"]
 # NOTE pytest-cov should not be enabled by default as it conflicts with debugging
-addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --log-cli-level=WARNING --memray"
+addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --log-cli-level=WARNING"
 
 [tool.ruff]
 line-length = 80

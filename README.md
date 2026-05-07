@@ -21,6 +21,12 @@ Setup:
 - (Optional) Test: 
     - Run `python3 -m pip install --editable .[test] pytest`.
     - Run `python3 -m pytest packages/`.
+    - For test coverage:
+        - Run `python3 -m pip install pytest-cov`.
+        - Run `python3 -m pytest packages/ --cov`.
+ - For memory profiling:
+        - Run `python3 -m pip install pytest-memray`.
+        - Run `python3 -m pytest packages/ --memray`.
 - (Optional) Build the documentation:
     - Run `python3 -m pip install --editable .[doc] jupyter-book`.
     - Run `jupyter-book build docs/`.
