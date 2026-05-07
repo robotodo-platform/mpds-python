@@ -24,8 +24,16 @@ _DataT = TypeVar("_DataT")
 
 
 class ProtoHandler(Generic[_DataT], abc.ABC):
-    # TODO
+    r"""
+    Handler base class.
+    """
+
     supported_data_types: list[str]
+    r"""
+    Supported MIME type patterns for data handled by this handler.
+    All elements should be valid MIME types with optional wildcards, 
+    e.g. ``video/*``, ``application/json+*``.
+    """
 
     # TODO use this instead
     # @abc.abstractmethod
@@ -56,12 +64,30 @@ class ProtoHandler(Generic[_DataT], abc.ABC):
     @abc.abstractmethod
     def save(
         self, data: _DataT, data_type: str
-    ) -> MaybeAVFrame | UnsupportedType: ...
+    ) -> MaybeAVFrame | UnsupportedType: 
+        r"""
+        Save/serialize data to a format suitable for encoding.
+
+        :param data: Data to be saved/serialized.
+        :param data_type: MIME type of the data to be encoded.
+        :return: 
+            Serialized data or instance of :obj:`UnsupportedType` if unsupported.
+        """
+        ...
 
     @abc.abstractmethod
     def load(
         self, data_encoded: MaybeAVFrame, data_type: str
-    ) -> _DataT | UnsupportedType: ...
+    ) -> _DataT | UnsupportedType: 
+        r"""
+        Load/deserialize data from a format suitable for encoding.
+
+        :param data_encoded: Serialized data to be loaded/deserialized.
+        :param data_type: MIME type of the data to be decoded.
+        :return: 
+            Deserialized data or instance of :obj:`UnsupportedType` if unsupported.
+        """
+        ...
 
     # TODO
     # @abc.abstractmethod

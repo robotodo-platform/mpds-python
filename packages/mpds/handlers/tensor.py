@@ -17,12 +17,13 @@ class TensorHandler(ProtoHandler):
     def resolve_codec(self, **_):
         return None, {}
 
-    def save(self, data: ..., data_type: str):
+    def save(self, data, data_type):
         buffer = io.BytesIO()
         numpy.save(buffer, data)
         return av.Packet(buffer.getbuffer())
 
-    def load(self, data_encoded: av.Packet, data_type: str):
+    def load(self, data_encoded, data_type):
+        assert isinstance(data_encoded, av.Packet), data_encoded
         # TODO
         match mimeparse.parse_mime_type(data_type):
             case "application", "x-npy", params:

@@ -7,7 +7,7 @@ from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
 
 
 class JSONHandler(ProtoHandler):
-    # TODO
+    # TODO support msgpack alike?
     supported_data_types = [
         "application/json",
     ]

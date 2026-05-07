@@ -13,7 +13,6 @@ except ImportError:
     _PILImage = None
 
 
-# TODO
 class Image:
     __slots__ = ["_av_frame"]
 
@@ -119,9 +118,10 @@ class VideoHandler(ProtoHandler):
                 )
         return frame
 
-    def load(self, data_encoded: av.VideoFrame, data_type: str):
+    def load(self, data_encoded, data_type: str):
         # TODO FIXME using this results in higher mem usage; investigate
         # return Image(_av_frame=data_encoded)
+        assert isinstance(data_encoded, av.VideoFrame), data_encoded
         return data_encoded.to_ndarray(format="rgb24", channel_last=True)
         # # TODO FIXME perf: this is very slow
         # # TODO FIXME pyav round-trips to rgb

@@ -30,8 +30,8 @@ from mpds.handlers.default import handler
 from mpds.device import mp_use_device
 from mpds._utils.interval import Interval, Segment, SegmentSet
 from mpds._utils.av import (
+    AVWriter,
     av_ensure_codec_log_level,
-    av_is_video_format_equal,
     av_get_time_range,
     av_sample_frames,
 )
@@ -185,7 +185,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             mode="w",
             format="mp4",
             options={
-                "movflags": "+use_metadata_tags",
+                "movflags": (
+                    "+use_metadata_tags"
+                ),
             },
             hwaccel=mp_use_device._hwaccel,
         )
@@ -393,6 +395,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         container = self._av_container
         match container:
             case av.container.OutputContainer():
+                # TODO better way to handle this?
+                self._av_writer.close()
                 for stream in container.streams:
                     match stream:
                         case av.VideoStream() | av.AudioStream():
@@ -517,6 +521,15 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 )
             case unknown:
                 raise ValueError(f"Impossible: {unknown}")
+            
+    @functools.cached_property
+    def _av_writer(self):
+        assert isinstance(self._av_container, av.container.OutputContainer), (
+            f"{self._av_container}: Writing data mid reading is not supported. "
+            f"Create a new dataset using {self.__class__.create} "
+            f"and transfer the frames manually"
+        )
+        return AVWriter(container=self._av_container)
 
     def add(
         self,
@@ -554,14 +567,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     )
             return int(round(pts))
 
-        # TODO mv av_write_frames
-        container = self._av_container
-        assert isinstance(container, av.container.OutputContainer), (
-            f"{container}: Writing data mid reading is not supported. "
-            f"Create a new dataset using {self.__class__.create} "
-            f"and transfer the frames manually"
-        )
-
         if (
             feature_keys_unknown := data.keys()
             - self.metadata["features"].keys()
@@ -570,9 +575,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
                 f"""{set(self.metadata["features"].keys())}"""
             )
-        
-        todos = list[tuple[av.stream.Stream, av.Packet | av.frame.Frame]]()
-        
+                
         for feature_key, feature_value in data.items():
             feature_metadata = self.metadata["features"][feature_key]
 
@@ -596,79 +599,60 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             match feature_value_encoded:
                 case av.Packet() as packet:
                     assert isinstance(stream, av.stream.DataStream), stream
-                    packet.stream = stream
+                    packet.time_base = stream.time_base
                     if time is not None:
                         packet.pts = _compute_pts(
-                            time, time_base=stream.time_base
+                            time, time_base=packet.time_base
                         )
                         # NOTE dts must be specified or else deprecation warnings may result
                         packet.dts = packet.pts
                     # TODO customizable
                     # NOTE duration required for last packet to be included
                     packet.duration = _compute_pts(
-                        1, time_base=stream.time_base
+                        1, time_base=packet.time_base
                     )
                     if self._logger.isEnabledFor(logging.DEBUG):
                         self._logger.debug(
                             f"{stream}: Adding data frame: {packet}"
                         )                    
-                    todos.append((stream, packet))
+                    self._av_writer.push(stream, packet)
 
                 case av.VideoFrame() as frame:
                     assert isinstance(stream, av.VideoStream), stream
-                    if not av_is_video_format_equal(
-                        stream.format, frame.format
-                    ):
-                        if stream.codec.video_formats is not None:
-                            format_best, _ = av.codec.find_best_pix_fmt_of_list(
-                                stream.codec.video_formats,
-                                src_pix_fmt=frame.format,
-                                has_alpha=False,
-                            )
-                            if format_best is None:
-                                raise NotImplementedError("TODO")
-                            # NOTE width and height are not filled by find_best_pix_fmt_of_list
-                            stream.format = av.VideoFormat(
-                                name=format_best.name,
-                                width=frame.width,
-                                height=frame.height,
-                            )
-                            if self._logger.isEnabledFor(logging.DEBUG):
-                                self._logger.debug(
-                                    f"{stream}: Inferred best format for stream from frame {frame}: {stream.format}"
-                                )
+                    frame.time_base = stream.codec_context.time_base
                     # TODO
                     if time is not None:
                         frame.pts = _compute_pts(
-                            time, time_base=stream.codec_context.time_base
+                            time, time_base=frame.time_base
                         )
                     # TODO customizable
                     frame.duration = _compute_pts(
-                        1, time_base=stream.codec_context.time_base
+                        1, time_base=frame.time_base
                     )
                     frame_compat = frame.reformat(format=stream.format)
                     if self._logger.isEnabledFor(logging.DEBUG):
                         self._logger.debug(
                             f"{stream}: Adding video frame: {frame_compat}"
                         )                    
-                    todos.append((stream, frame_compat))
+                    self._av_writer.push(stream, frame)
 
                 case av.AudioFrame() as frame:
                     assert isinstance(stream, av.AudioStream), stream
+                    frame.time_base = stream.codec_context.time_base
                     # TODO
                     if time is not None:
                         frame.pts = _compute_pts(
-                            time, time_base=stream.codec_context.time_base
+                            time, time_base=frame.time_base
                         )
                     # TODO customizable
                     frame.duration = _compute_pts(
-                        1, time_base=stream.codec_context.time_base
+                        1, time_base=frame.time_base
                     )
                     if self._logger.isEnabledFor(logging.DEBUG):
                         self._logger.debug(
                             f"{stream}: Adding audio frame: {frame}"
                         )                    
-                    todos.append((stream, frame))
+                    self._av_writer.push(stream, frame)
 
                 case UnsupportedType() as error:
                     raise NotImplementedError(
@@ -680,19 +664,6 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         f"Invalid encoded data {unknown!r}, "
                         f"must be of type: {av.Packet, av.VideoFrame, av.AudioFrame}"
                     )
-                
-        # NOTE BUG seealso https://github.com/PyAV-Org/PyAV/issues/2232
-        for stream, packet_or_frame in todos:
-            match packet_or_frame:
-                case av.Packet() as _packet:
-                    _packet.stream = stream
-                    container.mux(_packet)
-                case av.VideoFrame() as _frame:
-                    assert isinstance(stream, av.VideoStream), stream
-                    container.mux(stream.encode(_frame))                    
-                case av.AudioFrame() as _frame:
-                    assert isinstance(stream, av.AudioStream), stream
-                    container.mux(stream.encode(_frame))
 
     def _compute_time_range(self):
         return Interval.enclose(*(

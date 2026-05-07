@@ -68,8 +68,6 @@ class TestMPDataset:
             data=datapoint,
         )
 
-    # TODO FIXME
-    @pytest.mark.skip(reason="not fixed yet")
     def test_add_missing(self, dataset: MPDataset, datapoint: dict):
         dataset.add(
             time=0,

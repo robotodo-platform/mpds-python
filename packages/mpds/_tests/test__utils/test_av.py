@@ -2,6 +2,7 @@
 
 import io
 
+import pytest
 import av
 import numpy
 from mpds._utils.av import (
@@ -63,6 +64,7 @@ def test_av_compute_num_reordering_frames():
     assert num_reordering_frames > 0
 
 
-# TODO
-def test_av_iter_frames():
-    pass
+# TODO FIXME
+@pytest.mark.skip(reason="not implemented yet")
+def test_av_sample_frames():
+    ...

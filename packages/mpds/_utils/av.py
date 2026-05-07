@@ -5,9 +5,11 @@ import fractions
 import warnings
 import logging
 import time
+import functools
 from typing import Iterable, Literal
 
 import av
+import av.codec
 import av.container
 import av.error
 import av.stream
@@ -25,6 +27,131 @@ if logger.isEnabledFor(logging.INFO):
 AVTimeLike = int | float | fractions.Fraction
 
 
+class AVWriter:
+    def __init__(
+        self, 
+        container: av.container.OutputContainer,
+        container_is_configurable: bool | None = None,
+    ):
+        self._container = container
+        self.__container_is_configurable = container_is_configurable
+
+    @property
+    def _container_is_configurable(self):
+        # TODO read from container
+        # TODO seealso: https://github.com/PyAV-Org/PyAV/issues/2254
+        if self.__container_is_configurable is None:
+            return True
+        return self.__container_is_configurable
+    
+    def _mux_frame_group(
+        self,
+        frame_group: dict[av.stream.Stream, av.Packet | av.frame.Frame],
+    ):
+        container = self._container
+        for stream, packet_or_frame in frame_group.items():
+            # TODO read from container instead
+            self.__container_is_configurable = False
+            match packet_or_frame:
+                case av.Packet() as _packet:
+                    _packet.stream = stream
+                    container.mux(_packet)
+                case av.VideoFrame() as _frame:
+                    assert isinstance(stream, av.VideoStream), stream
+                    container.mux(stream.encode(_frame))                    
+                case av.AudioFrame() as _frame:
+                    assert isinstance(stream, av.AudioStream), stream
+                    container.mux(stream.encode(_frame))
+
+    def _configure_stream_from_template(
+        self,
+        stream: av.stream.Stream,
+        sample_frame: av.Packet | av.frame.Frame,
+    ):
+        match stream:
+            case av.VideoStream():
+                assert isinstance(sample_frame, av.VideoFrame)
+                if av_is_video_format_equal(
+                    stream.format, sample_frame.format
+                ):
+                    return
+                stream.format = av.VideoFormat(
+                    name=stream.format.name,
+                    width=sample_frame.width,
+                    height=sample_frame.height,
+                )
+                if stream.codec.video_formats is None:
+                    return
+                format_best, _ = av.codec.find_best_pix_fmt_of_list(
+                    stream.codec.video_formats,
+                    src_pix_fmt=sample_frame.format,
+                    # TODO FIXME check this
+                    has_alpha=False,
+                )
+                if format_best is None:
+                    raise NotImplementedError("TODO")
+                # NOTE width and height are not filled by find_best_pix_fmt_of_list
+                stream.format = av.VideoFormat(
+                    name=format_best.name,
+                    width=sample_frame.width,
+                    height=sample_frame.height,
+                )
+                # TODO logging
+
+            case av.AudioStream():
+                # TODO
+                pass
+    
+    @functools.cached_property
+    def _pending_frame_groups(self):
+        return CompletionQueue[
+            AVTimeLike, 
+            dict[av.stream.Stream, av.Packet | av.frame.Frame]
+        ](default_factory=dict)
+
+    def push(
+        self,
+        stream: av.stream.Stream,
+        packet_or_frame: av.Packet | av.frame.Frame,
+        autocommit: bool = True,
+    ):
+        assert packet_or_frame.pts is not None, packet_or_frame
+        assert packet_or_frame.time_base is not None, packet_or_frame
+        self._pending_frame_groups[
+            packet_or_frame.pts
+            * packet_or_frame.time_base        
+        ][stream] = packet_or_frame
+        if autocommit:
+            self.commit()
+
+    def commit(self):
+        def _done_func(
+            _frame_time: AVTimeLike, 
+            _frame_group: dict[av.stream.Stream, av.Packet | av.frame.Frame],
+        ):
+            return _frame_group.keys() == set(self._container.streams)
+        
+        while len(self._pending_frame_groups) > 0:
+            _result = self._pending_frame_groups.pop(done_func=_done_func)
+            if _result is None:
+                break
+            _, _frame_group = _result
+            if self._container_is_configurable:
+                for _stream, _packet_or_frame in _frame_group.items():
+                    self._configure_stream_from_template(
+                        stream=_stream,
+                        sample_frame=_packet_or_frame,
+                    )
+            self._mux_frame_group(_frame_group)
+
+    def close(self):
+        while len(self._pending_frame_groups) > 0:
+            _result = self._pending_frame_groups.pop()
+            assert _result is not None, "Impossible"
+            _, _frame_group = _result
+            self._mux_frame_group(_frame_group)
+
+
 def av_ensure_codec_log_level(
     stream: av.stream.Stream,
     log_level: int | None = None,
@@ -35,7 +162,6 @@ def av_ensure_codec_log_level(
     if log_level is None:
         log_level = av.logging.PANIC
 
-    # TODO check codec name directly
     match stream:
         case av.VideoStream():
             match stream.codec.name:
@@ -54,6 +180,7 @@ def av_ensure_codec_log_level(
                     if log_level >= av.logging.DEBUG:
                         svt_log_level = 4                       
                     os.environ.setdefault("SVT_LOG", str(svt_log_level))
+
                 case "libx264" | "libx265" as codec_name:
                     x26x_log_level: str = "none"
                     if log_level >= av.logging.PANIC:
@@ -138,7 +265,6 @@ def av_compute_num_reordering_frames(
 def av_seek_and_flush(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
-    # TODO
     time: AVTimeLike | None = None,
 ):
     if time is None:

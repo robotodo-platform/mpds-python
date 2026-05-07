@@ -176,7 +176,7 @@ def benchmark_cli(argv: list[str] = []):
     for device in args.device:
         print(f"device: {device}")
 
-        with mp_use_device(device):
+        with mp_use_device(device, force=True):
             configs = [
                 BenchmarkConfig(
                     num_frames=args.num_frames,
