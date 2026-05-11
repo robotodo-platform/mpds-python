@@ -232,36 +232,6 @@ def av_is_video_format_equal(format0: av.VideoFormat, format1: av.VideoFormat):
     )
 
 
-def av_compute_num_reordering_frames(
-    stream: av.stream.Stream,
-):
-    codec_context = stream.codec_context
-    match codec_context:
-        case av.VideoCodecContext():
-            pass
-        case _:
-            return None
-
-    num_b_frames = (
-        int(codec_context.has_b_frames or 0) + codec_context.max_b_frames
-    )
-    # TODO FIXME for av<17 this is an estimate
-    num_b_frames *= 16
-    if hasattr(codec_context, "reorder_depth"):
-        num_b_frames = codec_context.reorder_depth
-
-    num_thread_frames = 0
-    match codec_context.thread_type:
-        case codec_context.thread_type.FRAME | codec_context.thread_type.AUTO:
-            if not codec_context.thread_count:
-                if (cpu_count := os.cpu_count()) is not None:
-                    num_thread_frames = cpu_count * 2
-            else:
-                num_thread_frames = codec_context.thread_count * 2
-
-    return num_b_frames + num_thread_frames
-
-
 def av_seek_and_flush(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
@@ -278,251 +248,325 @@ def av_seek_and_flush(
     container.seek(int(time * av.time_base), backward=True, any_frame=False)
     if logger.isEnabledFor(logging.INFO):
         logger.info(f"{container}: Seeked to ~{time}secs")
+        
 
-
-def av_iter_frames_unordered(
-    container: av.container.InputContainer,
-    streams: Iterable[av.stream.Stream] | None = None,
+def av_decode_packet(
+    packet: av.Packet,
     _retry_interval_secs: float | None = 0.1,
     _retry_interval_secs_max: float = 1.0,
+):
+    _retry_num_attempts: int = 0
+    while True:
+        try:
+            return packet.decode()
+        except av.error.BlockingIOError as error:
+            warnings.warn(
+                f"Packet decoding not available, retrying: {error}"
+            )
+            is_debug = logger.isEnabledFor(logging.DEBUG)
+            if is_debug:
+                logging.debug(
+                    f"{packet}: "
+                    f"Packet decoding not available, retrying attempt {_retry_num_attempts}",
+                    exc_info=is_debug,
+                )
+            if _retry_interval_secs is not None:
+                time.sleep(
+                    min(
+                        _retry_interval_secs * _retry_num_attempts,
+                        _retry_interval_secs_max,
+                    )
+                )
+            _retry_num_attempts += 1
+            continue
+        except av.error.EOFError:
+            return []
+
+
+def av_iter_frames(
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
 ):
     if streams is None:
         streams = container.streams
 
-    _retry_num_attempts: int = 0
-
     for packet in container.demux(*streams):
         stream = packet.stream
+        # NOTE allow streams to be dynamically filtered
+        if stream not in streams:
+            # TODO rm
+            # print("TODO rm", stream, streams)
+            continue
         match stream:
             case av.VideoStream() | av.AudioStream():
-                while True:
-                    try:
-                        for frame in packet.decode():
-                            assert isinstance(
-                                frame, (av.VideoFrame, av.AudioFrame)
-                            )
-                            yield stream, frame
-                    except av.error.BlockingIOError as error:
-                        warnings.warn(
-                            f"Packet decoding not available, retrying: {error}"
-                        )
-                        is_debug = logger.isEnabledFor(logging.DEBUG)
-                        if is_debug:
-                            logging.debug(
-                                f"{container}: "
-                                f"Packet decoding not available, retrying attempt {_retry_num_attempts}",
-                                exc_info=is_debug,
-                            )
-                        if _retry_interval_secs is not None:
-                            time.sleep(
-                                min(
-                                    _retry_interval_secs * _retry_num_attempts,
-                                    _retry_interval_secs_max,
-                                )
-                            )
-                        _retry_num_attempts += 1
-                        continue
-                    except av.error.EOFError:
-                        pass
-                    break
+                for frame in av_decode_packet(packet):
+                    assert isinstance(frame, (av.VideoFrame, av.AudioFrame)), frame
+                    yield stream, frame
             case av.stream.DataStream():
                 yield stream, packet
 
 
-def av_iter_frames_ordered(
+def av_iter_frames_with_interval(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
+):
+    frame_curr_by_stream = dict[av.stream.Stream, av.Packet | av.frame.Frame]()
+
+    for stream, frame_next in av_iter_frames(
+        container=container,
+        streams=streams,
+    ):
+        if not _av_is_frame_timed(frame_next):
+            continue
+        if stream in frame_curr_by_stream:
+            frame_curr = frame_curr_by_stream[stream]
+            yield (
+                stream,
+                (
+                    Interval(
+                        begin=_av_compute_frame_time(frame_curr),
+                        end=_av_compute_frame_time(frame_next),
+                        inclusive=(True, False),
+                    ),
+                    frame_curr,
+                ),
+            )
+        frame_curr_by_stream[stream] = frame_next
+    
+    for stream, frame_curr in frame_curr_by_stream.items():
+        yield (
+            stream,
+            (
+                Interval(
+                    begin=_av_compute_frame_time(frame_curr),
+                    end=_av_compute_stream_end_time(stream),
+                    inclusive=(True, True),
+                ),            
+                frame_curr,    
+            ),
+        )
+
+
+def _av_is_frame_timed(frame: av.Packet | av.frame.Frame):
+    return (
+        frame.pts is not None
+    )
+
+
+def _av_compute_frame_time(frame: av.Packet | av.frame.Frame):
+    assert frame.pts is not None, frame
+    assert frame.time_base is not None, frame
+    return frame.pts * frame.time_base
+
+
+def _av_compute_stream_end_time(stream: av.stream.Stream):
+    assert stream.start_time is not None
+    assert stream.duration is not None
+    assert stream.time_base is not None
+    return (stream.start_time + stream.duration) * stream.time_base
+    
+
+def av_iter_frames_since_time(
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
+    time: AVTimeLike | None = None,
+    _seek_offset: AVTimeLike = 0,
+):
+    if time is None:
+        yield from av_iter_frames(
+            container=container,
+            streams=streams,
+        )
+        return
+    
+    if streams is None:
+        streams = container.streams
+
+    if time is not None:
+        av_seek_and_flush(
+            container,
+            streams=streams,
+            # TODO
+            # time=max(time_range.begin + _seek_offset, interval_max.begin),
+            time=time + _seek_offset,
+        )
+
+    state = "probing"
+    pending_result = list()
+    time_target_by_stream = dict[av.stream.Stream, AVTimeLike]({
+        stream: av_get_time_range(stream).clamp(time) 
+        for stream in streams
+    })
+    time_overshoot_by_stream = dict[av.stream.Stream, AVTimeLike]()
+
+    for stream, frame in av_iter_frames(container=container, streams=streams):
+        if not _av_is_frame_timed(frame):
+            continue
+
+        frame_time_overshoot = _av_compute_frame_time(frame) - time_target_by_stream[stream]
+
+        if state == "probing":
+            if stream not in time_overshoot_by_stream:
+                frame_time_overshoot_normalized = frame_time_overshoot
+                if frame_time_overshoot_normalized > 0:
+                    frame_time_overshoot_normalized = max(
+                        frame_time_overshoot, 
+                        # TODO
+                        frame.duration * frame.time_base,
+                    )                        
+                time_overshoot_by_stream[stream] = frame_time_overshoot_normalized
+
+            # TODO immedidate dispatch upon first overshoot?
+            # if True:
+            if time_overshoot_by_stream.keys() == set(streams):
+                time_overshoot_max = max(time_overshoot_by_stream.values())
+                # NOTE backtrack when overshoot
+                if time_overshoot_max > 0:
+                    yield from av_iter_frames_since_time(
+                        container, 
+                        streams=streams, 
+                        time=time, 
+                        # TODO -time_overshoot_max directly?
+                        _seek_offset=_seek_offset + (-time_overshoot_max),
+                    )
+                    return
+                state = "emitting"
+
+        if state == "probing":
+            pending_result.append((stream, frame))
+
+        if state == "emitting":
+            yield from pending_result
+            pending_result.clear()
+            yield stream, frame
+
+    if state == "emitting":
+        yield from pending_result
+        pending_result.clear()
+
+
+def av_iter_frames_since_time_with_interval(
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
+    time: AVTimeLike | None = None,
+):
+    frame_curr_by_stream = dict[av.stream.Stream, av.Packet | av.frame.Frame]()
+
+    for stream, frame_next in av_iter_frames_since_time(
+        container=container,
+        streams=streams,
+        time=time,
+    ):
+        if not _av_is_frame_timed(frame_next):
+            continue
+        if stream in frame_curr_by_stream:
+            frame_curr = frame_curr_by_stream[stream]
+            frame_interval = Interval(
+                begin=_av_compute_frame_time(frame_curr),
+                end=_av_compute_frame_time(frame_next),
+                inclusive=(True, False),
+            )
+            yield (
+                stream,
+                (frame_interval, frame_curr),
+            )
+        frame_curr_by_stream[stream] = frame_next
+    
+    for stream, frame_curr in frame_curr_by_stream.items():
+        frame_interval = Interval(
+            begin=_av_compute_frame_time(frame_curr),
+            end=_av_compute_stream_end_time(stream),
+            inclusive=(True, True),
+        )
+        yield (
+            stream,
+            (frame_interval, frame_curr),
+        )
+
+
+def av_iter_frames_in_range(
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
+    time_range: Interval | None = None,
+):
+    pending_streams = set(
+        streams if streams is not None else
+        container.streams
+    )
+
+    for stream, (frame_interval, frame) in av_iter_frames_since_time_with_interval(
+        container=container,
+        streams=pending_streams,
+        time=(
+            time_range.begin
+            if time_range is not None else 
+            None
+        ),
+    ):
+        # TODO rm
+        # print("TODO rm", frame_stream, (float(frame_interval.begin), float(frame_interval.end)))
+
+        if time_range is not None:
+            if frame_interval.is_left_of(time_range):
+                continue
+            # TODO
+            if frame_interval.is_right_of(time_range):
+                if stream in pending_streams:
+                    pending_streams.remove(stream)
+                if len(pending_streams) == 0:
+                    break
+                continue
+        if len(pending_streams) == 0:
+            break
+        yield stream, (frame_interval, frame)
+
+
+def av_group_frames_in_range(
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
+    time_range: Interval | None = None,
 ):
     streams = set(
         streams if streams is not None else
         container.streams
     )
 
-    frames_pending = CompletionQueue[
-        fractions.Fraction, 
-        dict[av.stream.Stream, av.Packet | av.frame.Frame],
+    results_pending = CompletionQueue[
+        AVTimeLike, 
+        dict[
+            av.stream.Stream, 
+            tuple[Interval, av.Packet | av.frame.Frame],
+        ],
     ](
         default_factory=dict,
     )
 
-    for stream, frame in av_iter_frames_unordered(
+    for stream, (frame_interval, frame) in av_iter_frames_in_range(
         container, 
         streams=streams,
+        time_range=time_range,
     ):
-        if frame.pts is None:
-            continue
-        assert frame.time_base is not None
-        
-        frame_time = frame.pts * frame.time_base
-        frames_pending[frame_time][stream] = frame
+        results_pending[frame_interval.begin][stream] = (frame_interval, frame)
 
         def _done_func(
-            pending_time: fractions.Fraction,
-            pending_data: dict[av.stream.Stream, av.Packet | av.frame.Frame],
+            pending_time: AVTimeLike,
+            pending_data: dict[
+                av.stream.Stream, 
+                tuple[Interval, av.Packet | av.frame.Frame],
+            ],
         ):
             if pending_data.keys() == streams:
                 return True
-            # # TODO
-            # # if pending_data.num_reordered_frames > num_reordered_frames_max:
-            # if len(frame_datas_pending) > num_reordered_frames_max:
-            #     # TODO better msg; or necessary?
-            #     warnings.warn(
-            #         f"{container}: At least one frame exceeded the maximum "
-            #         f"reordering limit ({num_reordered_frames_max}). "
-            #         f"Expect increased memory usage or OOM. "
-            #         f"Check container for long GOPs and large B-frame intervals. "
-            #         f"For details (e.g. exact timestamps and frames), enable info logging" # TODO show how
-            #     )
-            #     if logger.isEnabledFor(logging.INFO):
-            #         logger.warning(
-            #             f"{container}: Frame reordering limit exceeded "
-            #             # TODO
-            #             # f"({pending_data.num_reordered_frames} > {num_reordered_frames_max}, "
-            #             # f"queue length {len(frame_datas_pending)}) "
-            #             f"({len(frame_datas_pending)} > {num_reordered_frames_max}) "
-            #             f"for data at {pending_time}secs: {pending_data}"
-            #         )
-            #     # TODO rm?
-            #     # return True
-            #     pass
             return False
 
-        while len(frames_pending) > 0:
-            _result = frames_pending.pop(done_func=_done_func)
+        while len(results_pending) > 0:
+            _result = results_pending.pop(done_func=_done_func)
             if _result is None:
                 break
             yield _result
 
     # NOTE drain pending frames
-    while len(frames_pending) > 0:
-        _result = frames_pending.pop()
+    while len(results_pending) > 0:
+        _result = results_pending.pop()
         assert _result is not None, "Impossible"
         yield _result
-
-
-def av_iter_frames_with_interval_ordered(
-    container: av.container.InputContainer,
-    streams: Iterable[av.stream.Stream] | None = None,
-):
-    result_curr = None
-
-    for result_next in av_iter_frames_ordered(container, streams=streams):
-        if result_curr is None:
-            result_curr = result_next
-            continue
-        (time_curr, frame_curr), (time_next, _) = result_curr, result_next
-        interval_curr = Interval(time_curr, time_next, inclusive=(True, False))
-        yield interval_curr, frame_curr
-        result_curr = result_next
-
-    if result_curr is not None:
-        time_curr, frame_curr = result_curr
-        interval_max = Interval.enclose(*(av_get_time_range(stream) for stream in streams))
-        interval_curr = Interval(time_curr, float("+inf"), inclusive=(True, True))
-        interval_curr = interval_max.intersect(interval_curr)
-        yield interval_curr, frame_curr
-        
-
-# TODO FIXME
-def av_sample_frames(
-    container: av.container.InputContainer,
-    interval: Interval, 
-    streams: Iterable[av.stream.Stream] | None = None,
-    # TODO use enum?
-    mode: Literal["discrete", "continuous"] = "continuous",
-    _seek_offset: AVTimeLike = 0,
-):
-    streams = set(
-        streams if streams is not None else
-        container.streams
-    )
-
-    interval_max = Interval.enclose(*(av_get_time_range(stream) for stream in streams))
-    interval = interval_max.intersect(interval)
-
-    av_seek_and_flush(
-        container,
-        streams=streams,
-        time=max(interval.begin + _seek_offset, interval_max.begin),
-    )
-
-    # TODO use enum
-    status: Literal["probing", "emitting"] = "probing"
-    # TODO typing
-    deferred_frames = list()
-
-    # TODO
-    # match mode:
-    #     case "discrete":
-    #         frame_iterator = av_iter_frames_ordered(
-    #             container,
-    #             streams=streams,
-    #         )
-    #     case "continuous":
-    #         frame_iterator = av_iter_frames_with_interval_ordered(
-    #             container,
-    #             streams=streams,
-    #         )
-    #     case _unknown:
-    #         raise ValueError(_unknown)
-
-    frame_iterator = av_iter_frames_with_interval_ordered(
-        container,
-        streams=streams,
-    )
-
-    for frame_interval, frame in frame_iterator:
-        # TODO rm
-        # print("TODO rm", status, frame_interval, interval, [s.type for s in frame.keys()])
-        #
-        # frame_interval = Interval._cast(frame_interval)
-        # TODO
-        match mode:
-            case "discrete":
-                # TODO FIXME doesnt seem correct
-                # TODO FIXME better, skip decoding
-                # if not interval.contains(frame_interval):
-                #     continue
-                # frame_interval_pointwise = frame_interval
-                # TODO 
-                assert frame_interval.inclusive[0]
-                frame_interval_pointwise = Interval(
-                    frame_interval.begin, 
-                    frame_interval.begin, 
-                    inclusive=(frame_interval.inclusive[0], frame_interval.inclusive[0]),
-                )
-            case "continuous":
-                frame_interval_pointwise = frame_interval
-            case _unknown:
-                raise ValueError(_unknown)
-            
-        match status:
-            case "probing":
-                if frame_interval_pointwise.intersects(interval):
-                    deferred_frames.append((frame_interval, frame))
-                if frame.keys() == streams:
-                    time_overshoot = frame_interval.begin - interval.begin
-                    if time_overshoot > 0:
-                        # TODO
-                        time_overshoot = max(time_overshoot, *(f.duration * f.time_base for f in frame.values()))                        
-                        if logger.isEnabledFor(logging.INFO):
-                            logger.info(f"{container}: Overshoot {time_overshoot}secs, rewinding")
-                        yield from av_sample_frames(
-                            container,
-                            interval=interval,
-                            streams=streams,
-                            _seek_offset=_seek_offset + (-time_overshoot),
-                        )
-                        return
-                    status = "emitting"
-                    yield from deferred_frames
-                    deferred_frames.clear()
-            case "emitting":
-                if frame_interval_pointwise.is_left_of(interval):
-                    continue
-                if frame_interval_pointwise.is_right_of(interval):
-                    break                
-                yield frame_interval, frame
-            
-    yield from deferred_frames
-    deferred_frames.clear()

@@ -33,7 +33,7 @@ from mpds._utils.av import (
     AVWriter,
     av_ensure_codec_log_level,
     av_get_time_range,
-    av_sample_frames,
+    av_group_frames_in_range,
 )
 
 
@@ -190,6 +190,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                 ),
             },
             hwaccel=mp_use_device._hwaccel,
+            # TODO intercept+allow customization
+            # io_open=...,
         )
 
         metadata = copy.deepcopy(metadata)
@@ -239,7 +241,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                         )
                     stream = container.add_stream(
                         codec_name=codec_name,
-                        # TODO NOTE this only serves as a hint to the player
+                        # NOTE this only serves as a hint to the player
                         rate=rate,
                         options=options,
                     )
@@ -310,6 +312,8 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             mode="r",
             format="mp4",
             hwaccel=mp_use_device._hwaccel,
+            # TODO intercept+allow customization
+            # io_open=...,
         )
 
         for stream in container.streams:
@@ -690,7 +694,7 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         duration: MPTimeLike | None = None,
         inclusive: tuple[bool, bool] = (True, False),
         # TODO typing
-        mode: ... = "continuous",
+        # mode: ... = "continuous",
     ):
         assert isinstance(self._av_container, av.container.InputContainer), (
             f"AV container opened as write-only: {self._av_container!r}"
@@ -702,21 +706,37 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
             inclusive=inclusive,
         )
 
-        for frame_interval, frames_per_stream in av_sample_frames(
+        for frame_time, frame_group in av_group_frames_in_range(
             container=self._av_container,
             streams=self._av_streams.values(),
-            interval=interval,
-            mode=mode,
-        ):        
-            frame_data = dict[MPFeatureKeyT, Any]()
-            for stream, frame in frames_per_stream.items():
+            time_range=interval,
+        ):
+            frame_group_data = dict[MPFeatureKeyT, Any]()
+            for stream, (_, frame) in frame_group.items():
                 feature_key = self._av_streams.inverse[stream]
                 feature = self.metadata["features"][feature_key]
                 feature_data = self._handler.load(
                     frame, data_type=feature["type"]
                 )
-                frame_data[feature_key] = feature_data
-            yield frame_interval, frame_data
+                frame_group_data[feature_key] = feature_data
+            yield frame_time, frame_group_data
+
+        # TODO rm
+        # for frame_interval, frames_per_stream in av_sample_frames(
+        #     container=self._av_container,
+        #     streams=self._av_streams.values(),
+        #     interval=interval,
+        #     mode=mode,
+        # ):        
+        #     frame_data = dict[MPFeatureKeyT, Any]()
+        #     for stream, frame in frames_per_stream.items():
+        #         feature_key = self._av_streams.inverse[stream]
+        #         feature = self.metadata["features"][feature_key]
+        #         feature_data = self._handler.load(
+        #             frame, data_type=feature["type"]
+        #         )
+        #         frame_data[feature_key] = feature_data
+        #     yield frame_interval, frame_data
 
     def _iter_frames_maybe_cached(
         self,
@@ -747,22 +767,20 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         :param time:
             Time at which to get the frame(s) (Unit: seconds).
-            TODO If unspecified, read from the beginning of the dataset.
+            If unspecified, read from the beginning of the dataset.
         :param duration:
             Duration of the frame(s) to get (Unit: seconds).
-            TODO If unspecified, read until the end of the dataset.
+            If unspecified, read until the end of the dataset.
         :returns:
             A generator of (time, data) pairs, where time maps feature keys to the corresponding
             times of the returned frames, and data maps feature keys to the corresponding data.
         """
 
-        for frame_interval, frames_per_feature in self._iter_frames_maybe_cached(
+        for frame_time, frames_per_feature in self._iter_frames_maybe_cached(
             time=time,
             duration=duration,
             inclusive=inclusive,
         ):
-            # TODO FIXME what if frame_interval is half open?
-            frame_time = frame_interval.begin
             yield frame_time, frames_per_feature
 
     def get(
@@ -776,10 +794,10 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         :param time:
             Time at which to get the frame(s) (Unit: seconds).
-            TODO If unspecified, read from the beginning of the dataset.
+            If unspecified, read from the beginning of the dataset.
         :param duration:
             Duration of the frame(s) to get (Unit: seconds).
-            TODO If unspecified, read until the end of the dataset.
+            If unspecified, read until the end of the dataset.
         :returns:
             A tuple of two dicts: (time, data), where data maps feature keys to
             the corresponding data, and time maps feature keys to the corresponding
@@ -789,14 +807,11 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
         frames_by_feature = collections.defaultdict(dict)
         features = self.metadata["features"]
 
-        for frame_interval, frames_per_feature in self._iter_frames_maybe_cached(
+        for frame_time, frames_per_feature in self._iter_frames_maybe_cached(
             time=time,
             duration=duration,
             inclusive=inclusive,
         ):
-            # TODO FIXME what if frame_interval is half open?
-            frame_time = frame_interval.begin
-
             for feature_key, frame in frames_per_feature.items():
                 frames_by_feature[feature_key][frame_time] = frame
 
@@ -875,6 +890,9 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         if not self._enabled:
             return self._dataset._iter_frames(time=time, duration=duration)
         
+        # TODO FIXME
+        return self._dataset._iter_frames(time=time, duration=duration)
+        
         def segment_factory(segment_interval: Interval):
             if self._logger.isEnabledFor(logging.INFO):
                 self._logger.info(
@@ -948,8 +966,8 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
 
         # TODO return (interval, data) directly??
         return (
-            (frame_interval.begin, frame_data)
-            for frame_interval, frame_data 
+            (frame_time, frame_data)
+            for frame_time, frame_data 
             in self._iter_frames_cached(
                 time=time,
                 duration=duration,
@@ -973,6 +991,9 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
             Duration of the frame(s) to evict (Unit: seconds).
             TODO If unspecified, evict until the end of the cache.
         """
+
+        # TODO FIXME
+        return
 
         begin_normalized = time if time is not None else float("-inf")
         end_normalized = (

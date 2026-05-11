@@ -357,6 +357,11 @@ class Interval:
             return other.inclusive[1] and self.inclusive[0]
 
         return True
+    
+    # TODO does this belong here??
+    def clamp(self, value: _Comparable) -> _Comparable:
+        assert self.inclusive == (True, True)
+        return max(self.begin, min(value, self.end))
 
 
 class Segment(Generic[_FrameT]):

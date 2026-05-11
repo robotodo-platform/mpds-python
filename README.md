@@ -24,7 +24,7 @@ Setup:
     - For test coverage:
         - Run `python3 -m pip install pytest-cov`.
         - Run `python3 -m pytest packages/ --cov`.
- - For memory profiling:
+    - For memory profiling:
         - Run `python3 -m pip install pytest-memray`.
         - Run `python3 -m pytest packages/ --memray`.
 - (Optional) Build the documentation:

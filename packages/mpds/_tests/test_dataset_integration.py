@@ -196,12 +196,14 @@ class DatasetFixture(NamedTuple):
     ],
 )
 def dataset_and_tester(request):
-    # TODO
     params: DatasetFixtureParams = request.param
 
     metadata = {
         "features": {
             "sample_image": {
+                "type": params.image_type,
+            },
+            "sample_image1": {
                 "type": params.image_type,
             },
             "sample_json": {
@@ -270,17 +272,15 @@ def dataset_and_tester(request):
         metadata=metadata,
         _codec_overrides=_codec_overrides,
     ) as dataset:
-        # TODO param
         rng = numpy.random.default_rng(seed=params.seed)
 
-        # TODO paramize time base
         times_n = numpy.sort(
             numpy.unique(
                 rng.uniform(low=0, high=params.num_frames, size=params.num_frames).astype(int)
             )
         )
 
-        # TODO
+        # TODO necesito?
         # image_generator = _generate_images_curated()
         image_generator = _generate_images_random(rng=rng)
 
@@ -288,6 +288,7 @@ def dataset_and_tester(request):
             time_s = time_n * params.time_base
             data = {
                 "sample_image": next(image_generator),
+                "sample_image1": next(image_generator),
                 "sample_json": {"count": int(time_n)},
                 "sample_tensor": numpy.asarray(int(time_n), dtype=numpy.int32),
             }
@@ -470,7 +471,6 @@ class TestMPDatasetRef:
             ["get"],
             ["items"],
             ["get", "items"],
-            # TODO
             ["cache_enable", "cache_fetch", "cache_evict", "get", "items"],
         ],
     )
@@ -492,7 +492,6 @@ class TestMPDatasetRef:
     ):
         dataset, dataset_tester, params = dataset_and_tester
 
-        # TODO
         rng = numpy.random.default_rng(seed=random_seed)
 
         for _ in range(num_iterations):
@@ -527,7 +526,6 @@ class TestMPDatasetRef:
                         )
 
                     case "get":
-                        # TODO
                         time = rng.uniform(
                             low=0, high=float(dataset_tester.duration)
                         )
@@ -545,7 +543,6 @@ class TestMPDatasetRef:
                         )
 
                     case "items":
-                        # TODO
                         time = rng.uniform(
                             low=0, high=float(dataset_tester.duration)
                         )

@@ -14,7 +14,7 @@ class TensorHandler(ProtoHandler):
         "application/x-npy",
     ]
 
-    def resolve_codec(self, **_):
+    def resolve_codec(self, data_type, container):
         return None, {}
 
     def save(self, data, data_type):

@@ -100,8 +100,9 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
             desc="progress: mpds/read_seq_per_window_10s",
         ):
             with benchmark_timer.mark("mpds/read_seq_per_window_10s"):
+                # TODO FIXME
                 # lookahead 10s
-                dataset.cache.fetch(time=time, duration=10)
+                # dataset.cache.fetch(time=time, duration=10)
                 dataset.get(time=time, duration=10.0)
 
         iter_items = dataset.items(time=0.0)
