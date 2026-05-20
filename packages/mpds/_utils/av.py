@@ -58,7 +58,8 @@ class AVWriter:
                     container.mux(_packet)
                 case av.VideoFrame() as _frame:
                     assert isinstance(stream, av.VideoStream), stream
-                    container.mux(stream.encode(_frame))                    
+                    _frame_compat = _frame.reformat(format=stream.format)
+                    container.mux(stream.encode(_frame_compat))                    
                 case av.AudioFrame() as _frame:
                     assert isinstance(stream, av.AudioStream), stream
                     container.mux(stream.encode(_frame))
@@ -243,11 +244,21 @@ def av_seek_and_flush(
     if streams is None:
         streams = container.streams
 
+    ref_stream = None
+    # ref_stream: av.stream.Stream = min(list(streams), key=lambda stream: stream.time_base if stream.codec_context is None else stream.codec_context.time_base)
+
+    # TODO FIXME this will not seek backward to incl all streams in some cases!!!!!
     # TODO NOTE not accurate
     # TODO NOTE not thread safe use thread lock
     container.seek(int(time * av.time_base), backward=True, any_frame=False)
+    # container.seek(
+    #     int(time / ref_stream.time_base), 
+    #     backward=True, 
+    #     any_frame=False,
+    #     stream=ref_stream,
+    # )
     if logger.isEnabledFor(logging.INFO):
-        logger.info(f"{container}: Seeked to ~{time}secs")
+        logger.info(f"{container}: Seeked to ~{time}secs using ref stream {ref_stream}")
         
 
 def av_decode_packet(
@@ -422,6 +433,8 @@ def av_iter_frames_since_time(
                 time_overshoot_max = max(time_overshoot_by_stream.values())
                 # NOTE backtrack when overshoot
                 if time_overshoot_max > 0:
+                    if logger.isEnabledFor(logging.INFO):
+                        logger.info(f"{container}: Overshoot stats: {time_overshoot_by_stream}")
                     yield from av_iter_frames_since_time(
                         container, 
                         streams=streams, 

@@ -633,10 +633,9 @@ class MPDataset(Generic[MPFeatureKeyT, MPFeatureDataT]):
                     frame.duration = _compute_pts(
                         1, time_base=frame.time_base
                     )
-                    frame_compat = frame.reformat(format=stream.format)
                     if self._logger.isEnabledFor(logging.DEBUG):
                         self._logger.debug(
-                            f"{stream}: Adding video frame: {frame_compat}"
+                            f"{stream}: Adding video frame: {frame}"
                         )                    
                     self._av_writer.push(stream, frame)
 
