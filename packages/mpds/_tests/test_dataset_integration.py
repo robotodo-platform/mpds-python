@@ -73,7 +73,7 @@ class MPDatasetTester(Generic[MPFeatureKeyT, MPFeatureDataT]):
             time = self._time_curr if self._time_curr is not None else 0
 
         if duration is None:
-            duration = float("inf")
+            duration = float("+inf")
 
         frame_interval_target = Interval(time, time + duration, inclusive=(True, False))
 

@@ -6,28 +6,28 @@ from typing import Iterable
 import av
 import av.container
 import mimeparse
-from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
-from mpds.handlers.json import JSONHandler
-from mpds.handlers.tensor import TensorHandler
-from mpds.handlers.video import VideoHandler
+from mpds.handlers.base import Unsupported, UnsupportedType, ProtoMPHandler
+from mpds.handlers.json import MPJSONHandler
+from mpds.handlers.tensor import MPTensorHandler
+from mpds.handlers.video import MPVideoHandler
 
 
-class Handler(ProtoHandler):
+class MPHandler(ProtoMPHandler):
     supported_data_types = ["*/*"]
 
-    def __init__(self, handlers: Iterable[ProtoHandler] | None = None):
+    def __init__(self, handlers: Iterable[ProtoMPHandler] | None = None):
         if handlers is None:
             handlers = list()
         self._handlers = tuple(handlers)
 
-    def add_handler(self, handler: ProtoHandler):
+    def add_handler(self, handler: ProtoMPHandler):
         self._handlers = (*self._handlers, handler)
 
     @functools.cache
     def _resolve_handlers(
-        self, data_type: str, handlers: tuple[ProtoHandler, ...]
+        self, data_type: str, handlers: tuple[ProtoMPHandler, ...]
     ):
-        handler_fitnesses = list[tuple[ProtoHandler, float]]()
+        handler_fitnesses = list[tuple[ProtoMPHandler, float]]()
         for handler in handlers:
             fitness, _ = mimeparse.quality_and_fitness_parsed(
                 data_type,
@@ -125,10 +125,10 @@ class Handler(ProtoHandler):
     #     return result
 
 
-handler = Handler(
+handler = MPHandler(
     [
-        JSONHandler(),
-        TensorHandler(),
-        VideoHandler(),
+        MPJSONHandler(),
+        MPTensorHandler(),
+        MPVideoHandler(),
     ]
 )

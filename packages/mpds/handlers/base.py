@@ -23,7 +23,7 @@ MaybeAVFrame = av.Packet | av.AudioFrame | av.VideoFrame | av.frame.Frame
 _DataT = TypeVar("_DataT")
 
 
-class ProtoHandler(Generic[_DataT], abc.ABC):
+class ProtoMPHandler(Generic[_DataT], abc.ABC):
     r"""
     Handler base class.
     """

@@ -271,7 +271,7 @@ class TestMPDataset:
             )
 
         with MPDataset.open(buffer) as dataset:
-            _, data_items = dataset.get(time=0, duration=1)
+            _, data_items = dataset.get(time=0, duration=1, inclusive=(True, True))
             assert "sample_image" in data_items
             assert "sample_json" in data_items
 

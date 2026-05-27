@@ -3,10 +3,10 @@
 import json
 
 import av
-from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
+from mpds.handlers.base import Unsupported, UnsupportedType, ProtoMPHandler
 
 
-class JSONHandler(ProtoHandler):
+class MPJSONHandler(ProtoMPHandler):
     # TODO support msgpack alike?
     supported_data_types = [
         "application/json",

@@ -5,7 +5,7 @@ import av
 import av.container
 import numpy
 import mimeparse
-from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
+from mpds.handlers.base import Unsupported, UnsupportedType, ProtoMPHandler
 
 try:
     from PIL.Image import Image as _PILImage
@@ -13,7 +13,7 @@ except ImportError:
     _PILImage = None
 
 
-class Image:
+class MPImage:
     __slots__ = ["_av_frame"]
 
     def __init__(self, _av_frame: av.VideoFrame):
@@ -27,7 +27,7 @@ class Image:
         )
 
 
-class VideoHandler(ProtoHandler):
+class MPVideoHandler(ProtoMPHandler):
     supported_data_types = [
         "video/*",
         # TODO add support for this

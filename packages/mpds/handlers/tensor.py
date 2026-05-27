@@ -5,10 +5,10 @@ import io
 import av
 import mimeparse
 import numpy
-from mpds.handlers.base import Unsupported, UnsupportedType, ProtoHandler
+from mpds.handlers.base import Unsupported, UnsupportedType, ProtoMPHandler
 
 
-class TensorHandler(ProtoHandler):
+class MPTensorHandler(ProtoMPHandler):
     # TODO
     supported_data_types = [
         "application/x-npy",
