@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 
-
 import av
 import av.container
 import numpy
@@ -21,7 +20,9 @@ class MPImage:
 
     def __array__(self, dtype=None, copy=None):
         return numpy.array(
-            self._av_frame.to_ndarray(format="rgb24", channel_last=True),
+            # TODO NOTE threads perf regression
+            # TODO FIXME av>=17 defaults to multithread which causes perf regression; set to thread=1 by default as workaround
+            self._av_frame.to_ndarray(format="rgb24", channel_last=True, threads=1),
             dtype=dtype,
             copy=copy if copy is not None else True,
         )
@@ -43,7 +44,7 @@ class MPVideoHandler(ProtoMPHandler):
         codec_options = dict()
 
         match mimeparse.parse_mime_type(data_type):
-            case "video", "*" | "" | None, _:
+            case "video", "*" | "" | None, options:
                 match container:
                     case av.container.OutputContainer():
                         codec_name = container.default_video_codec
@@ -84,6 +85,16 @@ class MPVideoHandler(ProtoMPHandler):
             #         codec_options["crf"] = options["crf"]
             case _:
                 return UnsupportedType(f"Unknown/unsupported video data type: {data_type!r}")
+            
+        # # TODO FIXME implement
+        # if "pixel_format" in options:
+        #     # TODO
+        #     # "pix_fmt"
+        #     raise NotImplementedError
+
+        # # TODO FIXME implement
+        # if "preferred_pixel_format" in options:
+        #     raise NotImplementedError
 
         return codec_name, codec_options
 
@@ -120,9 +131,9 @@ class MPVideoHandler(ProtoMPHandler):
 
     def load(self, data_encoded, data_type: str):
         # TODO FIXME using this results in higher mem usage; investigate
-        # return Image(_av_frame=data_encoded)
-        assert isinstance(data_encoded, av.VideoFrame), data_encoded
-        return data_encoded.to_ndarray(format="rgb24", channel_last=True)
+        return MPImage(_av_frame=data_encoded)
+        # assert isinstance(data_encoded, av.VideoFrame), data_encoded
+        # return data_encoded.to_ndarray(format="rgb24", channel_last=True)
         # # TODO FIXME perf: this is very slow
         # # TODO FIXME pyav round-trips to rgb
         # return data_encoded.to_image()

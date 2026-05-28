@@ -231,7 +231,7 @@ class MPDataset(
             # TODO
             hwaccel=mp_use_device._hwaccel,
         )
-        
+
         return cls(
             _reader_or_writer=_reader,
             _handler=handler,

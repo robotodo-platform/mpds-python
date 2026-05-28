@@ -69,6 +69,7 @@ def av_generate_mp4_multistream_rand_fps(resource: ... = None):
             codec, options = av_generate_tricky_codec_config(codec_name)
             stream = container.add_stream(codec, options=options)
             assert isinstance(stream, av.VideoStream)
+            # TODO FIXME av1 currently requires >64
             stream.height = 16
             stream.width = 16
             stream.codec_context.time_base = fractions.Fraction(1, int(rng.integers(20, 200)))

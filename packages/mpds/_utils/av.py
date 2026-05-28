@@ -201,7 +201,8 @@ class AVContainerPool(Generic[_AVContainerT]):
     # TODO FIXME investigate lock contention of cached_property
     # @functools.cached_property
     @property
-    @functools.cache
+    # TODO FIXME functools.cache prevents gc
+    # @functools.cache
     def streams(self):
         result = dict[int, Callable[[_AVContainerT], av.stream.Stream]]()
 
@@ -322,6 +323,7 @@ class AVWriter:
                     assert isinstance(stream, av.AudioStream), stream
                     container.mux(stream.encode(_frame))
 
+    # TODO FIXME delegate to external callback - e.g. VideoHandler .init_stream .configure_stream
     def _configure_stream_from_template(
         self,
         stream: av.stream.Stream,
@@ -341,21 +343,25 @@ class AVWriter:
                 )
                 if stream.codec.video_formats is None:
                     return
-                format_best, _ = av.codec.find_best_pix_fmt_of_list(
-                    stream.codec.video_formats,
-                    src_pix_fmt=sample_frame.format,
-                    # TODO FIXME check this
-                    has_alpha=False,
-                )
-                if format_best is None:
-                    raise NotImplementedError("TODO")
-                # NOTE width and height are not filled by find_best_pix_fmt_of_list
-                stream.format = av.VideoFormat(
-                    name=format_best.name,
-                    width=sample_frame.width,
-                    height=sample_frame.height,
-                )
-                # TODO logging
+                # TODO FIXME make optional
+                if True:
+                    format_best, _ = av.codec.find_best_pix_fmt_of_list(
+                        stream.codec.video_formats,
+                        # TODO FIXME make overridable via config
+                        src_pix_fmt=sample_frame.format,
+                        # TODO FIXME check this
+                        has_alpha=False,
+                    )
+                    if format_best is None:
+                        raise NotImplementedError("TODO")
+                    # NOTE width and height are not filled by find_best_pix_fmt_of_list
+                    stream.format = av.VideoFormat(
+                        # TODO FIXME make optional
+                        name=format_best.name,
+                        width=sample_frame.width,
+                        height=sample_frame.height,
+                    )
+                    # TODO logging
 
             case av.AudioStream():
                 # TODO
@@ -584,7 +590,7 @@ def av_decode_stream_in_time_range(
     if stream_key not in container.streams.keys():
         return
 
-    def _av_frames_generator():
+    def _av_frame_generator():
         for _av_frame in av_decode_stream_since_time(
             container=container,
             stream_key=stream_key,
@@ -603,7 +609,7 @@ def av_decode_stream_in_time_range(
 
     for _av_frame_curr, _av_frame_next in itertools.pairwise(
         itertools.chain(
-            _av_frames_generator(),
+            _av_frame_generator(),
             [None],
         )        
     ):

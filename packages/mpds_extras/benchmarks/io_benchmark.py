@@ -182,7 +182,8 @@ def benchmark_cli(argv: list[str] = []):
                 BenchmarkConfig(
                     num_frames=args.num_frames,
                     image_type=video_type,
-                    image_resolution=(224, 224),
+                    image_resolution=(720, 1280),
+                    # image_resolution=(16, 16),
                     enable_cache=args.enable_cache if args.enable_cache is not None else False,
                 )
                 for video_type in args.video_type

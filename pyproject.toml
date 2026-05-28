@@ -15,7 +15,9 @@ license = "Apache-2.0"
 dependencies = [
     "semver",
     "numpy",
-    "av>=16,<17,!=17.0.0",
+    # TODO
+    # "av>=16,<17,!=17.0.0",
+    "av>=17,!=17.0.0",
     "python-mimeparse",
     "bidict",
     "sortedcontainers",
