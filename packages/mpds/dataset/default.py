@@ -38,7 +38,8 @@ from mpds._utils.queue import CompletionQueue
 from mpds._utils.av import (
     av_get_stream_mappings,
     av_compute_frame_time,
-    av_get_time_range,
+    av_get_stream_time_range,
+    av_ensure_codec_log_level,
     AVReader, 
     AVWriter,
 )
@@ -202,8 +203,9 @@ class MPDataset(
 
         container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
 
-        # for stream in container.streams:
-        #     av_ensure_codec_log_level(stream)
+        # TODO mv
+        for stream in container.streams:
+            av_ensure_codec_log_level(stream)
         #     # TODO necesito? frame duration seems already incld
         #     if stream.codec_context is not None:
         #         # stream.codec_context.flags |= av.codec.context.Flags.frame_duration
@@ -253,6 +255,7 @@ class MPDataset(
         self._feature_keys = _feature_keys
         self._autoclose = _autoclose
 
+    # TODO FIXME cache
     @property
     def metadata(self):
         metadata = _MPMetadataHandler.load(
@@ -333,6 +336,7 @@ class MPDataset(
         # TODO FIXME this is inaccurate??
         return fractions.Fraction(av_container.duration, av.time_base)
 
+    # TODO FIXME cache
     @property
     def _stream_keys(self):
         result = dict[MPFeatureKeyT, int]()
@@ -378,8 +382,8 @@ class MPDataset(
             return int(round(pts))
 
         if (
-            feature_keys_unknown := data.keys()
-            - self.metadata["features"].keys()
+            feature_keys_unknown 
+            := data.keys() - self.metadata["features"].keys()
         ):
             raise ValueError(
                 f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
@@ -490,7 +494,7 @@ class MPDataset(
         # TODO use public method of reader!!!!!
         container = reader._container_pool.open_shared()
         return Interval.enclose(*(
-            av_get_time_range(
+            av_get_stream_time_range(
                 reader._container_pool.streams[stream_key](container)
             )
             for stream_key in self._stream_keys.values()

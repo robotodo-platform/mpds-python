@@ -22,7 +22,7 @@ class MPImage:
         return numpy.array(
             # TODO NOTE threads perf regression
             # TODO FIXME av>=17 defaults to multithread which causes perf regression; set to thread=1 by default as workaround
-            self._av_frame.to_ndarray(format="rgb24", channel_last=True, threads=1),
+            self._av_frame.to_ndarray(format="rgb24", channel_last=True),
             dtype=dtype,
             copy=copy if copy is not None else True,
         )
@@ -35,6 +35,7 @@ class MPVideoHandler(ProtoMPHandler):
         # "image/*",
     ]
 
+    # TODO raise error if param unknown
     def resolve_codec(
         self,
         data_type: str,
@@ -42,6 +43,21 @@ class MPVideoHandler(ProtoMPHandler):
     ):
         codec_name = None
         codec_options = dict()
+
+        def _handle_common_mime_options(options: dict):
+            if "crf" in options:
+                codec_options["crf"] = options["crf"]
+
+            # TODO FIXME implement
+            if "pixel-format" in options:
+                # TODO "pix_fmt"
+                raise NotImplementedError
+
+            if "gop-min" in options:
+                codec_options["keyint_min"] = options["gop-min"]
+            
+            if "gop-max" in options:
+                codec_options["g"] = options["gop-max"]
 
         match mimeparse.parse_mime_type(data_type):
             case "video", "*" | "" | None, options:
@@ -53,20 +69,23 @@ class MPVideoHandler(ProtoMPHandler):
                             f"{self}: refusing to handle generic video type {data_type!r} "
                             f"due to unsupported container passed: {container}"
                         )
+                _handle_common_mime_options(options)
+
             case "video", "av1", options:
                 codec_name = "av1"
-                if "crf" in options:
-                    codec_options["crf"] = options["crf"]
-            case "video", "ffv1", _:
-                codec_name = "ffv1"                    
+                _handle_common_mime_options(options)
+
+            case "video", "ffv1", options:
+                codec_name = "ffv1"                  
+                _handle_common_mime_options(options)
+
             case "video", "h264", options:
                 codec_name = "h264"
-                if "crf" in options:
-                    codec_options["crf"] = options["crf"]
+                _handle_common_mime_options(options)
+                
             case "video", "h265", options:
                 codec_name = "hevc"
-                if "crf" in options:
-                    codec_options["crf"] = options["crf"]
+                _handle_common_mime_options(options)
                 match options.get("lossless", None):
                     case None:
                         pass
@@ -78,23 +97,15 @@ class MPVideoHandler(ProtoMPHandler):
                         pass
                     case _unknown:
                         raise ValueError(f"Invalid `lossless` option value in {data_type!r}: {_unknown}")
+                    
             # TODO not supported by upstream pyav yet
             # case "video", "h266", options:
             #     codec_name = "vvc"
             #     if "crf" in options:
             #         codec_options["crf"] = options["crf"]
+
             case _:
                 return UnsupportedType(f"Unknown/unsupported video data type: {data_type!r}")
-            
-        # # TODO FIXME implement
-        # if "pixel_format" in options:
-        #     # TODO
-        #     # "pix_fmt"
-        #     raise NotImplementedError
-
-        # # TODO FIXME implement
-        # if "preferred_pixel_format" in options:
-        #     raise NotImplementedError
 
         return codec_name, codec_options
 
@@ -112,13 +123,13 @@ class MPVideoHandler(ProtoMPHandler):
         match n_channels, tensor.dtype:
             case 1, numpy.uint8:
                 frame = av.VideoFrame.from_ndarray(
-                    data,
+                    tensor,
                     format="gray8",
                     channel_last=True,
                 )
             case 3, numpy.uint8:
                 frame = av.VideoFrame.from_ndarray(
-                    data,
+                    tensor,
                     format="rgb24",
                     channel_last=True,
                 )
@@ -127,6 +138,7 @@ class MPVideoHandler(ProtoMPHandler):
                     f"Failed to infer pixel format from image tensor, "
                     f"check shape ({tensor.shape}) and dtype ({tensor.dtype}): {tensor}"
                 )
+            
         return frame
 
     def load(self, data_encoded, data_type: str):

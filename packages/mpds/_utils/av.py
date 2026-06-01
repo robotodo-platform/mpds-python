@@ -182,10 +182,11 @@ class AVContainerPool(Generic[_AVContainerT]):
                 av_ensure_codec_log_level(stream)
                 # TODO rm !!!!!!!!!!!!!
                 if stream.codec_context is not None:
-                    # stream.codec_context.thread_type = "AUTO"
+                    stream.codec_context.thread_type = "AUTO"
                     # stream.codec_context.thread_type = "SLICE"
                     # stream.codec_context.thread_count = os.cpu_count() or 1                    
-                    stream.codec_context.thread_type = "FRAME"
+                    # stream.codec_context.thread_type = "FRAME"
+                    pass
             return container
         
         self._container_factory = _container_factory
@@ -268,6 +269,7 @@ def av_is_video_format_equal(format0: av.VideoFormat, format1: av.VideoFormat):
     )
 
 
+# TODO context mgmt
 class AVWriter:
     @classmethod
     def create(
@@ -289,9 +291,6 @@ class AVWriter:
         autoclose: bool = False,
     ):
         self._container = container
-        # TODO mv
-        for stream in self._container.streams:
-            av_ensure_codec_log_level(stream)
         self.__container_is_configurable = container_is_configurable
         self._autoclose = autoclose
 
@@ -344,7 +343,7 @@ class AVWriter:
                 if stream.codec.video_formats is None:
                     return
                 # TODO FIXME make optional
-                if True:
+                if False:
                     format_best, _ = av.codec.find_best_pix_fmt_of_list(
                         stream.codec.video_formats,
                         # TODO FIXME make overridable via config
@@ -479,7 +478,7 @@ def av_iter_frames(
         if stream not in streams:
             continue
         match stream:
-            case av.VideoStream() | av.AudioStream():
+            case av.VideoStream() | av.AudioStream():         
                 for frame in av_decode_packet(packet):
                     assert isinstance(frame, (av.VideoFrame, av.AudioFrame)), frame
                     yield stream, frame
@@ -487,7 +486,7 @@ def av_iter_frames(
                 yield stream, packet
 
 
-def av_get_time_range(stream: av.stream.Stream):
+def av_get_stream_time_range(stream: av.stream.Stream):
     assert stream.time_base is not None
     assert stream.start_time is not None
     assert stream.duration is not None
@@ -525,7 +524,8 @@ def av_decode_stream_since_time(
         should_reseek = True
 
         with container_pool.open() as _av_container:
-            _av_stream = container_pool.streams[stream_key](_av_container)
+            # TODO FIXME perf
+            _av_stream = av_get_stream_mappings(_av_container)[stream_key]
             _time_normalized = max(
                 time if time is not None else float("-inf"),
                 av_compute_stream_start_time(_av_stream),
@@ -648,6 +648,7 @@ def av_decode_stream_in_time_range(
         yield _av_frame_curr
 
 
+# TODO return futures 
 def av_decode_container_in_time_range(
     container: AVContainerPool[av.container.InputContainer],
     stream_keys: Collection[int] | None = None,
@@ -682,6 +683,7 @@ def av_decode_container_in_time_range(
     ))
 
 
+# TODO context mgmt
 class AVReader:
     default_executor = concurrent.futures.ThreadPoolExecutor()
 
@@ -710,11 +712,13 @@ class AVReader:
         self._executor = executor
         self._autoclose = autoclose
 
+    # TODO FIXME perf: cache?
     @property
     def metadata(self):
         container = self._container_pool.open_shared()
         return container.metadata
     
+    # TODO FIXME perf: cache?
     @property
     def stream_keys(self):
         return self._container_pool.streams.keys()
