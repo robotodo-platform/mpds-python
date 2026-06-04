@@ -24,12 +24,12 @@ class MPTensorHandler(ProtoMPHandler):
 
     def load(self, data_encoded, data_type):
         assert isinstance(data_encoded, av.Packet), data_encoded
-        # TODO
-        match mimeparse.parse_mime_type(data_type):
-            case "application", "x-npy", params:
-                match params.get("homogeneous"):
-                    case "true":
-                        ...
+        # TODO impl later
+        # match mimeparse.parse_mime_type(data_type):
+        #     case "application", "x-npy", params:
+        #         match params.get("homogeneous"):
+        #             case "true":
+        #                 ...
         buffer = io.BytesIO(memoryview(data_encoded))
         return numpy.load(buffer)
 

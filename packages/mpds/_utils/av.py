@@ -146,6 +146,13 @@ def av_get_stream_mappings(
     return _result
 
 
+def av_find_stream_by_key(
+    container: av.container.Container,
+    stream_key: int,
+):
+    return av_get_stream_mappings(container).get(stream_key, None)
+
+
 # TODO autoclose when __del__
 class AVContainerPool(Generic[_AVContainerT]):
     # TODO typing
@@ -177,12 +184,15 @@ class AVContainerPool(Generic[_AVContainerT]):
             match resource:
                 case _resource_factory if callable(resource):
                     resource = _resource_factory()
+            # TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
+            av.logging.set_level(None)
             container = av.open(resource, **options)
             for stream in container.streams:
-                av_ensure_codec_log_level(stream)
+                # av_ensure_codec_log_level(stream)
                 # TODO rm !!!!!!!!!!!!!
                 if stream.codec_context is not None:
                     stream.codec_context.thread_type = "AUTO"
+                    stream.codec_context.thread_count = 1                    
                     # stream.codec_context.thread_type = "SLICE"
                     # stream.codec_context.thread_count = os.cpu_count() or 1                    
                     # stream.codec_context.thread_type = "FRAME"
@@ -199,6 +209,7 @@ class AVContainerPool(Generic[_AVContainerT]):
         self._containers_unused = list[_AVContainerT]()
         self._containers_in_use = set[_AVContainerT]()
 
+    # TODO deprecate
     # TODO FIXME investigate lock contention of cached_property
     # @functools.cached_property
     @property
@@ -207,8 +218,8 @@ class AVContainerPool(Generic[_AVContainerT]):
     def streams(self):
         result = dict[int, Callable[[_AVContainerT], av.stream.Stream]]()
 
-        av_container = self.open_shared()
-        stream_keys = av_get_stream_mappings(av_container).keys()
+        with self.open_shared() as av_container:
+            stream_keys = av_get_stream_mappings(av_container).keys()
         for stream_key in stream_keys:
             def _stream_getter(
                 container: _AVContainerT,
@@ -240,6 +251,7 @@ class AVContainerPool(Generic[_AVContainerT]):
                 self._containers_in_use.discard(container)
                 self._containers_unused.append(container)
 
+    @contextlib.contextmanager
     def open_shared(self):
         containers_available = itertools.chain(
             self._containers_unused,
@@ -251,7 +263,7 @@ class AVContainerPool(Generic[_AVContainerT]):
             container = self._container_factory()
             self._containers_unused.append(container)
 
-        return container
+        yield container
     
     def close(self):
         # TODO FIXME containers do not autoclose so do it here
@@ -427,8 +439,10 @@ class AVWriter:
                 case av.stream.DataStream():
                     continue
 
-        if self._autoclose:
-            self._container.close()
+        if not self._autoclose:
+            return
+        
+        self._container.close()
 
 
 def av_decode_packet(
@@ -509,50 +523,44 @@ def av_guess_stream_nominal_rate(stream: av.stream.Stream):
             return stream.time_base
 
 
-def av_decode_stream_since_time(
-    container: AVContainerPool[av.container.InputContainer],
-    stream_key: int,
-    time: AVTimeLike | None = None,
+def av_seek_and_decode_stream_since_pts(
+    container: av.container.InputContainer,
+    stream: av.stream.Stream,
+    pts: AVTimeLike | None = None,
 ):
-    # TODO
-    container_pool = container
+    pts_normalized = None
+    seek_pts_offset = 0
 
-    seek_offset = 0
+    if pts is not None:
+        # TODO
+        assert stream.start_time is not None
+        pts_normalized = max(pts, stream.start_time)
 
     # TODO max reseek attempts
     while True:
-        should_reseek = True
+        is_probing = True
 
-        with container_pool.open() as _av_container:
-            # TODO FIXME perf
-            _av_stream = av_get_stream_mappings(_av_container)[stream_key]
-            _time_normalized = max(
-                time if time is not None else float("-inf"),
-                av_compute_stream_start_time(_av_stream),
-            )
-            
-            assert _av_stream.time_base is not None
-            _av_container.seek(
-                int((_time_normalized + seek_offset) / _av_stream.time_base), 
-                stream=_av_stream,
+        if pts_normalized is not None:
+            container.seek(
+                int(pts_normalized + seek_pts_offset), 
+                stream=stream,
                 backward=True,
                 any_frame=False,
             )
 
-            for _av_stream, _av_frame in av_iter_frames(
-                _av_container,
-                streams=[_av_stream],
-            ):
-                if not av_is_frame_timed(_av_frame):
-                    continue
+        for _, frame in av_iter_frames(
+            container,
+            streams=[stream],
+        ):
+            if frame.pts is None:
+                continue
 
-                _av_frame_time = av_compute_frame_time(_av_frame)
-
-                if should_reseek:
-                    _time_overshoot = _av_frame_time - _time_normalized
-
-                    if _time_overshoot > 0:
+            if is_probing:
+                if pts_normalized is not None:
+                    _pts_overshoot = frame.pts - pts_normalized
+                    if _pts_overshoot > 0:
                         # TODO rm !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+                        # print("TODO rm reseek", stream, f"{float(frame.pts * frame.time_base)} - {float(pts * frame.time_base)}", _pts_overshoot)
                         # print(
                         #     "TODO rm reseek", 
                         #     _av_stream, 
@@ -563,120 +571,117 @@ def av_decode_stream_since_time(
                         #     f"{float(_av_frame_time)} - {float(_time_normalized)} = {float(_time_overshoot)}",
                         # )
                         #
-                        should_reseek = True
+                        # is_probing = True
                         # TODO should _time_overshoot be used at all?? may overestimate
                         # seek_offset -= max(
                         #     _time_overshoot,
                         #     av_guess_stream_nominal_rate(_av_stream)
                         # )
-                        seek_offset -= av_guess_stream_nominal_rate(_av_stream)
+                        # TODO
+                        assert stream.time_base is not None
+                        seek_pts_offset -= av_guess_stream_nominal_rate(stream) / stream.time_base
                         break
 
-                    should_reseek = False
+                is_probing = False
 
-                yield _av_frame
+            yield frame
 
-            if not should_reseek:
-                break
+        if not is_probing:
+            break
 
 
-def av_decode_stream_in_time_range(
-    container: AVContainerPool[av.container.InputContainer],
-    # TODO stream: Callable[[av.container.InputContainer], av.stream.Stream],
-    stream_key: int,
-    time_range: Interval | None = None,
+# TODO allow use_intrinsic_durations=True
+def av_seek_and_decode_stream_in_pts_range(
+    container: av.container.InputContainer,
+    stream: av.stream.Stream,
+    pts_range: Interval | None = None,
 ):
     # TODO better way to handle this? raise key error?? default=...?
-    if stream_key not in container.streams.keys():
-        return
+    # if stream_key not in container.streams.keys():
+    #     return
 
-    def _av_frame_generator():
-        for _av_frame in av_decode_stream_since_time(
+    def _iter_frames():
+        for frame in av_seek_and_decode_stream_since_pts(
             container=container,
-            stream_key=stream_key,
-            time=time_range.begin if time_range is not None else None,
+            stream=stream,
+            pts=pts_range.begin if pts_range is not None else None,
         ):
-            _av_frame_time = av_compute_frame_time(_av_frame)
-            if time_range is not None:
-                if time_range.is_left_of(_av_frame_time): 
+            if pts_range is not None:
+                # TODO perf: estimate minimal frame duration
+                if pts_range.is_left_of(frame.pts): 
                     break
-            yield _av_frame
+            yield frame
 
-    def _compute_stream_end_time():
-        _av_container = container.open_shared()
-        _av_stream = container.streams[stream_key](_av_container)
-        return av_compute_stream_end_time(_av_stream)
-
-    for _av_frame_curr, _av_frame_next in itertools.pairwise(
+    for frame_curr, frame_next in itertools.pairwise(
         itertools.chain(
-            _av_frame_generator(),
+            _iter_frames(),
             [None],
         )        
     ):
-        assert _av_frame_curr is not None
-        # TODO rm
-        # _av_frame_interval_curr = Interval(
-        #     begin=av_compute_frame_time(_av_frame_curr),
-        #     end=(
-        #         av_compute_frame_time(_av_frame_next)
-        #         if _av_frame_next is not None else
-        #         # TODO FIXME use stream.duration
-        #         # float("+inf")
-        #         _compute_stream_end_time()
-        #     ),
-        #     inclusive=(True, False),
-        # )
-
-        # TODO
-        _av_frame_interval_curr = (
-            Interval(
-                begin=av_compute_frame_time(_av_frame_curr),
-                end=av_compute_frame_time(_av_frame_next),
-                inclusive=(True, False),
+        assert frame_curr is not None
+        if pts_range is not None:
+            frame_interval_curr = (
+                Interval(
+                    begin=frame_curr.pts,
+                    end=frame_next.pts,
+                    inclusive=(True, False),
+                )
+                if frame_next is not None else
+                Interval(
+                    begin=frame_curr.pts,
+                    # TODO FIXME check none
+                    end=stream.start_time + stream.duration,
+                    inclusive=(True, True),
+                )
             )
-            if _av_frame_next is not None else
-            Interval(
-                begin=av_compute_frame_time(_av_frame_curr),
-                end=_compute_stream_end_time(),
-                inclusive=(True, True),
-            )
-        )
-        
-        if time_range is not None:
-            if not time_range.intersects(_av_frame_interval_curr):
+            if not pts_range.intersects(frame_interval_curr):
                 continue
-        yield _av_frame_curr
+        yield frame_curr
 
 
+# TODO better name
 # TODO return futures 
-def av_decode_container_in_time_range(
-    container: AVContainerPool[av.container.InputContainer],
-    stream_keys: Collection[int] | None = None,
+def av_container_pool_iter_frames(
+    container_pool: AVContainerPool[av.container.InputContainer],
     time_range: Interval | None = None,
+    stream_keys: Collection[int] | None = None,
     executor: concurrent.futures.ThreadPoolExecutor | None = None,
 ):
+    # TODO remove dep on streams
     if stream_keys is None:
-        stream_keys = container.streams.keys()
+        stream_keys = container_pool.streams.keys()
 
-    def frame_generator(stream_key: int):
-        return (
-            (stream_key, frame)
-            for frame in av_decode_stream_in_time_range(
+    def _iter_frames(stream_key: int):
+        with container_pool.open() as container:
+            stream = av_find_stream_by_key(container, stream_key=stream_key)
+            # TODO better way to handle this??
+            if stream is None:
+                return
+            pts_range = None
+            if time_range is not None:
+                assert stream.time_base is not None
+                # TODO round to int?
+                pts_range = Interval(
+                    begin=time_range.begin / stream.time_base,
+                    end=time_range.end / stream.time_base,
+                    inclusive=time_range.inclusive,
+                )
+            for frame in av_seek_and_decode_stream_in_pts_range(
                 container, 
-                stream_key=stream_key, 
-                time_range=time_range,
-            )
-        )
+                stream=stream,
+                pts_range=pts_range,
+            ):
+                yield stream_key, frame
     
     if executor is None:
         executor = concurrent.futures.ThreadPoolExecutor()
 
     yield from more_itertools.interleave_longest(*(
         # NOTE concurrency is required for interleaving 
-        # because frame_generator may lock to obtain exclusive access
+        # because _iter_frames may lock to obtain exclusive access
         concurrent_iter(
             lambda stream_key=stream_key: 
-                frame_generator(stream_key), 
+                _iter_frames(stream_key), 
             executor=executor,
         )
         for stream_key in stream_keys
@@ -698,9 +703,10 @@ class AVReader:
         container_pool = AVContainerPool[av.container.InputContainer](
             resource=resource, 
             max_containers=max_containers, 
+            mode="r",
             **options,
         )
-        return cls(container_pool)
+        return cls(container_pool, autoclose=True)
 
     def __init__(
         self, 
@@ -715,21 +721,32 @@ class AVReader:
     # TODO FIXME perf: cache?
     @property
     def metadata(self):
-        container = self._container_pool.open_shared()
-        return container.metadata
+        with self._container_pool.open_shared() as container:
+            return container.metadata
     
     # TODO FIXME perf: cache?
     @property
     def stream_keys(self):
-        return self._container_pool.streams.keys()
+        with self._container_pool.open_shared() as container:
+            return av_get_stream_mappings(container=container).keys()
+    
+    def get_time_range(
+        self,
+        stream_keys: Collection[int] | None = None,
+    ):
+        # TODO
+        raise NotImplementedError
 
     def iter_frames(
         self,
         stream_keys: Collection[int] | None = None,
         time_range: Interval | None = None,
     ):
-        yield from av_decode_container_in_time_range(
-            container=self._container_pool,
+        # TODO FIXME
+        if time_range is None:
+            raise NotImplementedError
+        yield from av_container_pool_iter_frames(
+            container_pool=self._container_pool,
             stream_keys=stream_keys,
             time_range=time_range,
             executor=self._executor,
@@ -738,8 +755,8 @@ class AVReader:
     def close(self):
         if not self._autoclose:
             return
-        # TODO
+        # TODO wait for pending tasks
         # self._executor.shutdown()
-        # self._container_pool.close()
+        self._container_pool.close()
         # TODO FIXME implement
         ...

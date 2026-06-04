@@ -274,28 +274,28 @@ class MPDataset(
             raise NotImplementedError
 
         reader = self._reader_or_writer
-        av_container = reader._container_pool.open_shared()
+        with reader._container_pool.open_shared() as av_container:
+            metadata = self.metadata
 
-        metadata = self.metadata
-
-        result = dict[MPFeatureKeyT, fractions.Fraction]()
-        for feature_key, feature in metadata["features"].items():
-            index = feature["index"]
-            stream = av_container.streams[index]
-            match stream:
-                case av.VideoStream() | av.AudioStream():
-                    if stream.base_rate is None:
-                        raise NotImplementedError(
-                            f"Querying time bases on a half-written dataset "
-                            f"with video/audio features is not supported, yet"
+            result = dict[MPFeatureKeyT, fractions.Fraction]()
+            for feature_key, feature in metadata["features"].items():
+                index = feature["index"]
+                # TODO FIXME find by id!!!
+                stream = av_container.streams[index]
+                match stream:
+                    case av.VideoStream() | av.AudioStream():
+                        if stream.base_rate is None:
+                            raise NotImplementedError(
+                                f"Querying time bases on a half-written dataset "
+                                f"with video/audio features is not supported, yet"
+                            )
+                        result[feature_key] = (
+                            1 / stream.base_rate
+                            if stream.base_rate is not None
+                            else stream.time_base
                         )
-                    result[feature_key] = (
-                        1 / stream.base_rate
-                        if stream.base_rate is not None
-                        else stream.time_base
-                    )
-                case av.stream.DataStream():
-                    result[feature_key] = stream.time_base
+                    case av.stream.DataStream():
+                        result[feature_key] = stream.time_base
 
         return result
 
@@ -306,19 +306,20 @@ class MPDataset(
             raise NotImplementedError
 
         reader = self._reader_or_writer
-        av_container = reader._container_pool.open_shared()
+        with reader._container_pool.open_shared() as av_container:
 
-        metadata = self.metadata
+            metadata = self.metadata
 
-        result = dict[MPFeatureKeyT, int]()
-        for feature_key, feature in metadata["features"].items():
-            index = feature["index"]
-            stream = av_container.streams[index]
-            match stream:
-                case (
-                    av.VideoStream() | av.AudioStream() | av.stream.DataStream()
-                ):
-                    result[feature_key] = stream.frames
+            result = dict[MPFeatureKeyT, int]()
+            for feature_key, feature in metadata["features"].items():
+                index = feature["index"]
+                # TODO FIXME find by id!!!!
+                stream = av_container.streams[index]
+                match stream:
+                    case (
+                        av.VideoStream() | av.AudioStream() | av.stream.DataStream()
+                    ):
+                        result[feature_key] = stream.frames
 
         return result
 
@@ -330,14 +331,14 @@ class MPDataset(
             raise NotImplementedError
 
         reader = self._reader_or_writer
-        av_container = reader._container_pool.open_shared()
-        if av_container.duration is None:
-            return None
-        # TODO FIXME this is inaccurate??
-        return fractions.Fraction(av_container.duration, av.time_base)
+        with reader._container_pool.open_shared() as av_container:
+            if av_container.duration is None:
+                return None
+            # TODO FIXME this is inaccurate??
+            return fractions.Fraction(av_container.duration, av.time_base)
 
-    # TODO FIXME cache
-    @property
+    # TODO FIXME locking in py311
+    @functools.cached_property
     def _stream_keys(self):
         result = dict[MPFeatureKeyT, int]()
         for feature_key, feature in self.metadata["features"].items():
@@ -492,13 +493,13 @@ class MPDataset(
 
         # TODO make readable
         # TODO use public method of reader!!!!!
-        container = reader._container_pool.open_shared()
-        return Interval.enclose(*(
-            av_get_stream_time_range(
-                reader._container_pool.streams[stream_key](container)
-            )
-            for stream_key in self._stream_keys.values()
-        ))
+        with reader._container_pool.open_shared() as container:
+            return Interval.enclose(*(
+                av_get_stream_time_range(
+                    reader._container_pool.streams[stream_key](container)
+                )
+                for stream_key in self._stream_keys.values()
+            ))
 
     def _compute_interval(
         self,
@@ -529,6 +530,9 @@ class MPDataset(
 
         reader = self._reader_or_writer
 
+        # TODO perf
+        metadata = self.metadata
+        
         time_range = self._compute_interval(
             time=time,
             duration=duration,
@@ -539,7 +543,7 @@ class MPDataset(
             time_range=time_range,
         ):
             feature_key = self._stream_keys.inverse[stream_key]
-            feature = self.metadata["features"][feature_key]
+            feature = metadata["features"][feature_key]
             feature_data = self._handler.load(
                 frame, data_type=feature["type"]
             )

@@ -7,12 +7,13 @@ from typing import Collection
 import pytest
 import av
 import av.frame
-from mpds._utils.av import AVContainerPool, av_decode_container_in_time_range
+from mpds._utils.av import AVContainerPool, av_container_pool_iter_frames
 from mpds._utils.interval import Interval
 from mpds._tests.fixtures.av import av_generate_mp4_multistream_rand_fps
 
-# TODO rm
-# import av.logging
+# TODO rm when upstream fixed
+import av.logging
+av.logging.set_level(None)
 # av.logging.set_level(av.logging.DEBUG)
 
 
@@ -70,7 +71,7 @@ class FrameFingerprint:
 
 
 # TODO FIXME typing
-def av_decode_container_in_time_range_ref_impl(
+def av_container_pool_iter_frames_ref_impl(
     container: ...,
     streams: Collection[int] | None = None,
     time_range: Interval | None = None,
@@ -144,9 +145,9 @@ def av_decode_container_in_time_range_ref_impl(
         [Interval(1/3, 2/3), None, Interval(4/3, 1e6)],
     ],
 )
-def test_av_decode_container(
+def test_av_container_pool_iter_frames(
     resource_factory: ...,
-    time_ranges: list[Interval],
+    time_ranges: list[Interval | None],
 ):
     resource = resource_factory()
     streams = None
@@ -154,7 +155,7 @@ def test_av_decode_container(
     for time_range in time_ranges:
         results_expected = [
             FrameFingerprint(_stream, _frame)
-            for _stream, _frame in av_decode_container_in_time_range_ref_impl(
+            for _stream, _frame in av_container_pool_iter_frames_ref_impl(
                 av.open(resource, format="mp4", mode="r"), 
                 streams=streams, 
                 time_range=time_range,
@@ -162,7 +163,7 @@ def test_av_decode_container(
         ]
         results = [
             FrameFingerprint(_stream, _frame)
-            for _stream, _frame in av_decode_container_in_time_range(
+            for _stream, _frame in av_container_pool_iter_frames(
                 AVContainerPool(resource, format="mp4", mode="r"), 
                 stream_keys=streams, 
                 time_range=time_range,

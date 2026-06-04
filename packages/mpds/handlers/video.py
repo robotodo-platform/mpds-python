@@ -21,8 +21,8 @@ class MPImage:
     def __array__(self, dtype=None, copy=None):
         return numpy.array(
             # TODO NOTE threads perf regression
-            # TODO FIXME av>=17 defaults to multithread which causes perf regression; set to thread=1 by default as workaround
-            self._av_frame.to_ndarray(format="rgb24", channel_last=True),
+            # TODO FIXME av>=17 defaults to multithread which causes perf regression; set to threads=1 by default as workaround
+            self._av_frame.to_ndarray(format="rgb24", channel_last=True, threads=1),
             dtype=dtype,
             copy=copy if copy is not None else True,
         )
@@ -117,7 +117,7 @@ class MPVideoHandler(ProtoMPHandler):
                     # TODO FIXME perf: pyav round-trips to rgb
                     return av.VideoFrame.from_image(image)
 
-        # TODO
+        # TODO better way to handle this?
         tensor = numpy.asarray(data)
         *_n, _height, _width, n_channels = tensor.shape
         match n_channels, tensor.dtype:
