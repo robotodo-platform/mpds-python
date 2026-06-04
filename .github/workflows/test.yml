@@ -1,5 +1,17 @@
 name: Test
-on: push
+
+on: 
+  push:
+  workflow_dispatch:
+    inputs:
+      debug_enabled:
+        type: boolean
+        description: "Interactive debug session enabled"
+        required: false
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -15,6 +27,13 @@ jobs:
     - uses: actions/checkout@v6
       with:
         persist-credentials: false
+    - name: Setup tmate session
+      uses: mxschmitt/action-tmate@v3
+      if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.debug_enabled }}
+      with:
+        detached: true
+        # TODO
+        # limit-access-to-actor: true
     - name: Set up Python
       uses: actions/setup-python@v6
       with:
