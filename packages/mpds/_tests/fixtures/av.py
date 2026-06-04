@@ -102,7 +102,7 @@ def av_generate_mp4_multistream_rand_fps(resource: ... = None):
                     frame.time_base = stream.codec_context.time_base
                     frame.pts = timestamp / frame.time_base
                     
-                    for packet in stream.encode(frame.reformat(format=stream.format)):
+                    for packet in stream.encode(frame.reformat(format=stream.format, threads=1)):
                         container.mux(packet)
 
                 case av.stream.DataStream():

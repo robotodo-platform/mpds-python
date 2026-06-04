@@ -50,7 +50,7 @@ class FrameFingerprint:
                 # TODO this does not incl shape
                 return (
                     self._av_frame
-                    .to_ndarray(format="rgb24")
+                    .to_ndarray(format="rgb24", threads=1)
                     .tobytes(order="C")
                 )
             case av.AudioFrame():
@@ -68,8 +68,8 @@ class FrameFingerprint:
 # TODO FIXME typing
 def av_container_pool_iter_frames_ref_impl(
     container: ...,
+    time_range: Interval,
     streams: Collection[int] | None = None,
-    time_range: Interval | None = None,
 ):
     av_container = container
 
@@ -118,9 +118,8 @@ def av_container_pool_iter_frames_ref_impl(
                     inclusive=(True, True),
                 )
             )
-            if time_range is not None:
-                if not time_range.intersects(_av_frame_interval):
-                    continue
+            if not time_range.intersects(_av_frame_interval):
+                continue
             yield _stream, _av_frame_curr
     
 
@@ -131,18 +130,17 @@ def av_container_pool_iter_frames_ref_impl(
 @pytest.mark.parametrize(
     "time_ranges", 
     [
-        [None],
         [Interval(-10, -1)],
         [Interval(0, 10.05)],
         [Interval(1e-6, 10.05)],
         [Interval(1/3, 2/3)],
         [Interval(4/3, 1e6)],
-        [Interval(1/3, 2/3), None, Interval(4/3, 1e6)],
+        [Interval(1/3, 2/3), Interval(4/3, 1e6)],
     ],
 )
 def test_av_container_pool_iter_frames(
     resource_factory: ...,
-    time_ranges: list[Interval | None],
+    time_ranges: list[Interval],
 ):
     resource = resource_factory()
     streams = None

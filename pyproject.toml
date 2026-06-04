@@ -62,7 +62,7 @@ minversion = "6"
 testpaths = ["packages"]
 # NOTE pytest-cov should not be enabled by default as it conflicts with debugging
 # NOTE add --log-cli-level=WARNING --capture=tee-sys to see stdout
-addopts = "--import-mode=importlib --doctest-modules"
+addopts = "--import-mode=importlib --doctest-modules -v"
 
 [tool.ruff]
 line-length = 80

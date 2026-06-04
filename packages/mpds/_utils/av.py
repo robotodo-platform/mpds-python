@@ -328,7 +328,8 @@ class AVWriter:
                     container.mux(_packet)
                 case av.VideoFrame() as _frame:
                     assert isinstance(stream, av.VideoStream), stream
-                    _frame_compat = _frame.reformat(format=stream.format)
+                    # TODO FIXME threads, again
+                    _frame_compat = _frame.reformat(format=stream.format, threads=1)
                     container.mux(stream.encode(_frame_compat))                    
                 case av.AudioFrame() as _frame:
                     assert isinstance(stream, av.AudioStream), stream
@@ -526,29 +527,27 @@ def av_guess_stream_nominal_rate(stream: av.stream.Stream):
 def av_seek_and_decode_stream_since_pts(
     container: av.container.InputContainer,
     stream: av.stream.Stream,
-    pts: AVTimeLike | None = None,
+    pts: AVTimeLike,
 ):
     pts_normalized = None
     seek_pts_offset = 0
 
-    if pts is not None:
-        # TODO
-        assert stream.start_time is not None
-        pts_normalized = max(pts, stream.start_time)
+    # TODO
+    assert stream.start_time is not None
+    pts_normalized = max(pts, stream.start_time)
 
     # TODO max reseek attempts
     while True:
         should_reseek = False
 
-        if pts_normalized is not None:
-            container.seek(
-                int(pts_normalized + seek_pts_offset), 
-                stream=stream,
-                backward=True,
-                any_frame=False,
-            )
+        container.seek(
+            int(pts_normalized + seek_pts_offset), 
+            stream=stream,
+            backward=True,
+            any_frame=False,
+        )
 
-        is_first_frame_seen = True
+        is_first_frame_seen = False
         for _, frame in av_iter_frames(
             container,
             streams=[stream],
@@ -559,32 +558,31 @@ def av_seek_and_decode_stream_since_pts(
             if not is_first_frame_seen:
                 is_first_frame_seen = True
 
-                if pts_normalized is not None:
-                    _pts_overshoot = frame.pts - pts_normalized
-                    if _pts_overshoot > 0:
-                        # TODO rm !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-                        # print("TODO rm reseek", stream, f"{float(frame.pts * frame.time_base)} - {float(pts * frame.time_base)}", _pts_overshoot)
-                        # print(
-                        #     "TODO rm reseek", 
-                        #     _av_stream, 
-                        #     (
-                        #         float(_av_stream.start_time * _av_stream.time_base), 
-                        #         float(_av_stream.duration * _av_stream.time_base), 
-                        #     ),
-                        #     f"{float(_av_frame_time)} - {float(_time_normalized)} = {float(_time_overshoot)}",
-                        # )
-                        #
-                        # is_probing = True
-                        # TODO should _time_overshoot be used at all?? may overestimate
-                        # seek_offset -= max(
-                        #     _time_overshoot,
-                        #     av_guess_stream_nominal_rate(_av_stream)
-                        # )
-                        # TODO
-                        assert stream.time_base is not None
-                        should_reseek = True
-                        seek_pts_offset -= av_guess_stream_nominal_rate(stream) / stream.time_base
-                        break
+                _pts_overshoot = frame.pts - pts_normalized
+                if _pts_overshoot > 0:
+                    # TODO rm !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+                    # print("TODO rm reseek", stream, f"{float(frame.pts * frame.time_base)} - {float(pts * frame.time_base)}", _pts_overshoot)
+                    # print(
+                    #     "TODO rm reseek", 
+                    #     _av_stream, 
+                    #     (
+                    #         float(_av_stream.start_time * _av_stream.time_base), 
+                    #         float(_av_stream.duration * _av_stream.time_base), 
+                    #     ),
+                    #     f"{float(_av_frame_time)} - {float(_time_normalized)} = {float(_time_overshoot)}",
+                    # )
+                    #
+                    # is_probing = True
+                    # TODO should _time_overshoot be used at all?? may overestimate
+                    # seek_offset -= max(
+                    #     _time_overshoot,
+                    #     av_guess_stream_nominal_rate(_av_stream)
+                    # )
+                    # TODO
+                    assert stream.time_base is not None
+                    should_reseek = True
+                    seek_pts_offset -= av_guess_stream_nominal_rate(stream) / stream.time_base
+                    break
 
             yield frame
 
@@ -596,7 +594,7 @@ def av_seek_and_decode_stream_since_pts(
 def av_seek_and_decode_stream_in_pts_range(
     container: av.container.InputContainer,
     stream: av.stream.Stream,
-    pts_range: Interval | None = None,
+    pts_range: Interval,
 ):
     # TODO better way to handle this? raise key error?? default=...?
     # if stream_key not in container.streams.keys():
@@ -606,12 +604,11 @@ def av_seek_and_decode_stream_in_pts_range(
         for frame in av_seek_and_decode_stream_since_pts(
             container=container,
             stream=stream,
-            pts=pts_range.begin if pts_range is not None else None,
+            pts=pts_range.begin,
         ):
-            if pts_range is not None:
-                # TODO perf: estimate minimal frame duration
-                if pts_range.is_left_of(frame.pts): 
-                    break
+            # TODO perf: estimate minimal frame duration
+            if pts_range.is_left_of(frame.pts): 
+                break
             yield frame
 
     for frame_curr, frame_next in itertools.pairwise(
@@ -621,23 +618,22 @@ def av_seek_and_decode_stream_in_pts_range(
         )        
     ):
         assert frame_curr is not None
-        if pts_range is not None:
-            frame_interval_curr = (
-                Interval(
-                    begin=frame_curr.pts,
-                    end=frame_next.pts,
-                    inclusive=(True, False),
-                )
-                if frame_next is not None else
-                Interval(
-                    begin=frame_curr.pts,
-                    # TODO FIXME check none
-                    end=stream.start_time + stream.duration,
-                    inclusive=(True, True),
-                )
+        frame_interval_curr = (
+            Interval(
+                begin=frame_curr.pts,
+                end=frame_next.pts,
+                inclusive=(True, False),
             )
-            if not pts_range.intersects(frame_interval_curr):
-                continue
+            if frame_next is not None else
+            Interval(
+                begin=frame_curr.pts,
+                # TODO FIXME check none
+                end=stream.start_time + stream.duration,
+                inclusive=(True, True),
+            )
+        )
+        if not pts_range.intersects(frame_interval_curr):
+            continue
         yield frame_curr
 
 
@@ -645,7 +641,7 @@ def av_seek_and_decode_stream_in_pts_range(
 # TODO return futures 
 def av_container_pool_iter_frames(
     container_pool: AVContainerPool[av.container.InputContainer],
-    time_range: Interval | None = None,
+    time_range: Interval,
     stream_keys: Collection[int] | None = None,
     executor: concurrent.futures.ThreadPoolExecutor | None = None,
 ):
@@ -659,15 +655,13 @@ def av_container_pool_iter_frames(
             # TODO better way to handle this??
             if stream is None:
                 return
-            pts_range = None
-            if time_range is not None:
-                assert stream.time_base is not None
-                # TODO round to int?
-                pts_range = Interval(
-                    begin=time_range.begin / stream.time_base,
-                    end=time_range.end / stream.time_base,
-                    inclusive=time_range.inclusive,
-                )
+            assert stream.time_base is not None
+            # TODO round to int?
+            pts_range = Interval(
+                begin=time_range.begin / stream.time_base,
+                end=time_range.end / stream.time_base,
+                inclusive=time_range.inclusive,
+            )
             for frame in av_seek_and_decode_stream_in_pts_range(
                 container, 
                 stream=stream,
