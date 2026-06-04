@@ -538,7 +538,7 @@ def av_seek_and_decode_stream_since_pts(
 
     # TODO max reseek attempts
     while True:
-        is_probing = True
+        should_reseek = False
 
         if pts_normalized is not None:
             container.seek(
@@ -548,6 +548,7 @@ def av_seek_and_decode_stream_since_pts(
                 any_frame=False,
             )
 
+        is_first_frame_seen = True
         for _, frame in av_iter_frames(
             container,
             streams=[stream],
@@ -555,7 +556,9 @@ def av_seek_and_decode_stream_since_pts(
             if frame.pts is None:
                 continue
 
-            if is_probing:
+            if not is_first_frame_seen:
+                is_first_frame_seen = True
+
                 if pts_normalized is not None:
                     _pts_overshoot = frame.pts - pts_normalized
                     if _pts_overshoot > 0:
@@ -579,14 +582,13 @@ def av_seek_and_decode_stream_since_pts(
                         # )
                         # TODO
                         assert stream.time_base is not None
+                        should_reseek = True
                         seek_pts_offset -= av_guess_stream_nominal_rate(stream) / stream.time_base
                         break
 
-                is_probing = False
-
             yield frame
 
-        if not is_probing:
+        if not should_reseek:
             break
 
 

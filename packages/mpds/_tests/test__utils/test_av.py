@@ -11,11 +11,6 @@ from mpds._utils.av import AVContainerPool, av_container_pool_iter_frames
 from mpds._utils.interval import Interval
 from mpds._tests.fixtures.av import av_generate_mp4_multistream_rand_fps
 
-# TODO rm when upstream fixed
-import av.logging
-av.logging.set_level(None)
-# av.logging.set_level(av.logging.DEBUG)
-
 
 class FrameFingerprint:
     def __init__(
