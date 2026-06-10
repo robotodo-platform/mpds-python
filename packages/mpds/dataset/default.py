@@ -5,6 +5,7 @@ import os
 import fractions
 import copy
 import json
+import threading
 import warnings
 import collections
 import functools
@@ -22,7 +23,6 @@ import av.codec
 import bidict
 import semver
 from mpds.dataset.base import (
-    mp_std_version,
     MPTimeLike,
     MPFeatureKeyT,
     MPFeatureDataT,
@@ -33,12 +33,11 @@ from mpds.dataset.base import (
 from mpds.device import mp_use_device
 from mpds.handlers.base import ProtoMPHandler, UnsupportedType
 from mpds.handlers.default import handler
+from mpds._utils.cache import cached_property
 from mpds._utils.interval import Interval, Segment, SegmentSet
 from mpds._utils.queue import CompletionQueue
 from mpds._utils.av import (
-    av_get_stream_mappings,
-    av_compute_frame_time,
-    av_get_stream_time_range,
+    av_compute_frame_pts_timestamp,
     av_ensure_codec_log_level,
     AVReader, 
     AVWriter,
@@ -51,6 +50,12 @@ from mpds._utils.av import (
 #     logger.info("Logging enabled")
 
 
+mp_std_version = "1.0.0"
+r"""
+TODO doc
+"""
+
+
 class _MPMetadataHandler:
     @classmethod
     def load(cls, metadata_encoded: str | bytes, validate: bool = True):
@@ -60,13 +65,13 @@ class _MPMetadataHandler:
         return metadata
 
     @classmethod
-    def save(cls, metadata: MPMetadata, validate: bool = True):
+    def save(cls, metadata: MPMetadata[MPFeatureKeyT], validate: bool = True):
         if validate:
             cls.validate(metadata=metadata)
         return json.dumps(metadata)
 
     @classmethod
-    def validate(cls, metadata: MPMetadata):
+    def validate(cls, metadata: MPMetadata[MPFeatureKeyT]):
         version = metadata.get("version", None)
         if version is not None:
             if semver.Version.parse(version).major > semver.Version.parse(
@@ -77,7 +82,7 @@ class _MPMetadataHandler:
     @classmethod
     def select(
         cls, 
-        metadata: MPMetadata,
+        metadata: MPMetadata[MPFeatureKeyT],
         feature_keys: Iterable[MPFeatureKeyT] | None = None,
     ):
         if feature_keys is None:
@@ -103,9 +108,9 @@ class MPDataset(
     def create(
         cls,
         resource: str | IO,
-        metadata: MPMetadata,
+        metadata: MPMetadata[MPFeatureKeyT],
         handler: ProtoMPHandler = default_handler,
-        # TODO deprecate this and rename to timestep instead? or use timestep in metadata?
+        # TODO deprecate this and use timestep in metadata?
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
         _codec_overrides: Callable[
             [av.container.Container, str, dict], tuple[str, dict]
@@ -114,7 +119,111 @@ class MPDataset(
         # TODO
         # _logger: logging.Logger | None = None,
     ):
-        _writer = AVWriter.create(
+        # TODO
+        _container_ready = threading.Event()
+
+        def _container_init_callback(container: av.container.OutputContainer):
+            metadata_normalized = copy.deepcopy(metadata)
+
+            metadata_normalized.setdefault("version", str(mp_std_version))
+            for feature_key, feature in metadata_normalized["features"].items():
+                stream_time_base = None
+                match time_base:
+                    case dict():
+                        stream_time_base = time_base.get(feature_key, None)
+                    case _:
+                        stream_time_base = time_base
+
+                if stream_time_base is None:
+                    stream_time_base = fractions.Fraction(1, 1_000_000)
+
+                if isinstance(stream_time_base, float):
+                    warnings.warn(
+                        f"Time base {stream_time_base} for feature {feature_key} is a float. "
+                        f"Converting to a fraction for internal use, unintended precision loss may occur."
+                    )
+                stream_time_base = fractions.Fraction(stream_time_base)
+
+                match handler.resolve_codec(
+                    data_type=feature["type"],
+                    container=container,
+                ):
+                    case None, options:
+                        codec_name = "bin_data"
+                        if _codec_overrides is not None:
+                            codec_name, options = _codec_overrides(
+                                container, codec_name, options
+                            )
+                        stream = container.add_data_stream(
+                            codec_name=codec_name,
+                            options=options,
+                        )
+
+                    case codec_name, options:
+                        rate = 1 / stream_time_base
+                        match rate:
+                            case float():
+                                if not float(rate).is_integer():
+                                    warnings.warn(
+                                        f"Rate {rate} derived from time base "
+                                        f"{stream_time_base} for feature {feature_key} is not rational. "
+                                        f"Playback timing accuracy may suffer"
+                                    )
+                                rate = int(round(rate))
+                        if _codec_overrides is not None:
+                            codec_name, options = _codec_overrides(
+                                container, codec_name, options
+                            )
+                        stream = container.add_stream(
+                            codec_name=codec_name,
+                            # NOTE this only serves as a hint to the player
+                            rate=rate,
+                            options=options,
+                        )
+
+                    case UnsupportedType():
+                        raise RuntimeError(
+                            f"Feature {feature_key!r} does not have a supported handler: {feature}"
+                        )
+
+                    case unknown:
+                        raise ValueError(
+                            f"Invalid resolved codec and options: {unknown}"
+                        )
+
+                stream.time_base = stream_time_base
+                if stream.codec_context is not None:
+                    stream.codec_context.time_base = stream_time_base
+
+                # NOTE valid stream.id starts from 1; stream.index is unreliable
+                stream.id = stream.index + 1
+                feature["index"] = stream.index
+
+            container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata_normalized)
+
+            _container_ready.set()
+
+            # TODO mv
+            for stream in container.streams:
+                av_ensure_codec_log_level(stream)
+                if stream.codec_context is not None:
+                    # TODO NOTE currently unused
+                    stream.codec_context.flags |= av.codec.context.Flags.frame_duration
+
+        def _stream_init_callback(stream: av.stream.Stream, frame: av.frame.Frame | av.Packet):
+            match stream:
+                case av.VideoStream():
+                    assert isinstance(frame, av.VideoFrame)
+                    stream.format = av.VideoFormat(
+                        name=stream.format.name,
+                        width=frame.width,
+                        height=frame.height,
+                    )
+
+                case av.AudioStream():
+                    raise NotImplementedError
+
+        _writer = AVWriter.open(
             resource, 
             format="mp4", 
             options={
@@ -127,89 +236,11 @@ class MPDataset(
             # TODO intercept+allow customization
             # io_open=...,
         )
+        _writer.container_init_callback = _container_init_callback
+        _writer.stream_init_callback = _stream_init_callback
 
-        # TODO use _writer.container?
-        container = _writer._container
-        metadata = copy.deepcopy(metadata)
-
-        metadata.setdefault("version", str(mp_std_version))
-        for feature_key, feature in metadata["features"].items():
-            stream_time_base = None
-            match time_base:
-                case dict():
-                    stream_time_base = time_base.get(feature_key, None)
-                case _:
-                    stream_time_base = time_base
-
-            match handler.resolve_codec(
-                data_type=feature["type"],
-                container=container,
-            ):
-                case None, options:
-                    codec_name = "bin_data"
-                    if _codec_overrides is not None:
-                        codec_name, options = _codec_overrides(
-                            container, codec_name, options
-                        )
-                    stream = container.add_data_stream(
-                        codec_name=codec_name,
-                        options=options,
-                    )
-
-                case codec_name, options:
-                    rate = (
-                        1 / stream_time_base
-                        if stream_time_base is not None
-                        else None
-                    )
-                    match rate:
-                        case float():
-                            if not float(rate).is_integer():
-                                warnings.warn(
-                                    f"Rate {rate} derived from time base "
-                                    f"{stream_time_base} for feature {feature_key} is not rational. "
-                                    f"Playback timing accuracy may suffer"
-                                )
-                            rate = int(round(rate))
-                    if _codec_overrides is not None:
-                        codec_name, options = _codec_overrides(
-                            container, codec_name, options
-                        )
-                    stream = container.add_stream(
-                        codec_name=codec_name,
-                        # NOTE this only serves as a hint to the player
-                        rate=rate,
-                        options=options,
-                    )
-
-                case UnsupportedType():
-                    raise RuntimeError(
-                        f"Feature {feature_key!r} does not have a supported handler: {feature}"
-                    )
-
-                case unknown:
-                    raise ValueError(
-                        f"Invalid resolved codec and options: {unknown}"
-                    )
-
-            if stream_time_base is not None:
-                stream.time_base = stream_time_base
-                if stream.codec_context is not None:
-                    stream.codec_context.time_base = stream_time_base
-
-            # NOTE valid stream.id starts from 1; stream.index is unreliable
-            stream.id = stream.index + 1
-            feature["index"] = stream.index
-
-        container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
-
-        # TODO mv
-        for stream in container.streams:
-            av_ensure_codec_log_level(stream)
-        #     # TODO necesito? frame duration seems already incld
-        #     if stream.codec_context is not None:
-        #         # stream.codec_context.flags |= av.codec.context.Flags.frame_duration
-        #         pass
+        _writer.start()
+        _container_ready.wait()
 
         return cls(
             _reader_or_writer=_writer,
@@ -255,8 +286,8 @@ class MPDataset(
         self._feature_keys = _feature_keys
         self._autoclose = _autoclose
 
-    # TODO FIXME cache
-    @property
+    # TODO doesnt make sense when mutable??
+    @cached_property
     def metadata(self):
         metadata = _MPMetadataHandler.load(
             self._reader_or_writer.metadata["mpds_metadata"]
@@ -337,8 +368,7 @@ class MPDataset(
             # TODO FIXME this is inaccurate??
             return fractions.Fraction(av_container.duration, av.time_base)
 
-    # TODO FIXME locking in py311
-    @functools.cached_property
+    @cached_property
     def _stream_keys(self):
         result = dict[MPFeatureKeyT, int]()
         for feature_key, feature in self.metadata["features"].items():
@@ -356,31 +386,24 @@ class MPDataset(
             _handler=self._handler,
             _feature_keys=feature_keys,
         )
-
-    # TODO refactor: move business logic to AVWriter!!!!!
-    def add(
-        self,
-        data: dict[MPFeatureKeyT, MPFeatureDataT],
-        # TODO
-        time: MPTimeLike | None = None,
-        # duration: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,        
-    ):
+    
+    @property
+    def _writer(self):
         if not isinstance(self._reader_or_writer, AVWriter):
             # TODO
             raise NotImplementedError
 
-        writer = self._reader_or_writer
+        return self._reader_or_writer
 
-        def _compute_pts(time, time_base, warn_division: bool = True):
-            pts = time / time_base
-            if warn_division:
-                if not float(pts).is_integer():
-                    warnings.warn(
-                        f"Time {time} not divisible by time base {time_base}, "
-                        f"timing accuracy may suffer: {pts}. "
-                        f"Create a new dataset with a compatible time base"
-                    )
-            return int(round(pts))
+    def add(
+        self,
+        data: dict[MPFeatureKeyT, MPFeatureDataT],
+        time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
+    ):
+        # TODO impl
+        if duration is not None:
+            raise NotImplementedError
 
         if (
             feature_keys_unknown 
@@ -391,115 +414,38 @@ class MPDataset(
                 f"""{set(self.metadata["features"].keys())}"""
             )
         
-        # TODO mv logic to AVWriter!!!!
-        av_streams = av_get_stream_mappings(writer._container)
-                
+        # TODO ensure increasing timestamp
+
         for feature_key, feature_value in data.items():
             feature_metadata = self.metadata["features"][feature_key]
-
-            # TODO AVWriter should use stream id
-            stream = av_streams[self._stream_keys[feature_key]]
-
-            # TODO mv AVWriter!!!!!
-            if stream.time_base is None:
-                # TODO is this a sane default?
-                stream.time_base = fractions.Fraction(1, 1_000_000)
-
-            # TODO mv AVWriter!!!!!
-            if stream.codec_context is not None:
-                # TODO FIXME DO NOT DO THIS mid encoding!!!!!
-                if stream.codec_context.time_base is None:
-                    stream.codec_context.time_base = stream.time_base
-
-            feature_value_encoded = self._handler.save(
+            maybe_frame = self._handler.save(
                 feature_value,
                 data_type=feature_metadata["type"],
             )
-            match feature_value_encoded:
-                case av.Packet() as packet:
-                    assert isinstance(stream, av.stream.DataStream), stream
-                    packet.time_base = stream.time_base
-                    if time is not None:
-                        packet.pts = _compute_pts(
-                            time, time_base=packet.time_base
-                        )
-                        # NOTE dts must be specified or else deprecation warnings may result
-                        packet.dts = packet.pts
-                    # TODO customizable
-                    # NOTE duration required for last packet to be included
-                    packet.duration = _compute_pts(
-                        1, time_base=packet.time_base
-                    )
-                    # if self._logger.isEnabledFor(logging.DEBUG):
-                    #     self._logger.debug(
-                    #         f"{stream}: Adding data frame: {packet}"
-                    #     )                    
-                    writer.push(stream, packet)
 
-                case av.VideoFrame() as frame:
-                    assert isinstance(stream, av.VideoStream), stream
-                    frame.time_base = stream.codec_context.time_base
-                    # TODO
-                    if time is not None:
-                        frame.pts = _compute_pts(
-                            time, time_base=frame.time_base
-                        )
-                    # TODO customizable
-                    frame.duration = _compute_pts(
-                        1, time_base=frame.time_base
-                    )
-                    # if self._logger.isEnabledFor(logging.DEBUG):
-                    #     self._logger.debug(
-                    #         f"{stream}: Adding video frame: {frame}"
-                    #     )                    
-                    writer.push(stream, frame)
-
-                case av.AudioFrame() as frame:
-                    assert isinstance(stream, av.AudioStream), stream
-                    frame.time_base = stream.codec_context.time_base
-                    # TODO
-                    if time is not None:
-                        frame.pts = _compute_pts(
-                            time, time_base=frame.time_base
-                        )
-                    # TODO customizable
-                    frame.duration = _compute_pts(
-                        1, time_base=frame.time_base
-                    )
-                    # if self._logger.isEnabledFor(logging.DEBUG):
-                    #     self._logger.debug(
-                    #         f"{stream}: Adding audio frame: {frame}"
-                    #     )                    
-                    writer.push(stream, frame)
-
+            match maybe_frame:
                 case UnsupportedType() as error:
                     raise NotImplementedError(
                         f"Feature {feature_key!r} does not have a supported handler: {error}"
                     )
                 
-                case unknown:
-                    raise ValueError(
-                        f"Invalid encoded data {unknown!r}, "
-                        f"must be of type: {av.Packet, av.VideoFrame, av.AudioFrame}"
+                case _ as frame:
+                    stream_key = self._stream_keys[feature_key]
+                    self._writer.add_frame(
+                        stream_key, 
+                        frame,
+                        time_s=time,
+                        # TODO FIXME do not hardcode this!!!!
+                        duration_s=1,
                     )
 
-    # TODO FIXME perf
-    def _compute_time_range(self):
+    @property
+    def _reader(self):
         if not isinstance(self._reader_or_writer, AVReader):
             # TODO
             raise NotImplementedError
-
-        reader = self._reader_or_writer
-
-        # TODO make readable
-        # TODO use public method of reader!!!!!
-        with reader._container_pool.open_shared() as container:
-            return Interval.enclose(*(
-                av_get_stream_time_range(
-                    reader._container_pool.streams[stream_key](container)
-                )
-                for stream_key in self._stream_keys.values()
-            ))
+        
+        return self._reader_or_writer
 
     def _compute_interval(
         self,
@@ -507,15 +453,17 @@ class MPDataset(
         duration: MPTimeLike | None = None,
         inclusive: tuple[bool, bool] = (True, False),
     ):
-        # TODO
-        if duration is None:
-            duration = float("+inf")
         if time is None:
-            # TODO 
-            time_range = self._compute_time_range()
+            time_range = self._reader.get_time_range(
+                self._stream_keys.values()
+            )
             time = time_range.begin
             # TODO
-            assert time is not None
+            assert time is not None        
+
+        if duration is None:
+            duration = float("+inf")
+
         return Interval(time, time + duration, inclusive=inclusive)
 
     def _iter_data(
@@ -524,11 +472,7 @@ class MPDataset(
         duration: MPTimeLike | None = None,
         inclusive: tuple[bool, bool] = (True, False),
     ):
-        if not isinstance(self._reader_or_writer, AVReader):
-            # TODO
-            raise NotImplementedError
-
-        reader = self._reader_or_writer
+        reader = self._reader
 
         # TODO perf
         metadata = self.metadata
@@ -548,7 +492,7 @@ class MPDataset(
                 frame, data_type=feature["type"]
             )
             assert not isinstance(feature_data, UnsupportedType)
-            feature_time = av_compute_frame_time(frame)
+            feature_time = av_compute_frame_pts_timestamp(frame)
             yield feature_key, (feature_time, feature_data)
 
     def get(
@@ -612,8 +556,8 @@ class MPDataset(
             assert _result is not None, "Impossible"
             yield _result
 
-    # TODO deprecate
-    @functools.cached_property
+    # TODO deprecate?
+    @cached_property
     def cache(self):
         return MPDatasetCacheContext(_dataset=self)
     

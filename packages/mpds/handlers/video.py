@@ -12,6 +12,7 @@ except ImportError:
     _PILImage = None
 
 
+# TODO allow av.VideoFrame, _PILImage, numpy.ndarray
 class MPImage:
     __slots__ = ["_av_frame"]
 
@@ -20,6 +21,7 @@ class MPImage:
 
     def __array__(self, dtype=None, copy=None):
         return numpy.array(
+            # TODO FIXME handle diff pixel formats!!!!!
             # TODO NOTE threads perf regression
             # TODO FIXME av>=17 defaults to multithread which causes perf regression; set to threads=1 by default as workaround
             self._av_frame.to_ndarray(format="rgb24", channel_last=True, threads=1),

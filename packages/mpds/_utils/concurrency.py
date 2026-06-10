@@ -14,7 +14,7 @@ class _End:
 
 
 def concurrent_iter(
-    factory: Callable[[], Iterable[_T]],
+    iterable: Iterable[_T],
     executor: concurrent.futures.ThreadPoolExecutor,
 ) -> Iterator[_T]:
     should_stop = threading.Event()
@@ -22,7 +22,6 @@ def concurrent_iter(
 
     def worker():
         try:
-            iterable = factory()
             iterator = iter(iterable)
             while not should_stop.is_set():
                 try:

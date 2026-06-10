@@ -16,7 +16,7 @@ class TestMPDataset:
         # TODO
         time_base = fractions.Fraction(1, 10)
 
-        return MPDataset.create(
+        with MPDataset.create(
             buffer,
             metadata={
                 "features": {
@@ -32,7 +32,8 @@ class TestMPDataset:
                 }
             },
             time_base=time_base,
-        )
+        ) as dataset:
+            yield dataset
     
     @pytest.fixture
     def datapoint(self):
@@ -47,55 +48,60 @@ class TestMPDataset:
 
     def test_add_duplicate(self, dataset: MPDataset, datapoint: dict):
         # TODO ensure error??
-        dataset.add(
-            time=0,
-            data=datapoint,
-        )
-        dataset.add(
-            time=0,
-            data=datapoint,
-        )
+        with dataset:
+            dataset.add(
+                time=0,
+                data=datapoint,
+            )
+            dataset.add(
+                time=0,
+                data=datapoint,
+            )
 
     # TODO FIXME
     @pytest.mark.skip(reason="not finalized yet")
     def test_add_out_of_order(self, dataset: MPDataset, datapoint: dict):
-        dataset.add(
-            time=10,
-            data=datapoint,
-        )
-        dataset.add(
-            time=0,
-            data=datapoint,
-        )
-
-    def test_add_missing(self, dataset: MPDataset, datapoint: dict):
-        dataset.add(
-            time=0,
-            data={
-                "sample_json": datapoint["sample_json"],
-            },
-        )
-        dataset.add(
-            time=1,
-            data=datapoint,
-        )
-
-    def test_add_inaccurate(self, dataset: MPDataset, datapoint: dict):
-        with pytest.warns():
+        with dataset:
             dataset.add(
-                time=fractions.Fraction(1, 3),
+                time=10,
+                data=datapoint,
+            )
+            dataset.add(
+                time=0,
                 data=datapoint,
             )
 
-    def test_add_extra(self, dataset: MPDataset, datapoint: dict):
-        with pytest.raises(Exception):
+    def test_add_missing(self, dataset: MPDataset, datapoint: dict):
+        with dataset:
             dataset.add(
                 time=0,
                 data={
-                    **datapoint,
-                    "todo": ...,
+                    "sample_json": datapoint["sample_json"],
                 },
             )
+            dataset.add(
+                time=1,
+                data=datapoint,
+            )
+
+    def test_add_inaccurate(self, dataset: MPDataset, datapoint: dict):
+        with pytest.warns():
+            with dataset:
+                dataset.add(
+                    time=fractions.Fraction(1, 3),
+                    data=datapoint,
+                )
+
+    def test_add_extra(self, dataset: MPDataset, datapoint: dict):
+        with dataset:
+            with pytest.raises(Exception):
+                dataset.add(
+                    time=0,
+                    data={
+                        **datapoint,
+                        "todo": ...,
+                    },
+                )
 
     # TODO FIXME not possible with default yuv format
     @pytest.mark.skip(reason="not finalized yet")

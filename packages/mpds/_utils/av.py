@@ -13,7 +13,9 @@ import collections
 import functools
 import threading
 import concurrent.futures
-from typing import Callable, Collection, TypeVar, Generic, Iterable
+import queue
+import dataclasses
+from typing import IO, Callable, Collection, TypeVar, Generic, Iterable
 
 import av
 import av.codec
@@ -23,8 +25,9 @@ import av.stream
 import av.frame
 import av.logging
 import more_itertools
+from mpds._utils.cache import cached_property
 from mpds._utils.interval import Interval
-from mpds._utils.queue import CompletionQueue
+from mpds._utils.queue import CompletionQueue, ClosableQueue, QueueClosed
 from mpds._utils.concurrency import concurrent_iter
 from mpds.device import mp_use_device
 
@@ -98,36 +101,10 @@ def av_ensure_codec_log_level(
                             )
 
 
-def av_is_frame_timed(frame: av.Packet | av.frame.Frame):
-    return (
-        frame.pts is not None
-    )
-
-
-def av_compute_frame_time(frame: av.Packet | av.frame.Frame):
+def av_compute_frame_pts_timestamp(frame: av.Packet | av.frame.Frame):
     assert frame.pts is not None, frame
     assert frame.time_base is not None, frame
     return frame.pts * frame.time_base
-
-
-# TODO NOTE inaccurate
-def av_compute_frame_duration(frame: av.Packet | av.frame.Frame):
-    assert frame.duration is not None, frame
-    assert frame.time_base is not None, frame
-    return frame.duration * frame.time_base
-
-
-def av_compute_stream_start_time(stream: av.stream.Stream):
-    assert stream.start_time is not None
-    assert stream.time_base is not None
-    return stream.start_time * stream.time_base
-
-
-def av_compute_stream_end_time(stream: av.stream.Stream):
-    assert stream.start_time is not None
-    assert stream.duration is not None
-    assert stream.time_base is not None
-    return (stream.start_time + stream.duration) * stream.time_base
 
 
 def av_get_stream_mappings(
@@ -153,337 +130,402 @@ def av_find_stream_by_key(
     return av_get_stream_mappings(container).get(stream_key, None)
 
 
-# TODO autoclose when __del__
+# TODO FIXME refactor; rm hardcoded thread_type
+# TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
+def _av_open_workaround_2276(resource, **options):
+    av.logging.set_level(None)
+    container = av.open(resource, **options)
+    for stream in container.streams:
+        # av_ensure_codec_log_level(stream)
+        # TODO rm !!!!!!!!!!!!!
+        if stream.codec_context is not None:
+            stream.codec_context.thread_type = "AUTO"
+            stream.codec_context.thread_count = 1                    
+            # stream.codec_context.thread_type = "SLICE"
+            # stream.codec_context.thread_count = os.cpu_count() or 1                    
+            # stream.codec_context.thread_type = "FRAME"
+            pass
+    return container
+
+
 class AVContainerPool(Generic[_AVContainerT]):
     # TODO typing
+
     def __init__(
-        self, 
-        # TODO allow factory
-        resource: ..., 
-        max_containers: int | None = None, 
+        self,
+        resource: str | IO | Callable[[], _AVContainerT],
+        max_containers: int | None = None,
+        # TODO be more explicit???
+        # av_options: dict = dict(),
         **options,
     ):
         match resource:
-            case str():
-                pass
+            case str() as _path:
+                def _container_factory():
+                    return _av_open_workaround_2276(_path, **options)
 
-            case io.BytesIO() as _bytes_io:
-                resource = lambda _bytes_io=_bytes_io: io.BytesIO(_bytes_io.getbuffer())
+            # TODO rm
+            # case io.BytesIO() as _bytes_io:
+            #     def _container_factory():
+            #         # TODO FIXME this creates a copy???
+            #         return _av_open_workaround_2276(
+            #             io.BytesIO(_bytes_io.getbuffer()),
+            #             **options,
+            #         )
 
-            case _:
-                # NOTE restrict to one container if resource is file like
+            case _user_container_factory if callable(resource):
+                def _container_factory():
+                    return _user_container_factory(**options)
+
+            case _ as _file:
+                # NOTE restrict to one container if resource is file-like
                 if max_containers is None:
                     max_containers = 1
                 if max_containers > 1:
                     raise ValueError(
                         "File-like resource does not support concurrent access. "
                         "max_containers must be 1 or None."
-                    )        
+                    )
 
-        def _container_factory(resource=resource, options=options):
-            match resource:
-                case _resource_factory if callable(resource):
-                    resource = _resource_factory()
-            # TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
-            av.logging.set_level(None)
-            container = av.open(resource, **options)
-            for stream in container.streams:
-                # av_ensure_codec_log_level(stream)
-                # TODO rm !!!!!!!!!!!!!
-                if stream.codec_context is not None:
-                    stream.codec_context.thread_type = "AUTO"
-                    stream.codec_context.thread_count = 1                    
-                    # stream.codec_context.thread_type = "SLICE"
-                    # stream.codec_context.thread_count = os.cpu_count() or 1                    
-                    # stream.codec_context.thread_type = "FRAME"
-                    pass
-            return container
-        
+                def _container_factory():
+                    return _av_open_workaround_2276(_file, **options)
+
         self._container_factory = _container_factory
 
         self._semaphore = (
-            threading.BoundedSemaphore(max_containers) 
-            if max_containers is not None else 
+            threading.BoundedSemaphore(max_containers)
+            if max_containers is not None else
             contextlib.nullcontext()
         )
+
+        self._pool_state_changed = threading.Condition()
+        self._closed = False
+
         self._containers_unused = list[_AVContainerT]()
-        self._containers_in_use = set[_AVContainerT]()
+        self._container_refs: dict[_AVContainerT, int] = {}
 
-    # TODO deprecate
-    # TODO FIXME investigate lock contention of cached_property
-    # @functools.cached_property
-    @property
-    # TODO FIXME functools.cache prevents gc
-    # @functools.cache
-    def streams(self):
-        result = dict[int, Callable[[_AVContainerT], av.stream.Stream]]()
+    def __enter__(self):
+        return self
 
-        with self.open_shared() as av_container:
-            stream_keys = av_get_stream_mappings(av_container).keys()
-        for stream_key in stream_keys:
-            def _stream_getter(
-                container: _AVContainerT,
-                stream_key: int = stream_key,
-            ):
-                stream_mappings = av_get_stream_mappings(container)
-                return stream_mappings[stream_key]
-            result[stream_key] = _stream_getter
+    def __exit__(self, *_):
+        self.close()
 
-        return result
+    def __del__(self):
+        self.close()
+
+    def _borrow_container(self, *, shared: bool) -> _AVContainerT:
+        with self._pool_state_changed:
+            if self._closed:
+                raise RuntimeError(f"{self!r}: container pool closed")
+
+            if len(self._containers_unused) > 0:
+                container = self._containers_unused.pop()
+            elif shared and len(self._container_refs) > 0:
+                container = next(iter(self._container_refs))
+            else:
+                container = self._container_factory()
+
+            self._container_refs[container] = self._container_refs.get(container, 0) + 1
+            return container
+
+    def _return_container(self, container: _AVContainerT) -> None:
+        with self._pool_state_changed:
+            ref_count = self._container_refs[container] - 1
+
+            if ref_count > 0:
+                self._container_refs[container] = ref_count
+            else:
+                del self._container_refs[container]
+                self._containers_unused.append(container)
+                self._pool_state_changed.notify_all()
 
     @contextlib.contextmanager
     def open(self):
         with self._semaphore:
-            # TODO auto cleanup
-            # TODO FIXME prevent oom unbounded growth!!!!
-            # TODO wait if no free slots
-            if len(self._containers_unused) == 0:
-                self._containers_unused.append(
-                    self._container_factory()
-                )
-            container = self._containers_unused.pop()
-            self._containers_in_use.add(container)
-            # print("TODO rm a", self._semaphore)
+            container = self._borrow_container(shared=False)
             try:
                 yield container
             finally:
-                # print("TODO rm", self._semaphore)
-                self._containers_in_use.discard(container)
-                self._containers_unused.append(container)
+                self._return_container(container)
 
     @contextlib.contextmanager
     def open_shared(self):
-        containers_available = itertools.chain(
-            self._containers_unused,
-            self._containers_in_use,
-        )
+        container = self._borrow_container(shared=True)
+        try:
+            yield container
+        finally:
+            self._return_container(container)
 
-        container = next(containers_available, None)
-        if container is None:
-            container = self._container_factory()
-            self._containers_unused.append(container)
-
-        yield container
-    
     def close(self):
-        # TODO FIXME containers do not autoclose so do it here
-        # raise NotImplementedError
-        ...
+        with self._pool_state_changed:
+            if self._closed:
+                return
+
+            self._closed = True
+
+            while len(self._container_refs) > 0:
+                self._pool_state_changed.wait()
+
+            containers = self._containers_unused
+            self._containers_unused = []
+
+        for container in containers:
+            container.close()
 
 
-def av_is_video_format_equal(format0: av.VideoFormat, format1: av.VideoFormat):
-    return all(
-        (
-            format0.name == format1.name,
-            format0.width == format1.width,
-            format0.height == format1.height,
-        )
-    )
+def av_set_frame_timestamps(
+    frame: av.frame.Frame | av.Packet,
+    pts_s: AVTimeLike | None = None,
+    dts_s: AVTimeLike | None = None,
+    duration_s: AVTimeLike | None = None,
+):
+    def _compute_pts(
+        time: AVTimeLike,
+        time_base: AVTimeLike,
+    ):
+        pts = time / time_base
+        if not float(pts).is_integer():
+            warnings.warn(
+                f"Time {time} not divisible by time base {time_base}, "
+                f"timing accuracy may suffer: {pts}"
+            )
+        return int(round(pts))    
+
+    assert frame.time_base is not None, f"Frame ({frame!r}) MUST have a time base"
+
+    if pts_s is not None:
+        frame.pts = _compute_pts(pts_s, frame.time_base)
+
+    if dts_s is not None:
+        frame.dts = _compute_pts(dts_s, frame.time_base)
+
+    if duration_s is not None:
+        frame.duration = _compute_pts(duration_s, frame.time_base)
+
+    return frame
 
 
-# TODO context mgmt
 class AVWriter:
+    default_executor = concurrent.futures.ThreadPoolExecutor()
+
+    # TODO allow custom executor
     @classmethod
-    def create(
+    def open(
         cls,
-        resource: ..., 
+        resource: str | IO | Callable[[], av.container.OutputContainer], 
         **options,
     ):
-        container = av.open(
-            resource,
+        container_pool = AVContainerPool[av.container.OutputContainer](
+            resource=resource, 
+            max_containers=1, 
             mode="w",
             **options,
         )
-        return cls(container, container_is_configurable=True, autoclose=True)
+        return cls(
+            container_pool, 
+            container_pool_autoclose=True,
+        )
 
     def __init__(
         self, 
-        container: av.container.OutputContainer,
-        container_is_configurable: bool | None = None,
-        autoclose: bool = False,
+        container_pool: AVContainerPool[av.container.OutputContainer],
+        container_pool_autoclose: bool = False,
+        executor: concurrent.futures.ThreadPoolExecutor = default_executor,
     ):
-        self._container = container
-        self.__container_is_configurable = container_is_configurable
-        self._autoclose = autoclose
+        self.container_init_callback: Callable[[av.container.OutputContainer], None] | None = None
+        self.stream_init_callback: Callable[[av.stream.Stream, av.frame.Frame | av.Packet], None] | None = None
 
-    @property
-    def _container_is_configurable(self):
-        # TODO read from container
-        # TODO seealso: https://github.com/PyAV-Org/PyAV/issues/2254
-        if self.__container_is_configurable is None:
-            return True
-        return self.__container_is_configurable
-    
-    def _mux_frame_group(
-        self,
-        frame_group: dict[av.stream.Stream, av.Packet | av.frame.Frame],
-    ):
-        container = self._container
-        for stream, packet_or_frame in frame_group.items():
-            # TODO read from container instead
-            self.__container_is_configurable = False
-            match packet_or_frame:
-                case av.Packet() as _packet:
-                    _packet.stream = stream
-                    container.mux(_packet)
-                case av.VideoFrame() as _frame:
-                    assert isinstance(stream, av.VideoStream), stream
-                    # TODO FIXME threads, again
-                    _frame_compat = _frame.reformat(format=stream.format, threads=1)
-                    container.mux(stream.encode(_frame_compat))                    
-                case av.AudioFrame() as _frame:
-                    assert isinstance(stream, av.AudioStream), stream
-                    container.mux(stream.encode(_frame))
+        self._config_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream], av.frame.Frame | av.Packet]]] = ClosableQueue()
+        self._mux_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream], av.frame.Frame | av.Packet]]] = ClosableQueue()
 
-    # TODO FIXME delegate to external callback - e.g. VideoHandler .init_stream .configure_stream
-    def _configure_stream_from_template(
-        self,
-        stream: av.stream.Stream,
-        sample_frame: av.Packet | av.frame.Frame,
-    ):
-        match stream:
-            case av.VideoStream():
-                assert isinstance(sample_frame, av.VideoFrame)
-                if av_is_video_format_equal(
-                    stream.format, sample_frame.format
-                ):
-                    return
-                stream.format = av.VideoFormat(
-                    name=stream.format.name,
-                    width=sample_frame.width,
-                    height=sample_frame.height,
-                )
-                if stream.codec.video_formats is None:
-                    return
-                # TODO FIXME make optional
-                if False:
-                    format_best, _ = av.codec.find_best_pix_fmt_of_list(
-                        stream.codec.video_formats,
-                        # TODO FIXME make overridable via config
-                        src_pix_fmt=sample_frame.format,
-                        # TODO FIXME check this
-                        has_alpha=False,
-                    )
-                    if format_best is None:
-                        raise NotImplementedError("TODO")
-                    # NOTE width and height are not filled by find_best_pix_fmt_of_list
-                    stream.format = av.VideoFormat(
-                        # TODO FIXME make optional
-                        name=format_best.name,
-                        width=sample_frame.width,
-                        height=sample_frame.height,
-                    )
-                    # TODO logging
+        self._container_pool = container_pool
+        self._container_pool_autoclose = container_pool_autoclose
 
-            case av.AudioStream():
+        def _worker():
+            with self._container_pool.open() as container:
+                if self.container_init_callback is not None:
+                    self.container_init_callback(container)
+
                 # TODO
-                pass
+                stream_mappings = av_get_stream_mappings(container)
+                _configured_streams = set[av.stream.Stream]()
+
+                while True:
+                    if _configured_streams == set(container.streams):
+                        self._config_queue.close(immediate=True)
+                        break
+
+                    try:
+                        stream_key, frame_factory = self._config_queue.get()
+                    except QueueClosed:
+                        break
+                    stream = stream_mappings[stream_key]
+                    if self.stream_init_callback is not None:
+                        self.stream_init_callback(stream, frame_factory(stream))
+
+                    _configured_streams.add(stream)
+
+                while True:
+                    try:
+                        stream_key, frame_factory = self._mux_queue.get()
+                    except QueueClosed:
+                        # TODO FIXME drain before closing
+                        break
+
+                    stream = stream_mappings[stream_key]
+                    frame = frame_factory(stream)
+
+                    match frame:
+                        case av.Packet() as _packet:
+                            _packet.stream = stream
+                            container.mux(_packet)
+
+                        case av.VideoFrame() as _vframe:
+                            assert isinstance(stream, av.VideoStream), stream
+                            # TODO FIXME threads, again
+                            _frame_compat = _vframe.reformat(format=stream.format, threads=1)
+                            container.mux(stream.encode(_frame_compat))
+                            
+                        case av.AudioFrame() as _aframe:
+                            assert isinstance(stream, av.AudioStream), stream
+                            container.mux(stream.encode(_aframe))
+
+                        case _ as _unknown:
+                            raise ValueError(f"Unknown frame type: {type(_unknown)}")
+
+                # TODO does this belong here??
+                for stream in container.streams:
+                    match stream:
+                        case av.VideoStream() | av.AudioStream():
+                            container.mux(stream.encode())
+
+        self._worker = _worker
+        self._executor = executor
+
+    def __enter__(self):
+        return self
     
-    @functools.cached_property
-    def _pending_frame_groups(self):
-        return CompletionQueue[
-            AVTimeLike, 
-            dict[av.stream.Stream, av.Packet | av.frame.Frame]
-        ](default_factory=dict)
-    
+    def __exit__(self, *_):
+        self.close()
+
+    @cached_property
+    def _worker_future(self):
+        return self._executor.submit(self._worker)
+
+    # TODO better way to handle this?
+    def _ensure_worker(self):
+        self._worker_future.running()
+
     @property
     def metadata(self):
-        return self._container.metadata
-
-    def push(
-        self,
-        stream: av.stream.Stream,
-        packet_or_frame: av.Packet | av.frame.Frame,
-        autocommit: bool = True,
-    ):
-        assert packet_or_frame.pts is not None, packet_or_frame
-        assert packet_or_frame.time_base is not None, packet_or_frame
-        self._pending_frame_groups[
-            packet_or_frame.pts
-            * packet_or_frame.time_base        
-        ][stream] = packet_or_frame
-        if autocommit:
-            self.commit()
-
-    def commit(self):
-        def _done_func(
-            _frame_time: AVTimeLike, 
-            _frame_group: dict[av.stream.Stream, av.Packet | av.frame.Frame],
-        ):
-            return _frame_group.keys() == set(self._container.streams)
+        with self._container_pool.open_shared() as container:
+            return container.metadata
+    
+    @property
+    def stream_keys(self):
+        with self._container_pool.open_shared() as container:
+            return av_get_stream_mappings(container=container).keys()
         
-        while len(self._pending_frame_groups) > 0:
-            _result = self._pending_frame_groups.pop(done_func=_done_func)
-            if _result is None:
-                break
-            _, _frame_group = _result
-            if self._container_is_configurable:
-                for _stream, _packet_or_frame in _frame_group.items():
-                    self._configure_stream_from_template(
-                        stream=_stream,
-                        sample_frame=_packet_or_frame,
+    def start(self):
+        self._ensure_worker()
+
+    # TODO refactor: implement this
+    def add_stream(
+        self, 
+        stream_key: int | None = None,
+    ):
+        if stream_key is None:
+            raise NotImplementedError
+        raise NotImplementedError
+
+    def add_frame(
+        self,
+        stream_key: int,
+        frame: av.frame.Frame | av.Packet,
+        time_s: AVTimeLike | None = None,
+        duration_s: AVTimeLike | None = None,
+    ):
+        def _frame_factory(
+            stream: av.stream.Stream
+        ):
+            match frame:
+                case av.Packet() as _packet:
+                    assert stream.time_base is not None
+                    _packet.time_base = stream.time_base
+                    return av_set_frame_timestamps(
+                        _packet,
+                        pts_s=time_s,
+                        # TODO better way to handle this?
+                        # NOTE dts must be specified or else deprecation warnings may result
+                        dts_s=time_s,
+                        duration_s=duration_s,
                     )
-            self._mux_frame_group(_frame_group)
+
+                case av.frame.Frame() as _frame:
+                    _frame.time_base = stream.codec_context.time_base
+                    return av_set_frame_timestamps(
+                        _frame,
+                        pts_s=time_s,
+                        duration_s=duration_s,
+                    )
+                
+            raise ValueError(f"Unknown frame type: {type(frame)}")
+
+        self.start()
+        try:
+            if not self._config_queue.is_closed:
+                self._config_queue.put((stream_key, _frame_factory))
+        except QueueClosed:
+            pass
+        self._mux_queue.put((stream_key, _frame_factory))
 
     def close(self):
-        while len(self._pending_frame_groups) > 0:
-            _result = self._pending_frame_groups.pop()
-            assert _result is not None, "Impossible"
-            _, _frame_group = _result
-            self._mux_frame_group(_frame_group)
+        self._config_queue.close(immediate=False)
+        self._mux_queue.close(immediate=False)
 
-        # TODO does this belong here??
-        for stream in self._container.streams:
-            match stream:
-                case av.VideoStream() | av.AudioStream():
-                    self._container.mux(stream.encode())
-                case av.stream.DataStream():
-                    continue
+        if self._container_pool_autoclose:
+            self._container_pool.close()
 
-        if not self._autoclose:
-            return
-        
-        self._container.close()
+        self._worker_future.result()
 
 
-def av_decode_packet(
-    packet: av.Packet,
-    _retry_interval_secs: float | None = 0.1,
-    _retry_interval_secs_max: float = 1.0,
-):
-    _retry_num_attempts: int = 0
-    while True:
-        try:
-            return packet.decode()
-        except av.error.BlockingIOError as error:
-            warnings.warn(
-                f"Packet decoding not available, retrying: {error}"
-            )
-            # TODO
-            # is_debug = logger.isEnabledFor(logging.DEBUG)
-            # if is_debug:
-            #     logging.debug(
-            #         f"{packet}: "
-            #         f"Packet decoding not available, retrying attempt {_retry_num_attempts}",
-            #         exc_info=is_debug,
-            #     )
-            if _retry_interval_secs is not None:
-                time.sleep(
-                    min(
-                        _retry_interval_secs * _retry_num_attempts,
-                        _retry_interval_secs_max,
-                    )
-                )
-            _retry_num_attempts += 1
-            continue
-        except av.error.EOFError:
-            return []
-        
-
-def av_iter_frames(
+def av_container_iter_frames(
     container: av.container.InputContainer,
     streams: Iterable[av.stream.Stream] | None = None,
 ):
+    def _decode_until_success(
+        packet: av.Packet,
+        _retry_interval_secs: float | None = 0.1,
+        _retry_interval_secs_max: float = 1.0,
+    ):
+        _retry_num_attempts: int = 0
+        while True:
+            try:
+                return packet.decode()
+            except av.error.BlockingIOError as error:
+                warnings.warn(
+                    f"Packet decoding not available, retrying: {error}"
+                )
+                # TODO
+                # is_debug = logger.isEnabledFor(logging.DEBUG)
+                # if is_debug:
+                #     logging.debug(
+                #         f"{packet}: "
+                #         f"Packet decoding not available, retrying attempt {_retry_num_attempts}",
+                #         exc_info=is_debug,
+                #     )
+                if _retry_interval_secs is not None:
+                    time.sleep(
+                        min(
+                            _retry_interval_secs * _retry_num_attempts,
+                            _retry_interval_secs_max,
+                        )
+                    )
+                _retry_num_attempts += 1
+                continue
+            except av.error.EOFError:
+                return []    
+
     if streams is None:
         streams = container.streams
 
@@ -494,7 +536,7 @@ def av_iter_frames(
             continue
         match stream:
             case av.VideoStream() | av.AudioStream():         
-                for frame in av_decode_packet(packet):
+                for frame in _decode_until_success(packet):
                     assert isinstance(frame, (av.VideoFrame, av.AudioFrame)), frame
                     yield stream, frame
             case av.stream.DataStream():
@@ -532,7 +574,6 @@ def av_seek_and_decode_stream_since_pts(
     pts_normalized = None
     seek_pts_offset = 0
 
-    # TODO
     assert stream.start_time is not None
     pts_normalized = max(pts, stream.start_time)
 
@@ -548,7 +589,7 @@ def av_seek_and_decode_stream_since_pts(
         )
 
         is_first_frame_seen = False
-        for _, frame in av_iter_frames(
+        for _, frame in av_container_iter_frames(
             container,
             streams=[stream],
         ):
@@ -596,10 +637,6 @@ def av_seek_and_decode_stream_in_pts_range(
     stream: av.stream.Stream,
     pts_range: Interval,
 ):
-    # TODO better way to handle this? raise key error?? default=...?
-    # if stream_key not in container.streams.keys():
-    #     return
-
     def _iter_frames():
         for frame in av_seek_and_decode_stream_since_pts(
             container=container,
@@ -637,54 +674,6 @@ def av_seek_and_decode_stream_in_pts_range(
         yield frame_curr
 
 
-# TODO better name
-# TODO return futures 
-def av_container_pool_iter_frames(
-    container_pool: AVContainerPool[av.container.InputContainer],
-    time_range: Interval,
-    stream_keys: Collection[int] | None = None,
-    executor: concurrent.futures.ThreadPoolExecutor | None = None,
-):
-    # TODO remove dep on streams
-    if stream_keys is None:
-        stream_keys = container_pool.streams.keys()
-
-    def _iter_frames(stream_key: int):
-        with container_pool.open() as container:
-            stream = av_find_stream_by_key(container, stream_key=stream_key)
-            # TODO better way to handle this??
-            if stream is None:
-                return
-            assert stream.time_base is not None
-            # TODO round to int?
-            pts_range = Interval(
-                begin=time_range.begin / stream.time_base,
-                end=time_range.end / stream.time_base,
-                inclusive=time_range.inclusive,
-            )
-            for frame in av_seek_and_decode_stream_in_pts_range(
-                container, 
-                stream=stream,
-                pts_range=pts_range,
-            ):
-                yield stream_key, frame
-    
-    if executor is None:
-        executor = concurrent.futures.ThreadPoolExecutor()
-
-    yield from more_itertools.interleave_longest(*(
-        # NOTE concurrency is required for interleaving 
-        # because _iter_frames may lock to obtain exclusive access
-        concurrent_iter(
-            lambda stream_key=stream_key: 
-                _iter_frames(stream_key), 
-            executor=executor,
-        )
-        for stream_key in stream_keys
-    ))
-
-
-# TODO context mgmt
 class AVReader:
     default_executor = concurrent.futures.ThreadPoolExecutor()
 
@@ -692,7 +681,7 @@ class AVReader:
     @classmethod
     def open(
         cls,
-        resource: ..., 
+        resource: str | IO | Callable[[], av.container.InputContainer], 
         max_containers: int | None = None, 
         **options,
     ):
@@ -714,24 +703,66 @@ class AVReader:
         self._executor = executor
         self._autoclose = autoclose
 
-    # TODO FIXME perf: cache?
-    @property
+        self._get_time_range_per_stream = functools.cache(self._get_time_range_per_stream)
+
+    def __enter__(self):
+        return self
+    
+    def __exit__(self, *_):
+        self.close()
+
+    @cached_property
     def metadata(self):
         with self._container_pool.open_shared() as container:
             return container.metadata
     
-    # TODO FIXME perf: cache?
-    @property
+    @cached_property
     def stream_keys(self):
         with self._container_pool.open_shared() as container:
             return av_get_stream_mappings(container=container).keys()
-    
+
+    def _get_time_range_per_stream(self, stream_key: int):
+        with self._container_pool.open_shared() as container:
+            stream = av_find_stream_by_key(container, stream_key)
+            if stream is None:
+                # TODO msg
+                raise ValueError()
+            return av_get_stream_time_range(stream)
+
     def get_time_range(
-        self,
+        self, 
         stream_keys: Collection[int] | None = None,
     ):
-        # TODO
-        raise NotImplementedError
+        if stream_keys is None:
+            stream_keys = self.stream_keys
+        return Interval.enclose(*(
+            self._get_time_range_per_stream(stream_key)
+            for stream_key in stream_keys
+        ))
+    
+    def _iter_frames_per_stream(
+        self, 
+        stream_key: int,
+        time_range: Interval,
+    ):
+        with self._container_pool.open() as container:
+            stream = av_find_stream_by_key(container, stream_key=stream_key)
+            # TODO better way to handle this??
+            if stream is None:
+                return
+            assert stream.time_base is not None
+            # TODO round to int?
+            pts_range = Interval(
+                begin=time_range.begin / stream.time_base,
+                end=time_range.end / stream.time_base,
+                inclusive=time_range.inclusive,
+            )
+            for frame in av_seek_and_decode_stream_in_pts_range(
+                container, 
+                stream=stream,
+                pts_range=pts_range,
+            ):
+                yield stream_key, frame
 
     def iter_frames(
         self,
@@ -741,12 +772,22 @@ class AVReader:
         # TODO FIXME
         if time_range is None:
             raise NotImplementedError
-        yield from av_container_pool_iter_frames(
-            container_pool=self._container_pool,
-            stream_keys=stream_keys,
-            time_range=time_range,
-            executor=self._executor,
-        )
+        
+        if stream_keys is None:
+            stream_keys = self.stream_keys
+
+        yield from more_itertools.interleave_longest(*(
+            # NOTE concurrency is required for interleaving 
+            # because _iter_frames may block to obtain exclusive access
+            concurrent_iter(
+                self._iter_frames_per_stream(
+                    stream_key, 
+                    time_range=time_range,
+                ), 
+                executor=self._executor,
+            )
+            for stream_key in stream_keys
+        ))
 
     def close(self):
         if not self._autoclose:

@@ -12,12 +12,6 @@ except ImportError:  # Python > 3.10
 from mpds.handlers.base import ProtoMPHandler
 
 
-mp_std_version = "1.0.0"
-r"""
-TODO doc
-"""
-
-
 MPTimeLike = int | float | fractions.Fraction
 r"""
 All types that can represent time in seconds.
@@ -228,6 +222,7 @@ class ProtoMPDataset(Generic[MPFeatureKeyT, MPFeatureDataT], abc.ABC):
         self,
         data: dict[MPFeatureKeyT, MPFeatureDataT],
         time: MPTimeLike | None = None,
+        duration: MPTimeLike | None = None,
     ) -> None:
         r"""
         Add one frame or sample group to the dataset.
@@ -237,6 +232,9 @@ class ProtoMPDataset(Generic[MPFeatureKeyT, MPFeatureDataT], abc.ABC):
         :param time:
             Timestamp of the added data in seconds. If unspecified, the
             implementation may infer or assign the timestamp.
+        :param duration:
+            Duration of the added data in seconds. If unspecified, the
+            implementation may infer or assign the duration.
         :raises NotImplementedError:
             If the dataset does not support writing.
         """

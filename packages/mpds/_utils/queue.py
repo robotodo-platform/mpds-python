@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
+import threading
+import collections
 import queue
 from typing import Callable, Generic, TypeVar
 
@@ -142,3 +144,54 @@ class CompletionQueue(Generic[_KeyT, _ValueT]):
 
         self._frames_by_time.popitem(0)
         return earliest_time, earliest_item
+
+
+_T = TypeVar("_T")
+
+
+class QueueClosed(Exception):
+    pass
+
+
+class ClosableQueue(Generic[_T]):
+    __slots__ = ("_items", "_condition", "_closed")
+
+    def __init__(self) -> None:
+        self._items: collections.deque[_T] = collections.deque()
+        self._condition = threading.Condition()
+        self._closed = False
+
+    @property
+    def is_closed(self) -> bool:
+        return self._closed
+
+    def put(self, item: _T) -> None:
+        with self._condition:
+            if self._closed:
+                raise QueueClosed()
+
+            self._items.append(item)
+            self._condition.notify()
+
+    def get(self) -> _T:
+        with self._condition:
+            while not self._items:
+                if self._closed:
+                    raise QueueClosed()
+
+                self._condition.wait()
+
+            return self._items.popleft()
+
+    def close(self, immediate: bool = False) -> None:
+        with self._condition:
+            if immediate:
+                self._items.clear()
+
+            if self._closed:
+                if immediate:
+                    self._condition.notify_all()
+                return
+
+            self._closed = True
+            self._condition.notify_all()
