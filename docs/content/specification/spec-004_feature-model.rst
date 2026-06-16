@@ -222,6 +222,18 @@ A conforming implementation:
 4.7.1. Image
 ~~~~~~~~~~~~
 
+``video/av1``
+  AV1 video format.
+
+  Parameters:
+
+  ``crf=<value:int>`` (Optional)
+    ``crf`` specifies an integer CRF (constant-rate-factor) setting used by the
+    encoder.
+
+``video/ffv1``
+  FFV1 video format.    
+
 ``video/h264``
   H.264 / AVC video format.
 
@@ -250,18 +262,6 @@ A conforming implementation:
     * When ``lossless=false``, the encoded representation MAY be lossy.
     * If ``lossless`` is omitted, the encoded representation MAY be lossy
       or lossless as deemed appropriate by the implementation.
-
-``video/ffv1``
-  FFV1 video format.
-
-``video/av1``
-  AV1 video format.
-
-  Parameters:
-
-  ``crf=<value:int>`` (Optional)
-    ``crf`` specifies an integer CRF (constant-rate-factor) setting used by the
-    encoder.
 
 4.7.2. Tensor
 ~~~~~~~~~~~~~

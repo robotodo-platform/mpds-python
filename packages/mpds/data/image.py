@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import enum
+import abc
+from typing import Any
+
+# TODO
+import numpy
+import numpy.typing
+
+try:
+    import PIL.Image
+    _PILImage = PIL.Image.Image
+except ImportError:
+    _PILImage = None
+
+
+class MPImageMode(str, enum.Enum):
+    RGB = "RGB"
+    L = "L"
+
+
+class ProtoMPImage(abc.ABC):
+    @property
+    @abc.abstractmethod
+    def mode(self) -> MPImageMode:
+        ...
+
+    # TODO mv ProtoMPTensor?
+    @property
+    @abc.abstractmethod
+    def shape(self) -> tuple[int, ...]:
+        ...
+
+    # TODO mv ProtoMPTensor?
+    @property
+    @abc.abstractmethod
+    def dtype(self) -> numpy.dtype:
+        ...
+
+    # TODO mv ProtoMPTensor?
+    @abc.abstractmethod
+    def __array__(self, dtype=None, copy=None):
+        ...
+
+
+class MPImage(ProtoMPImage):
+    __slots__ = ("_data", "_mode")
+
+    def __init__(
+        self, 
+        data: ProtoMPImage | numpy.typing.ArrayLike | Any,
+        mode: MPImageMode | None = None,
+    ):
+        match data:
+            case ProtoMPImage() as image:
+                data = numpy.asarray(image)
+                mode = image.mode
+
+            case image if _PILImage is not None and isinstance(data, _PILImage):
+                assert isinstance(image, _PILImage)
+                # TODO better way to handle this
+                data = numpy.asarray(image)
+                assert mode is None
+                match image.mode:
+                    case "L":
+                        mode = MPImageMode.L
+                    case "RGB":
+                        mode = MPImageMode.RGB
+                    case _unknown:
+                        raise NotImplementedError("Unsupported format", _unknown)
+
+        self._data = data
+        self._mode = mode
+
+    @property
+    def shape(self):
+        # TODO refactor: DO NOT do this for arrays outside cpu
+        array = numpy.asarray(self._data)
+
+        return array.shape
+
+    @property
+    def dtype(self):
+        # TODO refactor: DO NOT do this for arrays outside cpu
+        array = numpy.asarray(self._data)
+
+        return array.dtype
+
+    @property
+    def mode(self):
+        if self._mode is not None:
+            return self._mode
+        
+        # TODO refactor: DO NOT do this for arrays outside cpu
+        array = numpy.asarray(self._data)
+
+        match array.shape:
+            case (_, _, 1):
+                return MPImageMode.L
+            case (_, _, 3):
+                return MPImageMode.RGB
+            
+        raise ValueError(f"Array does not have a inferable mode, check shape ({array.shape})?", array)
+    
+    def __array__(self, dtype=None, copy=None):
+        return numpy.array(
+            self._data,
+            dtype=dtype,
+            copy=copy if copy is not None else True,
+        )

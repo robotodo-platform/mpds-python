@@ -15,6 +15,7 @@ import threading
 import concurrent.futures
 import queue
 import dataclasses
+import enum
 from typing import IO, Callable, Collection, TypeVar, Generic, Iterable
 
 import av
@@ -130,12 +131,54 @@ def av_find_stream_by_key(
     return av_get_stream_mappings(container).get(stream_key, None)
 
 
+# NOTE seealso: https://github.com/PyAV-Org/PyAV/issues/2307
+class AVInterpolation(enum.IntFlag):
+    # behavior flags
+    STRICT = 1 << 11
+    PRINT_INFO = 1 << 12
+    FULL_CHR_H_INT = 1 << 13
+    FULL_CHR_H_INP = 1 << 14
+    ACCURATE_RND = 1 << 18
+    BITEXACT = 1 << 19
+    UNSTABLE = 1 << 20
+
+    # deprecated flags
+    DIRECT_BGR = 1 << 15
+    ERROR_DIFFUSION = 1 << 23
+
+    # scaler selection; only one should be active
+    FAST_BILINEAR = 1 << 0
+    BILINEAR = 1 << 1
+    BICUBIC = 1 << 2
+    X = 1 << 3
+    POINT = 1 << 4
+    AREA = 1 << 5
+    BICUBLIN = 1 << 6
+    GAUSS = 1 << 7
+    SINC = 1 << 8
+    LANCZOS = 1 << 9
+    SPLINE = 1 << 10
+
+
+# NOTE seealso: https://github.com/PyAV-Org/PyAV/issues/2300
+class AVFormatLoss(enum.IntFlag):
+    RESOLUTION = 0x0001          # FF_LOSS_RESOLUTION
+    DEPTH = 0x0002               # FF_LOSS_DEPTH
+    COLORSPACE = 0x0004          # FF_LOSS_COLORSPACE
+    ALPHA = 0x0008               # FF_LOSS_ALPHA
+    COLORQUANT = 0x0010          # FF_LOSS_COLORQUANT
+    CHROMA = 0x0020              # FF_LOSS_CHROMA
+    EXCESS_RESOLUTION = 0x0040   # FF_LOSS_EXCESS_RESOLUTION
+    EXCESS_DEPTH = 0x0080        # FF_LOSS_EXCESS_DEPTH
+
+
 # TODO FIXME refactor; rm hardcoded thread_type
-# TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
 def _av_open_workaround_2276(resource, **options):
+    # TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
     av.logging.set_level(None)
     container = av.open(resource, **options)
     for stream in container.streams:
+        # TODO rm
         # av_ensure_codec_log_level(stream)
         # TODO rm !!!!!!!!!!!!!
         if stream.codec_context is not None:
@@ -332,8 +375,12 @@ class AVWriter:
         container_pool_autoclose: bool = False,
         executor: concurrent.futures.ThreadPoolExecutor = default_executor,
     ):
+        # TODO
+        # self._should_start_muxing = threading.Event()
+
         self.container_init_callback: Callable[[av.container.OutputContainer], None] | None = None
-        self.stream_init_callback: Callable[[av.stream.Stream, av.frame.Frame | av.Packet], None] | None = None
+        self.stream_init_callback: Callable[[av.stream.Stream, av.frame.Frame | av.Packet | None], bool] | None = None
+        self.container_start_muxing_callback: Callable[[av.container.OutputContainer], None] | None = None
 
         self._config_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream], av.frame.Frame | av.Packet]]] = ClosableQueue()
         self._mux_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream], av.frame.Frame | av.Packet]]] = ClosableQueue()
@@ -348,28 +395,38 @@ class AVWriter:
 
                 # TODO
                 stream_mappings = av_get_stream_mappings(container)
-                _configured_streams = set[av.stream.Stream]()
 
+                streams_to_configure = set[av.stream.Stream](stream_mappings.values())
+                for stream in list(streams_to_configure):
+                    if self.stream_init_callback is not None:
+                        if self.stream_init_callback(stream, None):
+                            streams_to_configure.discard(stream)
+                        
                 while True:
-                    if _configured_streams == set(container.streams):
+                    # TODO warn when streams not configured after n frames?
+
+                    if len(streams_to_configure) == 0:
                         self._config_queue.close(immediate=True)
-                        break
 
                     try:
                         stream_key, frame_factory = self._config_queue.get()
                     except QueueClosed:
                         break
-                    stream = stream_mappings[stream_key]
-                    if self.stream_init_callback is not None:
-                        self.stream_init_callback(stream, frame_factory(stream))
 
-                    _configured_streams.add(stream)
+                    stream = stream_mappings[stream_key]
+                    if stream not in streams_to_configure:
+                        continue
+                    if self.stream_init_callback is not None:
+                        if self.stream_init_callback(stream, frame_factory(stream)):
+                            streams_to_configure.discard(stream)
+
+                if self.container_start_muxing_callback is not None:
+                    self.container_start_muxing_callback(container)
 
                 while True:
                     try:
                         stream_key, frame_factory = self._mux_queue.get()
                     except QueueClosed:
-                        # TODO FIXME drain before closing
                         break
 
                     stream = stream_mappings[stream_key]
@@ -382,8 +439,15 @@ class AVWriter:
 
                         case av.VideoFrame() as _vframe:
                             assert isinstance(stream, av.VideoStream), stream
+                            # TODO warn when loss
+                            # TODO interpolation flags: bitexact
                             # TODO FIXME threads, again
-                            _frame_compat = _vframe.reformat(format=stream.format, threads=1)
+                            _frame_compat = _vframe.reformat(
+                                format=stream.format, 
+                                # TODO enable only when lossless??
+                                # interpolation=AVInterpolation.BITEXACT | AVInterpolation.ACCURATE_RND | AVInterpolation.FULL_CHR_H_INT | AVInterpolation.FULL_CHR_H_INP,
+                                threads=1,
+                            )
                             container.mux(stream.encode(_frame_compat))
                             
                         case av.AudioFrame() as _aframe:
@@ -416,6 +480,7 @@ class AVWriter:
     def _ensure_worker(self):
         self._worker_future.running()
 
+    # TODO better lifecycle mgmt - save when .close()?
     @property
     def metadata(self):
         with self._container_pool.open_shared() as container:
@@ -428,6 +493,10 @@ class AVWriter:
         
     def start(self):
         self._ensure_worker()
+
+    @property
+    def future(self):
+        return self._worker_future
 
     # TODO refactor: implement this
     def add_stream(
@@ -691,17 +760,17 @@ class AVReader:
             mode="r",
             **options,
         )
-        return cls(container_pool, autoclose=True)
+        return cls(container_pool, container_pool_autoclose=True)
 
     def __init__(
         self, 
         container_pool: AVContainerPool[av.container.InputContainer],
+        container_pool_autoclose: bool = False,
         executor: concurrent.futures.ThreadPoolExecutor = default_executor,
-        autoclose: bool = False,
     ):
         self._container_pool = container_pool
+        self._container_pool_autoclose = container_pool_autoclose
         self._executor = executor
-        self._autoclose = autoclose
 
         self._get_time_range_per_stream = functools.cache(self._get_time_range_per_stream)
 
@@ -790,10 +859,6 @@ class AVReader:
         ))
 
     def close(self):
-        if not self._autoclose:
-            return
-        # TODO wait for pending tasks
-        # self._executor.shutdown()
-        self._container_pool.close()
-        # TODO FIXME implement
-        ...
+        if self._container_pool_autoclose:
+            self._container_pool.close()
+        # TODO FIXME wait for pending tasks

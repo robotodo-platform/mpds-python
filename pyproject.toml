@@ -22,7 +22,7 @@ dependencies = [
     "bidict",
     "sortedcontainers",
     "more-itertools",
-    "typing_extensions;python_version<='3.10'",
+    "typing_extensions>=4.10.0",
 ]
 
 [project.optional-dependencies]
@@ -62,7 +62,7 @@ minversion = "6"
 testpaths = ["packages"]
 # NOTE pytest-cov should not be enabled by default as it conflicts with debugging
 # NOTE add --log-cli-level=WARNING --capture=tee-sys to see stdout
-addopts = "--import-mode=importlib --doctest-modules -v"
+addopts = "--import-mode=importlib --doctest-modules --log-cli-level=WARNING --capture=tee-sys"
 
 [tool.ruff]
 line-length = 80

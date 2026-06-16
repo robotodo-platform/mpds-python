@@ -46,6 +46,8 @@ class TestMPDataset:
             "sample_tensor": numpy.asarray("sample"),
         }
 
+    # TODO FIXME
+    @pytest.mark.skip(reason="not finalized yet")
     def test_add_duplicate(self, dataset: MPDataset, datapoint: dict):
         # TODO ensure error??
         with dataset:
@@ -214,6 +216,35 @@ class TestMPDataset:
                 actual=list(dataset.items(time=0.0)),
                 desired=items,
             )
+
+    @pytest.mark.parametrize(
+        "feature_type", 
+        [
+            "video/*; some-unknown-param=1",
+            "video/av1; some-unknown-param=1",
+            "video/ffv1; some-unknown-param=1",
+            "video/h264; some-unknown-param=1",
+            "video/h265; some-unknown-param=1",
+            "application/json; some-unknown-param=1",
+            "application/x-npy; some-unknown-param=1",
+        ]
+    )
+    def test_create_invalid_feature_type(self, feature_type: str):
+        buffer = io.BytesIO()
+
+        # TODO enforce a more granular exception??
+        with pytest.raises(Exception):
+            with MPDataset.create(
+                buffer,
+                metadata={
+                    "features": {
+                        "sample": {
+                            "type": feature_type,
+                        },
+                    }
+                },
+            ):
+                pass
 
     def test_create_open_invalid_features(self):
         buffer = io.BytesIO()

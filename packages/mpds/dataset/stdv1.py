@@ -8,18 +8,17 @@ import json
 import threading
 import warnings
 import collections
+import concurrent.futures
 import functools
 import logging
 from types import MappingProxyType
-from typing import IO, Any, Iterable, TypeVar, Generic, Callable, cast
+from typing import IO, Any, Iterable, Mapping, TypeVar, Generic, Callable, cast
 
 import av
 import av.frame
 import av.stream
 import av.container
 import av.codec
-# TODO
-# import av.codec.context
 import bidict
 import semver
 from mpds.dataset.base import (
@@ -31,12 +30,13 @@ from mpds.dataset.base import (
     ProtoMPDataset,
 )
 from mpds.device import mp_use_device
-from mpds.handlers.base import ProtoMPHandler, UnsupportedType
-from mpds.handlers.default import handler
+from mpds.handlers.base import ProtoMPHandler, MPDataUnsupported
+from mpds.handlers.default import mp_create_handler
 from mpds._utils.cache import cached_property
 from mpds._utils.interval import Interval, Segment, SegmentSet
 from mpds._utils.queue import CompletionQueue
 from mpds._utils.av import (
+    av_find_stream_by_key,
     av_compute_frame_pts_timestamp,
     av_ensure_codec_log_level,
     AVReader, 
@@ -50,10 +50,7 @@ from mpds._utils.av import (
 #     logger.info("Logging enabled")
 
 
-mp_std_version = "1.0.0"
-r"""
-TODO doc
-"""
+_MP_STD_VERSION = "1.0.0"
 
 
 class _MPMetadataHandler:
@@ -75,7 +72,7 @@ class _MPMetadataHandler:
         version = metadata.get("version", None)
         if version is not None:
             if semver.Version.parse(version).major > semver.Version.parse(
-                mp_std_version
+                _MP_STD_VERSION
             ).major:
                 raise RuntimeError(f"Unsupported MPDS version: {version}")
             
@@ -102,126 +99,37 @@ class MPDataset(
     Generic[MPFeatureKeyT, MPFeatureDataT],
     ProtoMPDataset[MPFeatureKeyT, MPFeatureDataT],
 ):
-    default_handler = handler
+    # TODO rm?
+    # default_handler = handler
 
     @classmethod
     def create(
         cls,
         resource: str | IO,
         metadata: MPMetadata[MPFeatureKeyT],
-        handler: ProtoMPHandler = default_handler,
+        # TODO better way to handle this
+        # handler: ProtoMPHandler = default_handler,
         # TODO deprecate this and use timestep in metadata?
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
-        _codec_overrides: Callable[
-            [av.container.Container, str, dict], tuple[str, dict]
-        ]
-        | None = None,
         # TODO
         # _logger: logging.Logger | None = None,
     ):
-        # TODO
-        _container_ready = threading.Event()
+        metadata = copy.deepcopy(metadata)
+        # TODO deprecate
+        if time_base is not None:
+            warnings.warn(
+                FutureWarning(
+                    f"{cls}:{resource}: "
+                    f"The `time_base` parameter of {MPDataset.create} is deprecated "
+                    f"and will be removed in the next major version. "
+                    f"Please specify time base per feature in the metadata instead: {time_base}"
+                )
+            )
 
-        def _container_init_callback(container: av.container.OutputContainer):
-            metadata_normalized = copy.deepcopy(metadata)
+        _container_ready = concurrent.futures.Future()
 
-            metadata_normalized.setdefault("version", str(mp_std_version))
-            for feature_key, feature in metadata_normalized["features"].items():
-                stream_time_base = None
-                match time_base:
-                    case dict():
-                        stream_time_base = time_base.get(feature_key, None)
-                    case _:
-                        stream_time_base = time_base
-
-                if stream_time_base is None:
-                    stream_time_base = fractions.Fraction(1, 1_000_000)
-
-                if isinstance(stream_time_base, float):
-                    warnings.warn(
-                        f"Time base {stream_time_base} for feature {feature_key} is a float. "
-                        f"Converting to a fraction for internal use, unintended precision loss may occur."
-                    )
-                stream_time_base = fractions.Fraction(stream_time_base)
-
-                match handler.resolve_codec(
-                    data_type=feature["type"],
-                    container=container,
-                ):
-                    case None, options:
-                        codec_name = "bin_data"
-                        if _codec_overrides is not None:
-                            codec_name, options = _codec_overrides(
-                                container, codec_name, options
-                            )
-                        stream = container.add_data_stream(
-                            codec_name=codec_name,
-                            options=options,
-                        )
-
-                    case codec_name, options:
-                        rate = 1 / stream_time_base
-                        match rate:
-                            case float():
-                                if not float(rate).is_integer():
-                                    warnings.warn(
-                                        f"Rate {rate} derived from time base "
-                                        f"{stream_time_base} for feature {feature_key} is not rational. "
-                                        f"Playback timing accuracy may suffer"
-                                    )
-                                rate = int(round(rate))
-                        if _codec_overrides is not None:
-                            codec_name, options = _codec_overrides(
-                                container, codec_name, options
-                            )
-                        stream = container.add_stream(
-                            codec_name=codec_name,
-                            # NOTE this only serves as a hint to the player
-                            rate=rate,
-                            options=options,
-                        )
-
-                    case UnsupportedType():
-                        raise RuntimeError(
-                            f"Feature {feature_key!r} does not have a supported handler: {feature}"
-                        )
-
-                    case unknown:
-                        raise ValueError(
-                            f"Invalid resolved codec and options: {unknown}"
-                        )
-
-                stream.time_base = stream_time_base
-                if stream.codec_context is not None:
-                    stream.codec_context.time_base = stream_time_base
-
-                # NOTE valid stream.id starts from 1; stream.index is unreliable
-                stream.id = stream.index + 1
-                feature["index"] = stream.index
-
-            container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata_normalized)
-
-            _container_ready.set()
-
-            # TODO mv
-            for stream in container.streams:
-                av_ensure_codec_log_level(stream)
-                if stream.codec_context is not None:
-                    # TODO NOTE currently unused
-                    stream.codec_context.flags |= av.codec.context.Flags.frame_duration
-
-        def _stream_init_callback(stream: av.stream.Stream, frame: av.frame.Frame | av.Packet):
-            match stream:
-                case av.VideoStream():
-                    assert isinstance(frame, av.VideoFrame)
-                    stream.format = av.VideoFormat(
-                        name=stream.format.name,
-                        width=frame.width,
-                        height=frame.height,
-                    )
-
-                case av.AudioStream():
-                    raise NotImplementedError
+        _feature_handlers: dict[MPFeatureKeyT, ProtoMPHandler] = dict()
+        _feature_handlers_by_stream: dict[av.stream.Stream, ProtoMPHandler] = dict()
 
         _writer = AVWriter.open(
             resource, 
@@ -236,25 +144,87 @@ class MPDataset(
             # TODO intercept+allow customization
             # io_open=...,
         )
+
+        def _container_init_callback(container: av.container.OutputContainer):
+            # TODO deprecate
+            if time_base is not None:
+                for feature_key, feature_metadata in metadata["features"].items():
+                    match time_base:
+                        case dict():
+                            if feature_key not in time_base:
+                                continue
+                            feature_metadata["time_base"] = str(time_base[feature_key])
+                        case _:
+                            feature_metadata["time_base"] = str(time_base)
+
+            metadata.setdefault("version", str(_MP_STD_VERSION))
+            for feature_key, feature_metadata in metadata["features"].items():
+                feature_time_base = feature_metadata.setdefault("time_base", "1/1000000")
+                if isinstance(feature_time_base, float):
+                    warnings.warn(
+                        f"{cls}:{resource}:{feature_key}: "
+                        f"Time base {feature_time_base} is a float. "
+                        f"Unintended precision loss may occur"
+                    )                
+
+                handler = mp_create_handler(feature_metadata)
+                stream = handler.create_av_stream(container=container)
+                _feature_handlers[feature_key] = handler
+                _feature_handlers_by_stream[stream] = handler
+
+                # TODO mv logic to avwriter?? avwriter.add_stream() -> <stream_id>
+                # NOTE valid stream.id starts from 1; stream.index is unreliable
+                stream.id = stream.index + 1
+                feature_metadata["index"] = stream.index
+
+            # TODO better way to handle this?
+            # TODO NOTE defer until all streams are initialized
+            container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
+            def _container_start_muxing_callback(container: ...):
+                container.metadata["mpds_metadata"] = _MPMetadataHandler.save(metadata)
+            _writer.container_start_muxing_callback = _container_start_muxing_callback
+
+            _container_ready.set_result(None)
+
+            # TODO mv
+            for stream in container.streams:
+                av_ensure_codec_log_level(stream)
+                if stream.codec_context is not None:
+                    # TODO NOTE currently unused
+                    stream.codec_context.flags |= av.codec.context.Flags.frame_duration
+
+        def _stream_init_callback(stream: av.stream.Stream, frame: av.frame.Frame | av.Packet | None):
+            feature_handler = _feature_handlers_by_stream[stream]
+            return feature_handler.init_av_stream(stream, frame)
+
         _writer.container_init_callback = _container_init_callback
         _writer.stream_init_callback = _stream_init_callback
 
         _writer.start()
-        _container_ready.wait()
+        concurrent.futures.wait(
+            [_writer.future, _container_ready],
+            return_when=concurrent.futures.FIRST_COMPLETED,
+        )
+
+        def _feature_handler_factory(
+            dataset: "MPDataset", 
+            feature_key: MPFeatureKeyT,
+        ):
+            return _feature_handlers[feature_key]
 
         return cls(
             _reader_or_writer=_writer,
-            _handler=handler,
+            _reader_or_writer_autoclose=True,
+            _feature_handler_factory=_feature_handler_factory,
             # _feature_keys=feature_keys,
-            # TODO
-            _autoclose=True,
         )
 
     @classmethod
     def open(
         cls,
         resource: str | IO,
-        handler: ProtoMPHandler = default_handler,
+        # TODO better way to handle this
+        # handler: ProtoMPHandler = default_handler,
         feature_keys: Iterable[MPFeatureKeyT] | None = None,
         # _logger: logging.Logger | None = None,
     ):
@@ -267,26 +237,47 @@ class MPDataset(
 
         return cls(
             _reader_or_writer=_reader,
-            _handler=handler,
+            _reader_or_writer_autoclose=True,
             _feature_keys=feature_keys,
-            # TODO
-            _autoclose=True,
         )
 
     def __init__(
         self,
         _reader_or_writer: AVReader | AVWriter,
-        _handler: ProtoMPHandler = default_handler,
+        _reader_or_writer_autoclose: bool = False,
+        _feature_handler_factory: Callable[["MPDataset", MPFeatureKeyT], ProtoMPHandler] | None = None,
         _feature_keys: Iterable[MPFeatureKeyT] | None = None,
-        # TODO no longer necessary with AVReader/AVWriter gc??
-        _autoclose: bool = False,
     ):
         self._reader_or_writer = _reader_or_writer
-        self._handler = _handler
-        self._feature_keys = _feature_keys
-        self._autoclose = _autoclose
+        self._reader_or_writer_autoclose = _reader_or_writer_autoclose
 
-    # TODO doesnt make sense when mutable??
+        if _feature_handler_factory is None:
+            _feature_handlers: dict[MPFeatureKeyT, ProtoMPHandler] = dict()
+            def _default_feature_handler_factory(
+                dataset: "MPDataset", 
+                feature_key: MPFeatureKeyT,
+            ):
+                if feature_key in _feature_handlers.keys():
+                    return _feature_handlers[feature_key]
+                return _feature_handlers.setdefault(
+                    feature_key,
+                    mp_create_handler(dataset.metadata["features"][feature_key])
+                )
+            _feature_handler_factory = _default_feature_handler_factory
+
+        self._feature_handler_factory = _feature_handler_factory
+        self._feature_keys = _feature_keys
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def __del__(self):
+        self.close()
+
+    # TODO do not cache until finalized??
     @cached_property
     def metadata(self):
         metadata = _MPMetadataHandler.load(
@@ -297,7 +288,7 @@ class MPDataset(
             feature_keys=self._feature_keys,
         )
     
-    # TODO deprecate: use metadata["features"]["some_feature"]["time_base"]
+    # TODO deprecate?
     @property
     def time_bases(self):
         if not isinstance(self._reader_or_writer, AVReader):
@@ -309,23 +300,29 @@ class MPDataset(
             metadata = self.metadata
 
             result = dict[MPFeatureKeyT, fractions.Fraction]()
-            for feature_key, feature in metadata["features"].items():
-                index = feature["index"]
-                # TODO FIXME find by id!!!
-                stream = av_container.streams[index]
+            for default_index, (feature_key, feature_metadata) in enumerate(metadata["features"].items()):
+                time_base = feature_metadata.get("time_base", None)
+                if time_base is not None:
+                    result[feature_key] = fractions.Fraction(time_base)
+                    continue
+                index = feature_metadata.get("index", default_index)
+                stream = av_find_stream_by_key(av_container, stream_key=index)
                 match stream:
                     case av.VideoStream() | av.AudioStream():
                         if stream.base_rate is None:
+                            # TODO implement
                             raise NotImplementedError(
                                 f"Querying time bases on a half-written dataset "
                                 f"with video/audio features is not supported, yet"
                             )
+                        assert stream.time_base is not None
                         result[feature_key] = (
                             1 / stream.base_rate
                             if stream.base_rate is not None
                             else stream.time_base
                         )
                     case av.stream.DataStream():
+                        assert stream.time_base is not None
                         result[feature_key] = stream.time_base
 
         return result
@@ -338,14 +335,11 @@ class MPDataset(
 
         reader = self._reader_or_writer
         with reader._container_pool.open_shared() as av_container:
-
             metadata = self.metadata
-
             result = dict[MPFeatureKeyT, int]()
-            for feature_key, feature in metadata["features"].items():
-                index = feature["index"]
-                # TODO FIXME find by id!!!!
-                stream = av_container.streams[index]
+            for default_index, (feature_key, feature_metadata) in enumerate(metadata["features"].items()):
+                index = feature_metadata.get("index", default_index)
+                stream = av_find_stream_by_key(av_container, stream_key=index)
                 match stream:
                     case (
                         av.VideoStream() | av.AudioStream() | av.stream.DataStream()
@@ -383,7 +377,7 @@ class MPDataset(
     ):
         return self.__class__(
             _reader_or_writer=self._reader_or_writer,
-            _handler=self._handler,
+            _feature_handler_factory=self._feature_handler_factory,
             _feature_keys=feature_keys,
         )
     
@@ -417,14 +411,14 @@ class MPDataset(
         # TODO ensure increasing timestamp
 
         for feature_key, feature_value in data.items():
-            feature_metadata = self.metadata["features"][feature_key]
-            maybe_frame = self._handler.save(
-                feature_value,
-                data_type=feature_metadata["type"],
-            )
+            feature_handler = self._feature_handler_factory(self, feature_key)
+            maybe_frame = feature_handler.save(feature_value)
+
+            # TODO refactor: next:
+            # feature_handler.configure(self._writer, feature_value, stream_key=stream_key)
 
             match maybe_frame:
-                case UnsupportedType() as error:
+                case MPDataUnsupported() as error:
                     raise NotImplementedError(
                         f"Feature {feature_key!r} does not have a supported handler: {error}"
                     )
@@ -473,9 +467,6 @@ class MPDataset(
         inclusive: tuple[bool, bool] = (True, False),
     ):
         reader = self._reader
-
-        # TODO perf
-        metadata = self.metadata
         
         time_range = self._compute_interval(
             time=time,
@@ -487,13 +478,18 @@ class MPDataset(
             time_range=time_range,
         ):
             feature_key = self._stream_keys.inverse[stream_key]
-            feature = metadata["features"][feature_key]
-            feature_data = self._handler.load(
-                frame, data_type=feature["type"]
-            )
-            assert not isinstance(feature_data, UnsupportedType)
-            feature_time = av_compute_frame_pts_timestamp(frame)
-            yield feature_key, (feature_time, feature_data)
+            feature_handler = self._feature_handler_factory(self, feature_key)
+            feature_data = feature_handler.load(frame)
+
+            match feature_data:
+                case MPDataUnsupported() as error:
+                    raise NotImplementedError(
+                        f"Feature {feature_key!r} does not have a supported handler: {error}"
+                    )
+                
+                case _:
+                    feature_time = av_compute_frame_pts_timestamp(frame)
+                    yield feature_key, (feature_time, feature_data)
 
     def get(
         self,
@@ -562,7 +558,7 @@ class MPDataset(
         return MPDatasetCacheContext(_dataset=self)
     
     def close(self):
-        if not self._autoclose:
+        if not self._reader_or_writer_autoclose:
             return
         self._reader_or_writer.close()
 
@@ -605,5 +601,4 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         duration: MPTimeLike | None = None,
         inclusive: tuple[bool, bool] = (True, False),
     ):
-        # TODO FIXME
         return

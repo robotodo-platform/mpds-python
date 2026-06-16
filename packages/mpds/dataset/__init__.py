@@ -8,7 +8,7 @@ from mpds.dataset.base import (
     MPFeatureMetadata,
     ProtoMPDataset,
 )
-from mpds.dataset.default import MPDataset
+from mpds.dataset.stdv1 import MPDataset
 
 
 __all__ = [

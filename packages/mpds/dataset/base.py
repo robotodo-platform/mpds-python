@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import abc
+import contextlib
 import fractions
-from typing import IO, Iterable, Generic, TypeVar
+from typing import IO, Any, Iterable, Generic, TypeVar
+from typing_extensions import NotRequired, TypedDict
 
-try:
-    from typing_extensions import NotRequired, TypedDict
-except ImportError:  # Python > 3.10
-    from typing import NotRequired, TypedDict
 
-from mpds.handlers.base import ProtoMPHandler
+# TODO rm
+# from mpds.handlers.base import ProtoMPHandler
 
 
 MPTimeLike = int | float | fractions.Fraction
@@ -32,7 +31,7 @@ TODO doc
 """
 
 
-class MPMetadata(TypedDict, Generic[MPFeatureKeyT]):
+class MPMetadata(TypedDict, Generic[MPFeatureKeyT], extra_items=Any):
     r"""
     Motion-Picture Dataset (MPDS) metadata.
     TODO link to standard
@@ -50,37 +49,50 @@ class MPMetadata(TypedDict, Generic[MPFeatureKeyT]):
     """
 
 
-class MPFeatureMetadata(TypedDict):
+class MPFeatureMetadata(TypedDict, extra_items=Any):
     r"""
     Metadata of a feature in Motion-Picture Dataset (MPDS).
     TODO link to standard
     """
 
-    index: NotRequired[int]
-    r"""
-    Index of the feature, which corresponds 
-    to the stream index in the underlying container.
-    TODO link to standard
-    """
     type: str
     r"""
     Type of the feature, which determines 
     how the data of the feature is encoded and decoded.
     TODO link to standard
     """
-    # TODO
-    # timestep: str
+    time_base: NotRequired[str | int | float]
+    r"""
+    Time base of the feature in seconds. 
+    The time base is the smallest representable timestamp step for
+    the feature. If unspecified, the default 1 microsecond time base is used (`"1/1000000"`).
+    The following formats are supported:
+    - Integer or float: interpreted as is (e.g. ``0.01``).
+    - String: interpreted as string representation 
+    of an integer, a float, or a fraction (e.g. ``"0.01"``, ``"1/100"``).
+    TODO link to standard
+    """
+    index: NotRequired[int]
+    r"""
+    Index of the feature, which MAY correspond
+    to the stream/track index in the underlying container.
+    TODO link to standard
+    """
 
 
-class ProtoMPDataset(Generic[MPFeatureKeyT, MPFeatureDataT], abc.ABC):
+class ProtoMPDataset(
+    Generic[MPFeatureKeyT, MPFeatureDataT], 
+    contextlib.AbstractContextManager["ProtoMPDataset"], 
+    abc.ABC,
+):
     r"""
     Abstract interface for Motion-Picture Dataset (MPDS).
 
     This interface defines the public dataset operations shared by readable,
     writable, and read-write dataset implementations.
 
-    A concrete implementation may support only a subset of the operations.
-    Unsupported operations should raise :class:`NotImplementedError`.
+    A concrete implementation MAY support only a subset of the operations.
+    Unsupported operations SHOULD raise :class:`NotImplementedError`.
     """
 
     @classmethod
@@ -90,7 +102,8 @@ class ProtoMPDataset(Generic[MPFeatureKeyT, MPFeatureDataT], abc.ABC):
         resource: str | IO,
         metadata: MPMetadata[MPFeatureKeyT],
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
-        handler: ProtoMPHandler[MPFeatureDataT] | None = None,
+        # TODO rm
+        # handler: ProtoMPHandler[MPFeatureDataT] | None = None,
     ) -> "ProtoMPDataset[MPFeatureKeyT, MPFeatureDataT]":
         r"""
         Create a new dataset.
@@ -120,7 +133,8 @@ class ProtoMPDataset(Generic[MPFeatureKeyT, MPFeatureDataT], abc.ABC):
         cls,
         resource: str | IO,
         feature_keys: Iterable[MPFeatureKeyT] | None = None,
-        handler: ProtoMPHandler[MPFeatureDataT] | None = None,
+        # TODO rm
+        # handler: ProtoMPHandler[MPFeatureDataT] | None = None,
     ) -> "ProtoMPDataset[MPFeatureKeyT, MPFeatureDataT]":
         r"""
         Open an existing dataset.
@@ -139,15 +153,6 @@ class ProtoMPDataset(Generic[MPFeatureKeyT, MPFeatureDataT], abc.ABC):
         """
 
         ...
-
-    def __enter__(self) -> "ProtoMPDataset[MPFeatureKeyT, MPFeatureDataT]":
-        return self
-
-    def __exit__(self, *_):
-        self.close()
-
-    def __del__(self):
-        self.close()
 
     @abc.abstractmethod
     def close(self) -> None:
