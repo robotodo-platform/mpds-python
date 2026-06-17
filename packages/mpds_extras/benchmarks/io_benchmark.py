@@ -55,16 +55,18 @@ def benchmark(config: BenchmarkConfig = BenchmarkConfig()):
             "features": {
                 "sample_image": {
                     "type": config.image_type,
+                    "time_base": str(config.time_base),
                 },
                 "sample_json": {
                     "type": "application/json",
+                    "time_base": str(config.time_base),
                 },
                 "sample_tensor": {
                     "type": "application/x-npy",
+                    "time_base": str(config.time_base),
                 },
             }
         },
-        time_base=config.time_base,
     ) as dataset:
         # TODO logging
         for time_s in tqdm.auto.tqdm(
@@ -166,8 +168,8 @@ def benchmark_cli(argv: list[str] = []):
             "video/ffv1", 
             "video/h264", 
             "video/h265", 
-            "video/h265; lossless=true",
-            "video/h266",
+            # "video/h265; lossless=true",
+            # "video/h266",
         ]
 
     #
@@ -182,7 +184,8 @@ def benchmark_cli(argv: list[str] = []):
                 BenchmarkConfig(
                     num_frames=args.num_frames,
                     image_type=video_type,
-                    image_resolution=(224, 224),
+                    image_resolution=(720, 1280),
+                    # image_resolution=(16, 16),
                     enable_cache=args.enable_cache if args.enable_cache is not None else False,
                 )
                 for video_type in args.video_type

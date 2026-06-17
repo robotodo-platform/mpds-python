@@ -24,17 +24,19 @@ def create_simple_dataset(
         resource = io.BytesIO()
     with MPDataset.create(
         resource,
-        time_base=time_base,
         metadata={
             "features": {
                 "sample_image": {
                     "type": feature_types.get("video/*", "video/*"),
+                    "time_base": str(time_base),
                 },
                 "sample_json": {
                     "type": feature_types.get("application/json", "application/json"),
+                    "time_base": str(time_base),
                 },
                 "sample_tensor": {
                     "type": feature_types.get("application/x-npy", "application/x-npy"),
+                    "time_base": str(time_base),
                 },
             }
         },
@@ -59,17 +61,19 @@ def create_simple_vfr_dataset(
     
     with MPDataset.create(
         resource,
-        time_base=1,
         metadata={
             "features": {
                 "sample_image": {
-                    "type": "video/*",
+                    "type": "video/h265",
+                    "time_base": 1,
                 },
                 "sample_json": {
                     "type": "application/json",
+                    "time_base": 1,
                 },
                 "sample_tensor": {
                     "type": "application/x-npy",
+                    "time_base": 1,
                 },
             }
         },

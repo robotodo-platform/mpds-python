@@ -15,11 +15,14 @@ license = "Apache-2.0"
 dependencies = [
     "semver",
     "numpy",
-    "av>=16,<17,!=17.0.0",
+    # TODO
+    # "av>=16,<17,!=17.0.0",
+    "av>=17,!=17.0.0",
     "python-mimeparse",
     "bidict",
     "sortedcontainers",
-    "typing_extensions;python_version<='3.10'",
+    "more-itertools",
+    "typing_extensions>=4.10.0",
 ]
 
 [project.optional-dependencies]
@@ -58,7 +61,8 @@ local_scheme = "no-local-version"
 minversion = "6"
 testpaths = ["packages"]
 # NOTE pytest-cov should not be enabled by default as it conflicts with debugging
-addopts = "--import-mode=importlib --doctest-modules --capture=tee-sys --log-cli-level=WARNING"
+# NOTE add --log-cli-level=WARNING --capture=tee-sys to see stdout
+addopts = "--import-mode=importlib --doctest-modules --log-cli-level=WARNING --capture=tee-sys"
 
 [tool.ruff]
 line-length = 80

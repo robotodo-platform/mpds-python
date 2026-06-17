@@ -4,7 +4,7 @@
 1.1. Purpose
 ------------
 
-This document defines Version 1 of the MPDS format.
+This document defines Version 1, Revision 1 of the MPDS format.
 
 MPDS is a dataset format for storing one or more time-associated features in a
 single dataset while preserving feature identity, feature typing, timestamp

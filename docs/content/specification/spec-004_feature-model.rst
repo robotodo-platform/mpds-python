@@ -68,6 +68,77 @@ redefine the meaning of the declared feature data model or feature type.
 Unless otherwise specified, unknown feature metadata MAY be ignored by a
 conforming reader.
 
+The following feature metadata fields are defined by this specification:
+
+``type``
+  Required.
+
+  ``type`` identifies the feature type string of the feature.
+
+  The value of ``type`` SHALL be a string.
+
+  The value SHALL be a feature type string as defined by Section 4.6.
+
+``time_base``
+  Optional.
+
+  ``time_base`` specifies the time base of the feature in seconds.
+
+  The time base is the smallest representable timestamp step for the feature.
+
+  The value of ``time_base`` SHALL be one of:
+
+  * an integer;
+  * a floating-point number; or
+  * a string.
+
+  An integer or floating-point value SHALL be interpreted directly as a number
+  of seconds.
+
+  A string value SHALL be interpreted as the string representation of one of:
+
+  * an integer;
+  * a floating-point number; or
+  * a fraction.
+
+  A fraction string SHALL have the form::
+
+      <numerator> "/" <denominator>
+
+  where ``numerator`` and ``denominator`` are positive base-10 integers.
+
+  The parsed time base value SHALL be positive.
+
+  If ``time_base`` is omitted, the default time base is one microsecond,
+  equivalent to ``"1/1000000"``.
+
+``index``
+  Optional.
+
+  ``index`` specifies the index of the feature.
+
+  The value of ``index`` SHALL be an integer.
+
+  The index MAY correspond to the stream or track index in the underlying
+  container.
+
+``lossless``
+  Optional.
+
+  ``lossless`` specifies whether the feature is encoded without loss of
+  information.
+
+  The value of ``lossless`` SHALL be a boolean.
+
+  The value has the following meaning:
+
+  * When ``lossless`` is ``true``, the writer MUST ensure that decoding the
+    serialized representation reproduces the feature data exactly according to
+    the declared feature data model.
+  * When ``lossless`` is ``false``, the serialized representation MAY be lossy.
+  * If ``lossless`` is omitted, the serialized representation MAY be lossy or
+    lossless as deemed appropriate by the implementation.
+
 4.5. Feature Data Models
 ------------------------
 
@@ -222,46 +293,17 @@ A conforming implementation:
 4.7.1. Image
 ~~~~~~~~~~~~
 
-``video/h264``
-  H.264 / AVC video format.
-
-  Parameters:
-
-  ``crf=<value:int>`` (Optional)
-    ``crf`` specifies an integer CRF (constant-rate-factor) setting used by the
-    encoder.
-
-``video/h265``
-  H.265 / HEVC video format.
-
-  Parameters:
-
-  ``crf=<value:int>`` (Optional)
-    ``crf`` specifies an integer CRF (constant-rate-factor) setting used by the
-    encoder.
-
-  ``lossless=<value:bool>`` (Optional)
-    ``lossless`` specifies whether the writer ensures that the encoded
-    representation is lossless.
-
-    The allowed values are ``true`` and ``false``.
-
-    * When ``lossless=true``, the encoded representation MUST NOT be lossy.
-    * When ``lossless=false``, the encoded representation MAY be lossy.
-    * If ``lossless`` is omitted, the encoded representation MAY be lossy
-      or lossless as deemed appropriate by the implementation.
+``video/av1``
+  AV1 video format.
 
 ``video/ffv1``
   FFV1 video format.
 
-``video/av1``
-  AV1 video format.
+``video/h264``
+  H.264 / AVC video format.
 
-  Parameters:
-
-  ``crf=<value:int>`` (Optional)
-    ``crf`` specifies an integer CRF (constant-rate-factor) setting used by the
-    encoder.
+``video/h265``
+  H.265 / HEVC video format.
 
 4.7.2. Tensor
 ~~~~~~~~~~~~~
