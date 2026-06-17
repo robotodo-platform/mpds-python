@@ -4,10 +4,8 @@ import enum
 import abc
 from typing import Any
 
-# TODO
 import numpy
 import numpy.typing
-
 try:
     import PIL.Image
     _PILImage = PIL.Image.Image

@@ -78,6 +78,11 @@ class MPFeatureMetadata(TypedDict, extra_items=Any):
     to the stream/track index in the underlying container.
     TODO link to standard
     """
+    lossless: NotRequired[bool]
+    r"""
+    Whether or not the feature is encoded without any loss of information.
+    TODO link to standard
+    """
 
 
 class ProtoMPDataset(
@@ -101,6 +106,7 @@ class ProtoMPDataset(
         cls,
         resource: str | IO,
         metadata: MPMetadata[MPFeatureKeyT],
+        # TODO deprecate
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
         # TODO rm
         # handler: ProtoMPHandler[MPFeatureDataT] | None = None,
@@ -115,9 +121,6 @@ class ProtoMPDataset(
         :param metadata:
             Metadata describing the dataset, including feature keys and
             feature types.
-        :param time_base:
-            Global or per-feature time base in seconds. The time base
-            determines timestamp precision.
         :param handler:
             Handler to use for encoding and decoding feature data.
             If unspecified, a default handler is used.            

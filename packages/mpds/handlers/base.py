@@ -9,7 +9,6 @@ import av
 import av.container
 import av.frame
 import av.stream
-import mimeparse
 from mpds.dataset.base import MPFeatureMetadata
 
 

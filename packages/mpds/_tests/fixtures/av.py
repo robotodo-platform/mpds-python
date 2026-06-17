@@ -98,6 +98,7 @@ def av_generate_mp4_multistream_rand_fps(resource: ... = None):
                             dtype=numpy.uint8,
                         ),
                         format="rgb24",
+                        channel_last=True,
                     )
                     frame.time_base = stream.codec_context.time_base
                     frame.pts = timestamp / frame.time_base

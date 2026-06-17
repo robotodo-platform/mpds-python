@@ -3,7 +3,6 @@
 import pytest
 
 
-
 class TestQueue:
     # TODO FIXME
     @pytest.mark.skip(reason="not implemented yet")    

@@ -51,13 +51,13 @@ class MPJSONHandler(ProtoMPHandler):
         codec_options = dict()
 
         # TODO
-        if "ffmpeg/codec_name" in metadata:
-            codec_name = metadata["ffmpeg/codec_name"]
+        if "ffmpeg.encoder_name" in metadata:
+            codec_name = metadata["ffmpeg.encoder_name"]
             
         # TODO
-        if "ffmpeg/codec_options" in metadata:
+        if "ffmpeg.encoder_options" in metadata:
             codec_options.update(
-                metadata["ffmpeg/codec_options"]
+                metadata["ffmpeg.encoder_options"]
             )
 
         time_base = None

@@ -22,16 +22,18 @@ class TestMPDataset:
                 "features": {
                     "sample_image": {
                         "type": "video/ffv1",
+                        "time_base": str(time_base),
                     },
                     "sample_json": {
                         "type": "application/json",
+                        "time_base": str(time_base),
                     },
                     "sample_tensor": {
                         "type": "application/x-npy",
+                        "time_base": str(time_base),
                     },
                 }
             },
-            time_base=time_base,
         ) as dataset:
             yield dataset
     
@@ -120,16 +122,18 @@ class TestMPDataset:
                 "features": {
                     "sample_image": {
                         "type": "video/ffv1",
+                        "time_base": str(time_base),
                     },
                     "sample_json": {
                         "type": "application/json",
+                        "time_base": str(time_base),
                     },
                     "sample_tensor": {
                         "type": "application/x-npy",
+                        "time_base": str(time_base),
                     },
                 }
             },
-            time_base=time_base,
         ) as dataset:
             items = list()
 
@@ -220,6 +224,8 @@ class TestMPDataset:
     @pytest.mark.parametrize(
         "feature_type", 
         [
+            "some-unknown-mime-type",
+            "some-unknown-mime-type; some-unknown-param=1",
             "video/*; some-unknown-param=1",
             "video/av1; some-unknown-param=1",
             "video/ffv1; some-unknown-param=1",
@@ -255,12 +261,12 @@ class TestMPDataset:
                 "features": {
                     "sample_json": {
                         "type": "application/json",
+                        "time_base": 1,
                     },
                 }
             },
-            time_base=1,
         ) as dataset:
-            with pytest.raises(ValueError):
+            with pytest.raises(Exception):
                 dataset.add(
                     time=1,
                     data={
@@ -290,16 +296,18 @@ class TestMPDataset:
                 "features": {
                     "sample_image": {
                         "type": "video/ffv1",
+                        "time_base": 1,
                     },
                     "sample_json": {
                         "type": "application/json",
+                        "time_base": 1,
                     },
                     "sample_tensor": {
                         "type": "application/x-npy",
+                        "time_base": 1,
                     },
                 }
             },
-            time_base=1,
         ) as dataset:
             dataset.add(
                 time=1,

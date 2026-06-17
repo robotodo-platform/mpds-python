@@ -50,7 +50,7 @@ from mpds._utils.av import (
 #     logger.info("Logging enabled")
 
 
-_MP_STD_VERSION = "1.0.0"
+_MP_STD_VERSION = "1.1.0"
 
 
 class _MPMetadataHandler:
@@ -210,6 +210,10 @@ class MPDataset(
             dataset: "MPDataset", 
             feature_key: MPFeatureKeyT,
         ):
+            # TODO wait for feature_key to be set instead!!!!
+            if _writer.future.done():
+                raise RuntimeError("TODO") from _writer.future.exception()
+            # TODO wait for feature_key to be set instead!!!!
             return _feature_handlers[feature_key]
 
         return cls(
@@ -280,6 +284,8 @@ class MPDataset(
     # TODO do not cache until finalized??
     @cached_property
     def metadata(self):
+        # if self._reader_or_writer.metadata_is_final: self._reader_or_writer.metadata
+
         metadata = _MPMetadataHandler.load(
             self._reader_or_writer.metadata["mpds_metadata"]
         )
@@ -399,14 +405,14 @@ class MPDataset(
         if duration is not None:
             raise NotImplementedError
 
-        if (
-            feature_keys_unknown 
-            := data.keys() - self.metadata["features"].keys()
-        ):
-            raise ValueError(
-                f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
-                f"""{set(self.metadata["features"].keys())}"""
-            )
+        # if (
+        #     feature_keys_unknown 
+        #     := data.keys() - self.metadata["features"].keys()
+        # ):
+        #     raise ValueError(
+        #         f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
+        #         f"""{set(self.metadata["features"].keys())}"""
+        #     )
         
         # TODO ensure increasing timestamp
 

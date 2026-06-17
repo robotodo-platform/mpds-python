@@ -141,8 +141,8 @@ def rng(request):
                         "type": "video/ffv1",
                         # FFV1 is intra-only, so this does NOT emulate long-GOP/B-frame
                         # seek overshoot. It only makes the bitstream a bit more complex.
-                        "ffmpeg/codec_name": "ffv1",
-                        "ffmpeg/codec_options": {
+                        "ffmpeg.encoder_name": "ffv1",
+                        "ffmpeg.encoder_options": {
                             "coder": "range_tab",
                             "context": "1",
                             "g": "32",
@@ -171,8 +171,9 @@ def rng(request):
                 "features": {
                     "sample_image": {
                         "type": "video/h264",
-                        "ffmpeg/codec_name": "libx264",
-                        "ffmpeg/codec_options": {
+                        "time_base": "1/24",
+                        "ffmpeg.encoder_name": "libx264",
+                        "ffmpeg.encoder_options": {
                             "x264-params": (
                                 "keyint=60:"
                                 "min-keyint=60:"
@@ -180,7 +181,6 @@ def rng(request):
                                 "bframes=16"
                             ),
                         },
-                        "time_base": "1/24",
                     },
                     "sample_json": {
                         "type": "application/json",
@@ -199,8 +199,8 @@ def rng(request):
                 "features": {
                     "sample_image": {
                         "type": "video/h265",
-                        "ffmpeg/codec_name": "libx265",
-                        "ffmpeg/codec_options": {
+                        "ffmpeg.encoder_name": "libx265",
+                        "ffmpeg.encoder_options": {
                             # NOTE seealso https://x265.readthedocs.io/en/stable/cli.html
                             "x265-params": (
                                 "keyint=60:"

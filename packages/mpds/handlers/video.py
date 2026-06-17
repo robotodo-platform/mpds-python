@@ -59,14 +59,14 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
         codec_options = dict()
 
         # TODO
-        if "ffmpeg/codec_name" in metadata:
-            codec_name = metadata["ffmpeg/codec_name"]
+        if "ffmpeg.encoder_name" in metadata:
+            codec_name = metadata["ffmpeg.encoder_name"]
             
         # TODO
-        if "ffmpeg/codec_options" in metadata:
-            assert isinstance(metadata["ffmpeg/codec_options"], Mapping)
+        if "ffmpeg.encoder_options" in metadata:
+            assert isinstance(metadata["ffmpeg.encoder_options"], Mapping)
             codec_options.update(
-                metadata["ffmpeg/codec_options"]
+                metadata["ffmpeg.encoder_options"]
             )
 
         _mime_type, _mime_subtype, _mime_options = mimeparse.parse_mime_type(metadata["type"])
@@ -77,22 +77,26 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
             return _mime_options.get(key, default_value)
     
         def _handle_common_mime_options():
+            # TODO deprecate!!!
             if "crf" in _mime_options:
-                codec_options["crf"] = _mime_options["crf"]
+                warnings.warn(FutureWarning(f"`crf` in {_mime_options} is deprecated and will be removed in the next release: specify `crf` in `ffmpeg.encoder_options` of feature metadata"))
+                codec_options["crf"] = _handle_mime_option("crf", None)
 
+            # TODO deprecate!!!!
             if "lossless" in _mime_options:
+                warnings.warn(FutureWarning(f"`lossless` in {_mime_options} is deprecated and will be removed in the next release: specify `lossless` in feature metadata"))
                 pass
 
-            # TODO FIXME implement
-            if "pixel-format" in _mime_options:
-                # TODO "pix_fmt"
-                raise NotImplementedError
+            # # TODO FIXME implement
+            # if "pixel-format" in _mime_options:
+            #     # TODO "pix_fmt"
+            #     raise NotImplementedError
 
-            if "gop-min" in _mime_options:
-                codec_options["keyint_min"] = _mime_options["gop-min"]
+            # if "gop-min" in _mime_options:
+            #     codec_options["keyint_min"] = _mime_options["gop-min"]
             
-            if "gop-max" in _mime_options:
-                codec_options["g"] = _mime_options["gop-max"]
+            # if "gop-max" in _mime_options:
+            #     codec_options["g"] = _mime_options["gop-max"]
 
         def _handle_unknown_mime_option():
             if len(_unknown_mime_options) == 0:
@@ -103,74 +107,51 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
         match (_mime_type, _mime_subtype):
             # TODO link to spec
             case "video", "*" | "" | None:
-                match _handle_mime_option("lossless", "false"):
-                    case "true":
-                        _mime_subtype = "ffv1"
-                    case "false":
-                        _mime_subtype = "h264"
-                    case _unknown:
-                        raise ValueError(_unknown)
+                _mime_type, _mime_subtype = "video", "h264"
+                if self._metadata.get("lossless"):
+                    _mime_type, _mime_subtype = "video", "ffv1"
 
         match (_mime_type, _mime_subtype):
             case "video", "av1":
                 codec_name = "av1"
                 _handle_common_mime_options()
-                match _handle_mime_option("lossless", "false"):
-                    case "true": 
-                        # TODO impl
-                        raise NotImplementedError
-                    case "false":
-                        pass
-                    case _unknown:
-                        raise ValueError(_unknown)
+                if self._metadata.get("lossless"):
+                    # TODO implement
+                    raise NotImplementedError("TODO")
                     
             case "video", "ffv1":
                 codec_name = "ffv1"                  
                 _handle_common_mime_options()
-                match _handle_mime_option("lossless", "false"):
-                    case "true": 
-                        pass
-                    case "false":
-                        pass
-                    case _unknown:
-                        raise ValueError(_unknown)
+                if self._metadata.get("lossless"):
+                    # TODO implement
+                    raise NotImplementedError("TODO")
 
             case "video", "h264":
                 codec_name = "h264"
                 _handle_common_mime_options()
-                match _handle_mime_option("lossless", "false"):
-                    case "true": 
-                        # TODO impl
-                        raise NotImplementedError
-                    case "false":
-                        pass
-                    case _unknown:
-                        raise ValueError(_unknown)
+                if self._metadata.get("lossless"):
+                    # TODO implement
+                    raise NotImplementedError("TODO")
 
             case "video", "h265":
                 codec_name = "hevc"
                 _handle_common_mime_options()
-                match _handle_mime_option("lossless", "false"):
-                    case "true": 
-                        # TODO FIXME currently not bitexact due to libx265???
-                        raise NotImplementedError("TODO")
-                        # TODO warn on override
-                        # TODO support other encoders
-                        codec_name = "libx265"
-                        _x265_params = [
-                            _x265_param
-                            for _x265_param in str.split(
-                                codec_options.get("x265-params", ""), ":",
-                            )
-                            if _x265_param
-                        ]
-                        codec_options["x265-params"] = str.join(
-                            ":", [*_x265_params, "lossless=1"]
+                if self._metadata.get("lossless"):
+                    # TODO FIXME currently not bitexact due to libx265???
+                    raise NotImplementedError("TODO")
+                    # TODO warn on override
+                    # TODO support other encoders
+                    codec_name = "libx265"
+                    _x265_params = [
+                        _x265_param
+                        for _x265_param in str.split(
+                            codec_options.get("x265-params", ""), ":",
                         )
-                    case "false":
-                        pass
-                    case _unknown:
-                        raise ValueError(_unknown)
+                        if _x265_param
+                    ]
+                    codec_options["x265-params"] = str.join(
+                        ":", [*_x265_params, "lossless=1"]
+                    )
                     
             case _unknown:
                 raise MPDataUnsupported(f"Unknown/unsupported: {_unknown!r}")
@@ -247,19 +228,14 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
 
                 if best_format_loss:
                     mime_type, mime_subtype, mime_options = mimeparse.parse_mime_type(metadata["type"])
-                    match mime_options.get("lossless", "false"):
-                        case "true":
-                            # TODO better message: not possible to be lossless
-                            raise MPDataUnsupported(
-                                f"{stream}: "
-                                f"Explicit format conversion may result in loss: "
-                                f"{frame.format} -> {best_format}: {best_format_loss!r}. "
-                                f"Supported: {supported_formats}"
-                            )
-                        case "false":
-                            pass
-                        case _unknown:
-                            raise ValueError(_unknown)
+                    if self._metadata.get("lossless"):
+                        # TODO better message: not possible to be lossless
+                        raise MPDataUnsupported(
+                            f"{stream}: "
+                            f"Explicit format conversion may result in loss: "
+                            f"{frame.format} -> {best_format}: {best_format_loss!r}. "
+                            f"Supported: {supported_formats}"
+                        )
                     # TODO mv to mpds._utils.av av_reformat_safe
                     # TODO better msg
                     # warnings.warn(
@@ -297,7 +273,8 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
         ]
 
         # TODO better way to handle this???
-        self._metadata.setdefault("image/mode", data_normalized.mode)
+        if "image.mode" not in self._metadata:
+            self._metadata["image.mode"] = data_normalized.mode
 
         return av.VideoFrame.from_ndarray(
             numpy.asarray(data_normalized),
@@ -313,7 +290,7 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
 
         return _MPAVFrameImage(
             data_saved,
-            mode=self._metadata.get("image/mode", None),
+            mode=self._metadata.get("image.mode", None),
         )
 
 
