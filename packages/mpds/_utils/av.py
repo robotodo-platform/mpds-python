@@ -30,7 +30,6 @@ from mpds._utils.cache import cached_property
 from mpds._utils.interval import Interval
 from mpds._utils.queue import CompletionQueue, ClosableQueue, QueueClosed
 from mpds._utils.concurrency import concurrent_iter
-from mpds.device import mp_use_device
 
 
 AVTimeLike = int | float | fractions.Fraction
@@ -93,13 +92,13 @@ def av_ensure_codec_log_level(
                         #     stream.options["x264-params"] = str.join(":", x264_params_l)
                         case "libx265":
                             x265_params_l = [f"log-level={x26x_log_level}"]
-                            if stream.options.get("x265-params"):
-                                x265_params_l.append(
-                                    stream.options.get("x265-params")
-                                )
-                            stream.options["x265-params"] = str.join(
-                                ":", x265_params_l
-                            )
+                            if "x265-params" in stream.options:
+                                x265_params_l.extend([
+                                    p
+                                    for p in str(stream.options["x265-params"]).split(":")
+                                    if p
+                                ])
+                            stream.options["x265-params"] = ":".join(x265_params_l)
 
 
 def av_compute_frame_pts_timestamp(frame: av.Packet | av.frame.Frame):
@@ -172,22 +171,10 @@ class AVFormatLoss(enum.IntFlag):
     EXCESS_DEPTH = 0x0080        # FF_LOSS_EXCESS_DEPTH
 
 
-# TODO FIXME refactor; rm hardcoded thread_type
 def _av_open_workaround_2276(resource, **options):
     # TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
     av.logging.set_level(None)
     container = av.open(resource, **options)
-    for stream in container.streams:
-        # TODO rm
-        # av_ensure_codec_log_level(stream)
-        # TODO rm !!!!!!!!!!!!!
-        if stream.codec_context is not None:
-            stream.codec_context.thread_type = "AUTO"
-            stream.codec_context.thread_count = 1                    
-            # stream.codec_context.thread_type = "SLICE"
-            # stream.codec_context.thread_count = os.cpu_count() or 1                    
-            # stream.codec_context.thread_type = "FRAME"
-            pass
     return container
 
 
@@ -247,6 +234,8 @@ class AVContainerPool(Generic[_AVContainerT]):
         self._containers_unused = list[_AVContainerT]()
         self._container_refs: dict[_AVContainerT, int] = {}
 
+        self._container_callbacks: set[Callable[[_AVContainerT], None]] = set()
+
     def __enter__(self):
         return self
 
@@ -267,6 +256,8 @@ class AVContainerPool(Generic[_AVContainerT]):
                 container = next(iter(self._container_refs))
             else:
                 container = self._container_factory()
+                for callback in self._container_callbacks: 
+                    callback(container)
 
             self._container_refs[container] = self._container_refs.get(container, 0) + 1
             return container
@@ -281,6 +272,10 @@ class AVContainerPool(Generic[_AVContainerT]):
                 del self._container_refs[container]
                 self._containers_unused.append(container)
                 self._pool_state_changed.notify_all()
+
+    @property
+    def callbacks(self):
+        return self._container_callbacks
 
     @contextlib.contextmanager
     def open(self):
@@ -327,11 +322,13 @@ def av_set_frame_timestamps(
         time_base: AVTimeLike,
     ):
         pts = time / time_base
-        if not float(pts).is_integer():
-            warnings.warn(
-                f"Time {time} not divisible by time base {time_base}, "
-                f"timing accuracy may suffer: {pts}"
-            )
+        # TODO FIXME warn only when user specified
+        if True:
+            if not float(pts).is_integer():
+                warnings.warn(
+                    f"Time {time} not divisible by time base {time_base}, "
+                    f"timing accuracy may suffer: {pts}"
+                )
         return int(round(pts))    
 
     assert frame.time_base is not None, f"Frame ({frame!r}) MUST have a time base"
@@ -502,6 +499,7 @@ class AVWriter:
     def add_stream(
         self, 
         stream_key: int | None = None,
+        # callback: ... | None = None,
     ):
         if stream_key is None:
             raise NotImplementedError
@@ -724,20 +722,26 @@ def av_seek_and_decode_stream_in_pts_range(
         )        
     ):
         assert frame_curr is not None
-        frame_interval_curr = (
-            Interval(
+
+        frame_interval_curr = ...
+
+        if frame_next is not None:
+            frame_interval_curr = Interval(
                 begin=frame_curr.pts,
                 end=frame_next.pts,
                 inclusive=(True, False),
             )
-            if frame_next is not None else
-            Interval(
+        else:
+            assert stream.start_time is not None and stream.duration is not None
+            # TODO FIXME not accurate!!!!!
+            frame_interval_curr = Interval(
                 begin=frame_curr.pts,
-                # TODO FIXME check none
+                # TODO
                 end=stream.start_time + stream.duration,
-                inclusive=(True, True),
+                # end=frame_curr.pts + frame_curr.duration,
+                inclusive=(True, False),
             )
-        )
+
         if not pts_range.intersects(frame_interval_curr):
             continue
         yield frame_curr
@@ -779,6 +783,12 @@ class AVReader:
     
     def __exit__(self, *_):
         self.close()
+
+    def add_container_callback(
+        self,
+        callback: Callable[[av.container.InputContainer], None],
+    ):
+        self._container_pool.callbacks.add(callback)
 
     @cached_property
     def metadata(self):

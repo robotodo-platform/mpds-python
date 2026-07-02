@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
+import os
 from typing import Literal
 
+import av.stream
 import av.codec.hwaccel
 
 
@@ -63,3 +65,19 @@ class mp_use_device:
     def __exit__(self, *_):
         self.__class__._hwaccel = self.__class__._hwaccel_orig
         self.__class__._num_threads = None
+
+    @classmethod
+    def _configure_stream(cls, stream: av.stream.Stream):
+        if stream.codec_context is None:
+            return
+        
+        stream.codec_context.thread_type = "AUTO"
+        match cls._num_threads:
+            case None:
+                stream.codec_context.thread_count = 1
+            case "auto":
+                stream.codec_context.thread_count = 0
+            case "max":
+                stream.codec_context.thread_count = os.cpu_count() or 1
+            case num_threads:
+                stream.codec_context.thread_count = num_threads

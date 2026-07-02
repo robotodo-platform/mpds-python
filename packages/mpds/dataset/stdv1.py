@@ -11,6 +11,7 @@ import collections
 import concurrent.futures
 import functools
 import logging
+import math
 from types import MappingProxyType
 from typing import IO, Any, Iterable, Mapping, TypeVar, Generic, Callable, cast
 
@@ -30,7 +31,7 @@ from mpds.dataset.base import (
     ProtoMPDataset,
 )
 from mpds.device import mp_use_device
-from mpds.handlers.base import ProtoMPHandler, MPDataUnsupported
+from mpds.handlers.base import ProtoMPHandler
 from mpds.handlers.default import mp_create_handler
 from mpds._utils.cache import cached_property
 from mpds._utils.interval import Interval, Segment, SegmentSet
@@ -109,7 +110,7 @@ class MPDataset(
         metadata: MPMetadata[MPFeatureKeyT],
         # TODO better way to handle this
         # handler: ProtoMPHandler = default_handler,
-        # TODO deprecate this and use timestep in metadata?
+        # TODO deprecate
         time_base: MPTimeLike | dict[MPFeatureKeyT, MPTimeLike] | None = None,
         # TODO
         # _logger: logging.Logger | None = None,
@@ -125,6 +126,7 @@ class MPDataset(
                     f"Please specify time base per feature in the metadata instead: {time_base}"
                 )
             )
+        # TODO END deprecate
 
         _container_ready = concurrent.futures.Future()
 
@@ -146,7 +148,7 @@ class MPDataset(
         )
 
         def _container_init_callback(container: av.container.OutputContainer):
-            # TODO deprecate
+            # TODO BEGIN deprecate
             if time_base is not None:
                 for feature_key, feature_metadata in metadata["features"].items():
                     match time_base:
@@ -156,6 +158,7 @@ class MPDataset(
                             feature_metadata["time_base"] = str(time_base[feature_key])
                         case _:
                             feature_metadata["time_base"] = str(time_base)
+            # TODO END deprecate
 
             metadata.setdefault("version", str(_MP_STD_VERSION))
             for feature_key, feature_metadata in metadata["features"].items():
@@ -164,18 +167,39 @@ class MPDataset(
                     warnings.warn(
                         f"{cls}:{resource}:{feature_key}: "
                         f"Time base {feature_time_base} is a float. "
-                        f"Unintended precision loss may occur"
-                    )                
+                        f"Unintended precision loss may occur"                
+                    )
 
                 handler = mp_create_handler(feature_metadata)
-                stream = handler.create_av_stream(container=container)
                 _feature_handlers[feature_key] = handler
+
+                # TODO mv _stream_init_callback!!!!
+                stream = handler.create_av_stream(container=container)
                 _feature_handlers_by_stream[stream] = handler
+
+                av_ensure_codec_log_level(stream)
+                mp_use_device._configure_stream(stream)
+                if stream.codec_context is not None:
+                    # TODO NOTE currently unused by mp4??
+                    stream.codec_context.flags |= av.codec.context.Flags.frame_duration
 
                 # TODO mv logic to avwriter?? avwriter.add_stream() -> <stream_id>
                 # NOTE valid stream.id starts from 1; stream.index is unreliable
                 stream.id = stream.index + 1
                 feature_metadata["index"] = stream.index
+
+            _stream_time_bases = (
+                stream.codec_context.time_base 
+                if stream.codec_context is not None else 
+                stream.time_base 
+                for stream in container.streams
+            )
+            _common_timescale = math.lcm(*(
+                time_base.denominator 
+                for time_base in _stream_time_bases 
+                if time_base is not None
+            ))
+            container.options["movie_timescale"] = str(_common_timescale)
 
             # TODO better way to handle this?
             # TODO NOTE defer until all streams are initialized
@@ -186,19 +210,16 @@ class MPDataset(
 
             _container_ready.set_result(None)
 
-            # TODO mv
-            for stream in container.streams:
-                av_ensure_codec_log_level(stream)
-                if stream.codec_context is not None:
-                    # TODO NOTE currently unused
-                    stream.codec_context.flags |= av.codec.context.Flags.frame_duration
+        _writer.container_init_callback = _container_init_callback
 
         def _stream_init_callback(stream: av.stream.Stream, frame: av.frame.Frame | av.Packet | None):
             feature_handler = _feature_handlers_by_stream[stream]
             return feature_handler.init_av_stream(stream, frame)
 
-        _writer.container_init_callback = _container_init_callback
         _writer.stream_init_callback = _stream_init_callback
+
+        # TODO
+        # _writer.add_container_callback()
 
         _writer.start()
         concurrent.futures.wait(
@@ -238,6 +259,13 @@ class MPDataset(
             # TODO
             hwaccel=mp_use_device._hwaccel,
         )
+
+        def _container_callback(container: av.container.InputContainer):
+            for stream in container.streams:
+                av_ensure_codec_log_level(stream)
+                mp_use_device._configure_stream(stream)
+
+        _reader.add_container_callback(_container_callback)
 
         return cls(
             _reader_or_writer=_reader,
@@ -333,6 +361,7 @@ class MPDataset(
 
         return result
 
+    # TODO deprecate and replace with .count() like pd
     @property
     def counts(self):
         if not isinstance(self._reader_or_writer, AVReader):
@@ -354,7 +383,7 @@ class MPDataset(
 
         return result
 
-    # TODO deprecate: mv to time_range: Interval
+    # TODO deprecate: mv to time_range: Interval? or .times.min()/.max()?
     @property
     def duration(self):
         if not isinstance(self._reader_or_writer, AVReader):
@@ -395,6 +424,7 @@ class MPDataset(
 
         return self._reader_or_writer
 
+    # TODO mv append
     def add(
         self,
         data: dict[MPFeatureKeyT, MPFeatureDataT],
@@ -418,26 +448,23 @@ class MPDataset(
 
         for feature_key, feature_value in data.items():
             feature_handler = self._feature_handler_factory(self, feature_key)
-            maybe_frame = feature_handler.save(feature_value)
+            frame = feature_handler.save(feature_value)
 
             # TODO refactor: next:
             # feature_handler.configure(self._writer, feature_value, stream_key=stream_key)
 
-            match maybe_frame:
-                case MPDataUnsupported() as error:
-                    raise NotImplementedError(
-                        f"Feature {feature_key!r} does not have a supported handler: {error}"
-                    )
-                
-                case _ as frame:
-                    stream_key = self._stream_keys[feature_key]
-                    self._writer.add_frame(
-                        stream_key, 
-                        frame,
-                        time_s=time,
-                        # TODO FIXME do not hardcode this!!!!
-                        duration_s=1,
-                    )
+            # TODO allow user customization
+            default_duration_s = fractions.Fraction(
+                self.metadata["features"][feature_key]["time_base"]
+            )
+
+            stream_key = self._stream_keys[feature_key]
+            self._writer.add_frame(
+                stream_key, 
+                frame,
+                time_s=time,
+                duration_s=default_duration_s,
+            )
 
     @property
     def _reader(self):
@@ -487,15 +514,8 @@ class MPDataset(
             feature_handler = self._feature_handler_factory(self, feature_key)
             feature_data = feature_handler.load(frame)
 
-            match feature_data:
-                case MPDataUnsupported() as error:
-                    raise NotImplementedError(
-                        f"Feature {feature_key!r} does not have a supported handler: {error}"
-                    )
-                
-                case _:
-                    feature_time = av_compute_frame_pts_timestamp(frame)
-                    yield feature_key, (feature_time, feature_data)
+            feature_time = av_compute_frame_pts_timestamp(frame)
+            yield feature_key, (feature_time, feature_data)
 
     def get(
         self,

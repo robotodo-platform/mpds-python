@@ -11,7 +11,6 @@ import mimeparse
 import numpy
 from mpds.handlers.base import (
     MPFeatureMetadata,
-    MPDataUnsupported, 
     ProtoMPHandler,
 )
 
@@ -36,13 +35,7 @@ class MPNumpyTensorHandler(ProtoMPHandler):
         self,
         container: av.container.Container,
     ):
-        match container:
-            case av.container.InputContainer():
-                return
-            case av.container.OutputContainer():
-                pass
-            case _unknown:
-                raise ValueError(_unknown)
+        assert isinstance(container, av.container.OutputContainer), container
 
         metadata = self._metadata
 
@@ -54,11 +47,9 @@ class MPNumpyTensorHandler(ProtoMPHandler):
         codec_name = "bin_data"
         codec_options = dict()
 
-        # TODO
         if "ffmpeg.encoder_name" in metadata:
             codec_name = metadata["ffmpeg.encoder_name"]
             
-        # TODO
         if "ffmpeg.encoder_options" in metadata:
             codec_options.update(
                 metadata["ffmpeg.encoder_options"]

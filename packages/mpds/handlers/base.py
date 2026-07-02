@@ -12,10 +12,6 @@ import av.stream
 from mpds.dataset.base import MPFeatureMetadata
 
 
-class MPDataUnsupported(Exception):
-    pass
-
-
 MaybeAVFrame = av.Packet | av.AudioFrame | av.VideoFrame | av.frame.Frame
 
 
@@ -30,10 +26,23 @@ class ProtoMPHandler(Generic[_DataT], abc.ABC):
     @classmethod
     @abc.abstractmethod
     def supports(cls, metadata: MPFeatureMetadata) -> bool:
+        r"""
+        Check if the handler supports handling the given metadata context.
+
+        :param metadata: Metadata context for the feature being handled.
+        :return: ``True`` if the handler supports handling the given metadata context, ``False`` otherwise.
+        """
         ...
 
     @abc.abstractmethod
     def __init__(self, metadata: MPFeatureMetadata):
+        r"""
+        Initialize the handler with the given metadata context.
+        
+        :param metadata: Metadata context for the feature being handled.
+        :raises MPUnsupportedOperationError:
+            If the handler does not support handling the given metadata context.
+        """
         ...
 
     @abc.abstractmethod
@@ -42,15 +51,14 @@ class ProtoMPHandler(Generic[_DataT], abc.ABC):
         container: av.container.Container,
     ) -> av.stream.Stream: 
         r"""
-        Create an AV stream for the given context and container.
+        Create an AV stream for the container.
         This method is called when a new stream needs to be created for encoding data.
 
-        :param context: Metadata context for the feature being handled.
         :param container: The AV container for which the stream is being created.
+        :raises MPUnsupportedOperationError: 
+            If the handler does not support creating a stream for the given context or container.
         :return:
-            - An instance of :class:`av.stream.Stream` if the stream was successfully created.
-            - An instance of :obj:`Unsupported` if the handler does not support creating
-            a stream for the given context or container.
+            An instance of :class:`av.stream.Stream` if the stream was successfully created.
         """
         ...
 
@@ -61,20 +69,18 @@ class ProtoMPHandler(Generic[_DataT], abc.ABC):
         frame: av.frame.Frame | av.Packet | None,
     ) -> bool:
         r"""
-        Initialize an AV stream with the given context and an optional frame or packet.
+        Initialize an AV stream with an optional template frame or packet.
         This method can be used to set stream parameters based on the context and frame/packet properties.
 
-        :param context: Metadata context for the feature being handled.
         :param stream: The AV stream to be initialized.
         :param frame: Optional frame or packet that may provide additional information for stream initialization.
+        :raises MPUnsupportedOperationError:
+            If the handler does not support initializing the stream with the given context or frame/packet.
         :return:
             - ``True`` if the stream was successfully initialized.
             - ``False`` if the stream was not initialized but the handler can still proceed;
             The handler will be called again with the same context and stream 
-            when the next frame or packet is available, until this method returns ``True`` 
-            or an instance of :obj:`Unsupported`.
-            - An instance of :obj:`Unsupported` if the handler does not support initializing 
-            the stream with the given context or frame/packet.
+            when the next frame or packet is available, until this method returns ``True``.
         """
         ...
 
@@ -87,10 +93,10 @@ class ProtoMPHandler(Generic[_DataT], abc.ABC):
         r"""
         Save/serialize data to a format suitable for encoding.
 
-        :param context: Metadata context for the feature being handled.
         :param data: Data to be saved/serialized.
-        :return: 
-            Serialized data or instance of :obj:`UnsupportedType` if unsupported.
+        :raises MPUnsupportedOperationError:
+            If the handler does not support saving the given data in the context.
+        :return: Serialized data or instance.
         """
         ...
 
@@ -102,10 +108,10 @@ class ProtoMPHandler(Generic[_DataT], abc.ABC):
         r"""
         Load/deserialize data from a format suitable for encoding.
 
-        :param context: Metadata context for the feature being handled.
         :param data_saved: Serialized data to be loaded/deserialized.
-        :return: 
-            Deserialized data or instance of :obj:`UnsupportedType` if unsupported.
+        :raises MPUnsupportedOperationError:
+            If the handler does not support loading the given data in the context.
+        :return: Deserialized data or instance.
         """
         ...
 

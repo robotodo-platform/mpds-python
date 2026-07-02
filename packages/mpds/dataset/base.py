@@ -7,10 +7,6 @@ from typing import IO, Any, Iterable, Generic, TypeVar
 from typing_extensions import NotRequired, TypedDict
 
 
-# TODO rm
-# from mpds.handlers.base import ProtoMPHandler
-
-
 MPTimeLike = int | float | fractions.Fraction
 r"""
 All types that can represent time in seconds.
@@ -61,6 +57,7 @@ class MPFeatureMetadata(TypedDict, extra_items=Any):
     how the data of the feature is encoded and decoded.
     TODO link to standard
     """
+
     time_base: NotRequired[str | int | float]
     r"""
     Time base of the feature in seconds. 
@@ -72,12 +69,14 @@ class MPFeatureMetadata(TypedDict, extra_items=Any):
     of an integer, a float, or a fraction (e.g. ``"0.01"``, ``"1/100"``).
     TODO link to standard
     """
+
     index: NotRequired[int]
     r"""
     Index of the feature, which MAY correspond
     to the stream/track index in the underlying container.
     TODO link to standard
     """
+
     lossless: NotRequired[bool]
     r"""
     Whether or not the feature is encoded without any loss of information.
@@ -97,7 +96,7 @@ class ProtoMPDataset(
     writable, and read-write dataset implementations.
 
     A concrete implementation MAY support only a subset of the operations.
-    Unsupported operations SHOULD raise :class:`NotImplementedError`.
+    Unsupported operations SHOULD raise :class:`MPUnsupportedOperationError`.
     """
 
     @classmethod
@@ -120,10 +119,9 @@ class ProtoMPDataset(
             or ``io.BytesIO()``.
         :param metadata:
             Metadata describing the dataset, including feature keys and
-            feature types.
-        :param handler:
-            Handler to use for encoding and decoding feature data.
-            If unspecified, a default handler is used.            
+            feature types.         
+        :raises MPUnsupportedOperationError:
+            If the dataset cannot be created with the given resource or metadata.
         :returns:
             The created dataset.
         """
@@ -148,9 +146,8 @@ class ProtoMPDataset(
         :param feature_keys:
             Optional subset of feature keys to expose. If unspecified, all
             features are exposed.
-        :param handler:
-            Handler to use for encoding and decoding feature data.
-            If unspecified, a default handler is used.
+        :raises MPUnsupportedOperationError:
+            If the dataset is not supported.
         :returns:
             The opened dataset.
         """
@@ -161,6 +158,9 @@ class ProtoMPDataset(
     def close(self) -> None:
         r"""
         Finalize the dataset and release associated resources.
+
+        :raises MPInvalidStateError:
+            If the dataset is already closed or in an invalid state.
         """
 
         ...
@@ -226,6 +226,7 @@ class ProtoMPDataset(
 
         ...
 
+    @abc.abstractmethod
     def add(
         self,
         data: dict[MPFeatureKeyT, MPFeatureDataT],
@@ -243,14 +244,13 @@ class ProtoMPDataset(
         :param duration:
             Duration of the added data in seconds. If unspecified, the
             implementation may infer or assign the duration.
-        :raises NotImplementedError:
+        :raises MPUnsupportedOperationError:
             If the dataset does not support writing.
         """
 
-        raise NotImplementedError(
-            f"{self.__class__.__name__} does not support add()"
-        )
+        ...
 
+    @abc.abstractmethod
     def items(
         self,
         time: MPTimeLike | None = None,
@@ -272,14 +272,13 @@ class ProtoMPDataset(
             Pair indicating whether the interval begin and end are inclusive.
         :returns:
             Iterable of ``(time, data)`` pairs.
-        :raises NotImplementedError:
+        :raises MPUnsupportedOperationError:
             If the dataset does not support reading.
         """
 
-        raise NotImplementedError(
-            f"{self.__class__.__name__} does not support items()"
-        )
+        ...
 
+    @abc.abstractmethod
     def get(
         self,
         time: MPTimeLike | None = None,
@@ -305,13 +304,11 @@ class ProtoMPDataset(
         :returns:
             ``(times, data)``, where ``times`` maps feature keys to timestamps
             and ``data`` maps feature keys to decoded feature data.
-        :raises NotImplementedError:
+        :raises MPUnsupportedOperationError:
             If the dataset does not support reading.
         """
 
-        raise NotImplementedError(
-            f"{self.__class__.__name__} does not support get()"
-        )
+        ...
 
     # TODO
     # @property
@@ -322,6 +319,6 @@ class ProtoMPDataset(
     #     Concrete readable implementations may override this property.
     #     """
 
-    #     raise NotImplementedError(
+    #     raise MPUnsupportedOperationError(
     #         f"{self.__class__.__name__} does not support cache"
     #     )

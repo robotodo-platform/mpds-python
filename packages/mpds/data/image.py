@@ -6,8 +6,10 @@ from typing import Any
 
 import numpy
 import numpy.typing
+
 try:
     import PIL.Image
+
     _PILImage = PIL.Image.Image
 except ImportError:
     _PILImage = None
@@ -21,33 +23,42 @@ class MPImageMode(str, enum.Enum):
 class ProtoMPImage(abc.ABC):
     @property
     @abc.abstractmethod
-    def mode(self) -> MPImageMode:
-        ...
+    def mode(self) -> MPImageMode: ...
 
     # TODO mv ProtoMPTensor?
     @property
     @abc.abstractmethod
-    def shape(self) -> tuple[int, ...]:
-        ...
+    def shape(self) -> tuple[int, ...]: ...
 
     # TODO mv ProtoMPTensor?
     @property
     @abc.abstractmethod
-    def dtype(self) -> numpy.dtype:
-        ...
+    def dtype(self) -> numpy.dtype: ...
 
     # TODO mv ProtoMPTensor?
     @abc.abstractmethod
-    def __array__(self, dtype=None, copy=None):
-        ...
+    def __array__(self, dtype=None, copy=None): ...
+
+    def __repr__(self) -> str:
+        return (
+            "<"
+            f"{type(self).__qualname__} "
+            f"shape={self.shape!r} "
+            f"dtype={self.dtype.str!r} "
+            f"mode={self.mode!r}"
+            ">"
+        )
+
+
+MPImageLike = ProtoMPImage | numpy.typing.ArrayLike | Any
 
 
 class MPImage(ProtoMPImage):
     __slots__ = ("_data", "_mode")
 
     def __init__(
-        self, 
-        data: ProtoMPImage | numpy.typing.ArrayLike | Any,
+        self,
+        data: MPImageLike,
         mode: MPImageMode | None = None,
     ):
         match data:
@@ -89,7 +100,7 @@ class MPImage(ProtoMPImage):
     def mode(self):
         if self._mode is not None:
             return self._mode
-        
+
         # TODO refactor: DO NOT do this for arrays outside cpu
         array = numpy.asarray(self._data)
 
@@ -98,9 +109,11 @@ class MPImage(ProtoMPImage):
                 return MPImageMode.L
             case (_, _, 3):
                 return MPImageMode.RGB
-            
-        raise ValueError(f"Array does not have a inferable mode, check shape ({array.shape})?", array)
-    
+
+        raise ValueError(
+            f"Array does not have a inferable mode, check shape ({array.shape})?", array
+        )
+
     def __array__(self, dtype=None, copy=None):
         return numpy.array(
             self._data,

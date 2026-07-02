@@ -4,23 +4,19 @@ import fractions
 import warnings
 from typing import Any, Callable, NamedTuple, Mapping
 
-import bidict
 import av.stream
 import av.frame
 import av.codec
 import av.container
+import bidict
 import mimeparse
-from mpds._utils.av import AVFormatLoss, AVInterpolation
-import numpy.typing
-# TODO rm
-# try:
-#     from PIL.Image import Image as _PILImage
-# except ImportError:
-#     _PILImage = None
+import numpy
 
-from mpds.data.image import MPImageMode, ProtoMPImage, MPImage
+from mpds._utils.av import AVFormatLoss, AVInterpolation
+from mpds.data.image import MPImageMode, ProtoMPImage, MPImage, MPImageLike
 from mpds.dataset.base import MPFeatureMetadata
-from mpds.handlers.base import MaybeAVFrame, ProtoMPHandler, MPDataUnsupported
+from mpds.handlers.base import MaybeAVFrame, ProtoMPHandler
+from mpds.errors import MPUnsupportedOperationError
 
 
 class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
@@ -45,24 +41,16 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
         self,
         container: av.container.Container,
     ):
-        match container:
-            case av.container.InputContainer():
-                return
-            case av.container.OutputContainer():
-                pass
-            case _unknown:
-                raise ValueError(_unknown)
-            
+        assert isinstance(container, av.container.OutputContainer), container
+
         metadata = self._metadata
             
         codec_name = None
         codec_options = dict()
 
-        # TODO
         if "ffmpeg.encoder_name" in metadata:
             codec_name = metadata["ffmpeg.encoder_name"]
             
-        # TODO
         if "ffmpeg.encoder_options" in metadata:
             assert isinstance(metadata["ffmpeg.encoder_options"], Mapping)
             codec_options.update(
@@ -87,7 +75,7 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
                 warnings.warn(FutureWarning(f"`lossless` in {_mime_options} is deprecated and will be removed in the next release: specify `lossless` in feature metadata"))
                 pass
 
-            # # TODO FIXME implement
+            # TODO FIXME implement
             # if "pixel-format" in _mime_options:
             #     # TODO "pix_fmt"
             #     raise NotImplementedError
@@ -122,9 +110,6 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
             case "video", "ffv1":
                 codec_name = "ffv1"                  
                 _handle_common_mime_options()
-                if self._metadata.get("lossless"):
-                    # TODO implement
-                    raise NotImplementedError("TODO")
 
             case "video", "h264":
                 codec_name = "h264"
@@ -154,7 +139,7 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
                     )
                     
             case _unknown:
-                raise MPDataUnsupported(f"Unknown/unsupported: {_unknown!r}")
+                raise MPUnsupportedOperationError(f"Unknown/unsupported: {_unknown!r}")
 
         _handle_unknown_mime_option()
 
@@ -186,8 +171,6 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
             case _unknown:
                 raise ValueError(_unknown)
             
-        metadata = self._metadata
-
         match stream:
             case av.VideoStream():
                 # TODO FIXME no need to configure when user specifies the format beforehand
@@ -227,32 +210,34 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
                 )
 
                 if best_format_loss:
-                    mime_type, mime_subtype, mime_options = mimeparse.parse_mime_type(metadata["type"])
                     if self._metadata.get("lossless"):
                         # TODO better message: not possible to be lossless
-                        raise MPDataUnsupported(
+                        raise MPUnsupportedOperationError(
                             f"{stream}: "
                             f"Explicit format conversion may result in loss: "
                             f"{frame.format} -> {best_format}: {best_format_loss!r}. "
                             f"Supported: {supported_formats}"
                         )
-                    # TODO mv to mpds._utils.av av_reformat_safe
-                    # TODO better msg
-                    # warnings.warn(
-                    #     f"{stream}: "
-                    #     f"Explicit format conversion may result in loss: "
-                    #     f"{frame.format} -> {best_format}: {best_format_loss!r}. "
-                    #     f"Supported: {supported_formats}"
-                    # )
+                    
+                    # TODO
+                    unsupported_format_loss = (
+                        AVFormatLoss.DEPTH
+                        | AVFormatLoss.COLORQUANT
+                        | AVFormatLoss.CHROMA
+                        | AVFormatLoss.ALPHA                        
+                    )
+                    if best_format_loss & unsupported_format_loss:
+                        # TODO better msg
+                        raise MPUnsupportedOperationError(
+                            f"{stream}: "
+                            f"{frame.format} -> {best_format}: {best_format_loss!r}"
+                        )
 
                 return True
             
-        raise MPDataUnsupported(stream)
+        raise MPUnsupportedOperationError(stream)
     
-    def save(
-        self,
-        data: numpy.typing.ArrayLike | ProtoMPImage | Any,
-    ):
+    def save(self, data: MPImageLike):
         data_normalized = None
 
         match data:
@@ -282,10 +267,7 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
             channel_last=True,
         )
 
-    def load(
-        self,
-        data_saved: MaybeAVFrame,
-    ):
+    def load(self, data_saved: MaybeAVFrame):
         assert isinstance(data_saved, av.VideoFrame)
 
         return _MPAVFrameImage(
@@ -309,7 +291,7 @@ class _AVReprFormatInfo(NamedTuple):
 
 
 _AV_REPR_FORMAT_INFOS: bidict.bidict[str, _AVReprFormatInfo] = bidict.bidict({
-    "gray8": _AVReprFormatInfo(numpy.dtype("|u1"), MPImageMode.L),
+    "gray": _AVReprFormatInfo(numpy.dtype("|u1"), MPImageMode.L),
     "gray16le": _AVReprFormatInfo(numpy.dtype("<u2"), MPImageMode.L),
     "gray16be": _AVReprFormatInfo(numpy.dtype(">u2"), MPImageMode.L),
     "rgb24": _AVReprFormatInfo(numpy.dtype("|u1"), MPImageMode.RGB),
@@ -347,7 +329,6 @@ class _MPAVFrameImage(ProtoMPImage):
             # TODO better msg
             raise NotImplementedError(av_format)
         
-        # TODO FIXME this does NOT often correspond to str passed!!!!!! eg gray gray8
         return best_format.name
 
     @property

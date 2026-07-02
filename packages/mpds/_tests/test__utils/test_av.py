@@ -66,7 +66,7 @@ class FrameFingerprint:
                 raise NotImplementedError
 
 
-class AVReaderTester:
+class AVReaderOracle:
     @classmethod
     def open(
         cls,
@@ -99,7 +99,6 @@ class AVReaderTester:
         av_streams = ...
         if stream_keys is not None:
             av_streams = [
-                # TODO FIXME stream id <-> stream converter
                 av_find_stream_by_key(av_container, stream_key)
                 for stream_key in stream_keys
             ]
@@ -140,7 +139,7 @@ class AVReaderTester:
                     Interval(
                         begin=_time_curr,
                         end=((_av_stream.start_time + _av_stream.duration) * _av_stream.time_base),
-                        inclusive=(True, True),
+                        inclusive=(True, False),
                     )
                 )
                 if not time_range.intersects(_av_frame_interval):
@@ -174,7 +173,7 @@ class TestAVReader:
         stream_keys = None
         
         for time_range in time_ranges:
-            with AVReaderTester.open(resource, format="mp4") as reader_tester:
+            with AVReaderOracle.open(resource, format="mp4") as reader_tester:
                 results_expected = [
                     FrameFingerprint(_stream, _frame)
                     for _stream, _frame in reader_tester.iter_frames(
