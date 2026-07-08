@@ -22,6 +22,7 @@ import av.container
 import av.codec
 import bidict
 import semver
+from mpds.errors import MPUnsupportedOperationError
 from mpds.dataset.base import (
     MPTimeLike,
     MPFeatureKeyT,
@@ -29,6 +30,7 @@ from mpds.dataset.base import (
     MPMetadata,
     MPFeatureMetadata,
     ProtoMPDataset,
+    ProtoMPDataTimeline,
 )
 from mpds.device import mp_use_device
 from mpds.handlers.base import ProtoMPHandler
@@ -116,16 +118,24 @@ class MPDataset(
         # _logger: logging.Logger | None = None,
     ):
         metadata = copy.deepcopy(metadata)
-        # TODO deprecate
+        # TODO BEGIN deprecate
         if time_base is not None:
             warnings.warn(
                 FutureWarning(
                     f"{cls}:{resource}: "
                     f"The `time_base` parameter of {MPDataset.create} is deprecated "
-                    f"and will be removed in the next major version. "
+                    f"and will be removed in v0.2.0. "
                     f"Please specify time base per feature in the metadata instead: {time_base}"
                 )
             )
+            for feature_key, feature_metadata in metadata["features"].items():
+                match time_base:
+                    case dict():
+                        if feature_key not in time_base:
+                            continue
+                        feature_metadata["time_base"] = str(time_base[feature_key])
+                    case _:
+                        feature_metadata["time_base"] = str(time_base)
         # TODO END deprecate
 
         _container_ready = concurrent.futures.Future()
@@ -148,18 +158,6 @@ class MPDataset(
         )
 
         def _container_init_callback(container: av.container.OutputContainer):
-            # TODO BEGIN deprecate
-            if time_base is not None:
-                for feature_key, feature_metadata in metadata["features"].items():
-                    match time_base:
-                        case dict():
-                            if feature_key not in time_base:
-                                continue
-                            feature_metadata["time_base"] = str(time_base[feature_key])
-                        case _:
-                            feature_metadata["time_base"] = str(time_base)
-            # TODO END deprecate
-
             metadata.setdefault("version", str(_MP_STD_VERSION))
             for feature_key, feature_metadata in metadata["features"].items():
                 feature_time_base = feature_metadata.setdefault("time_base", "1/1000000")
@@ -242,6 +240,7 @@ class MPDataset(
             _reader_or_writer_autoclose=True,
             _feature_handler_factory=_feature_handler_factory,
             # _feature_keys=feature_keys,
+            _name=resource,
         )
 
     @classmethod
@@ -271,6 +270,7 @@ class MPDataset(
             _reader_or_writer=_reader,
             _reader_or_writer_autoclose=True,
             _feature_keys=feature_keys,
+            _name=resource,
         )
 
     def __init__(
@@ -279,6 +279,8 @@ class MPDataset(
         _reader_or_writer_autoclose: bool = False,
         _feature_handler_factory: Callable[["MPDataset", MPFeatureKeyT], ProtoMPHandler] | None = None,
         _feature_keys: Iterable[MPFeatureKeyT] | None = None,
+        _time_range: Interval[MPTimeLike] | None = None,
+        _name: Any | None = None,
     ):
         self._reader_or_writer = _reader_or_writer
         self._reader_or_writer_autoclose = _reader_or_writer_autoclose
@@ -299,15 +301,17 @@ class MPDataset(
 
         self._feature_handler_factory = _feature_handler_factory
         self._feature_keys = _feature_keys
+        self._time_range = _time_range
+        self._name = _name
 
-    def __enter__(self):
-        return self
+    def close(self):
+        if not self._reader_or_writer_autoclose:
+            return
+        self._reader_or_writer.close()
 
-    def __exit__(self, *_):
-        self.close()
-
-    def __del__(self):
-        self.close()
+    @property
+    def name(self):
+        return self._name
 
     # TODO do not cache until finalized??
     @cached_property
@@ -322,7 +326,171 @@ class MPDataset(
             feature_keys=self._feature_keys,
         )
     
-    # TODO deprecate?
+    @cached_property
+    def timeline(self):
+        return MPDatasetTimeline(self)
+    
+    def select(
+        self,
+        feature_keys: Iterable[MPFeatureKeyT] | None = None,
+        time_range: Interval[MPTimeLike] | None = None,
+    ):
+        return self.__class__(
+            _reader_or_writer=self._reader_or_writer,
+            _feature_handler_factory=self._feature_handler_factory,
+            _feature_keys=feature_keys,
+            _time_range=time_range,
+            _name=self._name,
+        )
+
+    def count(
+        self,
+        feature_keys: Iterable[MPFeatureKeyT] | None = None,
+        time_range: Interval[MPTimeLike] | None = None,
+    ):
+        if not isinstance(self._reader_or_writer, AVReader):
+            # TODO impl!!!!!
+            raise NotImplementedError
+
+        reader = self._reader_or_writer
+
+        stream_keys = bidict.bidict({
+            feature_key: self._stream_keys[feature_key]
+            for feature_key in (
+                feature_keys & self._stream_keys.keys()
+                if feature_keys is not None else 
+                self._stream_keys.keys()
+            )
+        })
+        if self._time_range is not None:
+            time_range = (
+                self._time_range.intersect(time_range)
+                if time_range is not None else
+                self._time_range
+            )
+
+        return {
+            stream_keys.inverse[stream_key]: frame_count
+            for stream_key, frame_count in reader.count_frames(
+                stream_keys=stream_keys.values(),
+                time_range=time_range,
+            ).items()
+        }
+    
+    @cached_property
+    def _stream_keys(self):
+        result = dict[MPFeatureKeyT, int]()
+        for feature_key, feature in self.metadata["features"].items():
+            assert "index" in feature
+            stream_key = feature["index"]
+            result[feature_key] = stream_key
+        return bidict.bidict(result)
+    
+    def append(
+        self, 
+        data: Mapping[MPFeatureKeyT, MPFeatureDataT], 
+        time: Interval[MPTimeLike] | MPTimeLike | None = None,
+    ):
+        match time:
+            case None:
+                # TODO impl
+                raise NotImplementedError
+
+            case Interval():
+                # TODO impl
+                raise NotImplementedError
+            
+            case _:
+                pass
+
+        if not isinstance(self._reader_or_writer, AVWriter):
+            raise MPUnsupportedOperationError(self)
+
+        writer = self._reader_or_writer
+
+        # if (
+        #     feature_keys_unknown 
+        #     := data.keys() - self.metadata["features"].keys()
+        # ):
+        #     raise ValueError(
+        #         f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
+        #         f"""{set(self.metadata["features"].keys())}"""
+        #     )
+        
+        # TODO ensure increasing timestamp
+
+        for feature_key, feature_value in data.items():
+            feature_handler = self._feature_handler_factory(self, feature_key)
+            frame = feature_handler.save(feature_value)
+
+            # TODO refactor: next:
+            # feature_handler.configure(self._writer, feature_value, stream_key=stream_key)
+
+            # TODO allow user customization
+            default_duration_s = fractions.Fraction(
+                self.metadata["features"][feature_key]["time_base"]
+            )
+
+            stream_key = self._stream_keys[feature_key]
+            writer.add_frame(
+                stream_key, 
+                frame,
+                time_s=time,
+                duration_s=default_duration_s,
+            )
+
+    def traverse(
+        self,
+        feature_keys: Iterable[MPFeatureKeyT] | None = None,
+        time_range: Interval | None = None,
+        include_time: bool = True,
+    ):
+        if not isinstance(self._reader_or_writer, AVReader):
+            # TODO
+            raise NotImplementedError
+        
+        reader = self._reader_or_writer
+
+        if self._time_range is not None:
+            time_range = (
+                self._time_range.intersect(time_range)
+                if time_range is not None else
+                self._time_range
+            )
+
+        for _, stream_key, frame in reader.iter_frames(
+            stream_keys=(
+                [self._stream_keys[key] for key in feature_keys] 
+                if feature_keys is not None else 
+                self._stream_keys.values()
+            ),
+            time_range=time_range,
+            # TODO FIXME do not incl as its inaccurate
+            # include_time=include_time,
+            include_time=False,
+        ):
+            feature_key = self._stream_keys.inverse[stream_key]
+            feature_handler = self._feature_handler_factory(self, feature_key)
+            feature_data = feature_handler.load(frame)
+
+            timestamp = None
+            if include_time:
+                assert frame.pts is not None
+                assert frame.time_base is not None
+                timestamp = frame.pts * frame.time_base
+
+            yield timestamp, feature_key, feature_data
+    
+    # TODO DEPRECATE BEGIN everything below ###################################
+
+    @property
+    def _writer(self):
+        if not isinstance(self._reader_or_writer, AVWriter):
+            raise MPUnsupportedOperationError(self)
+
+        return self._reader_or_writer
+
+    # TODO DEPRECATE
     @property
     def time_bases(self):
         if not isinstance(self._reader_or_writer, AVReader):
@@ -361,31 +529,32 @@ class MPDataset(
 
         return result
 
-    # TODO deprecate and replace with .count() like pd
+    # TODO DEPRECATE
     @property
     def counts(self):
-        if not isinstance(self._reader_or_writer, AVReader):
-            # TODO
-            raise NotImplementedError
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"The `counts` property of {self} is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"Replace with `.count()` instead"
+            )
+        )
 
-        reader = self._reader_or_writer
-        with reader._container_pool.open_shared() as av_container:
-            metadata = self.metadata
-            result = dict[MPFeatureKeyT, int]()
-            for default_index, (feature_key, feature_metadata) in enumerate(metadata["features"].items()):
-                index = feature_metadata.get("index", default_index)
-                stream = av_find_stream_by_key(av_container, stream_key=index)
-                match stream:
-                    case (
-                        av.VideoStream() | av.AudioStream() | av.stream.DataStream()
-                    ):
-                        result[feature_key] = stream.frames
+        return self.count()
 
-        return result
-
-    # TODO deprecate: mv to time_range: Interval? or .times.min()/.max()?
+    # TODO DEPRECATE: mv to time_range: Interval? or .times.min()/.max()?
     @property
     def duration(self):
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"The `duration` property of {self} is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"Replace with `.timeline.range` instead"
+            )
+        )
+
         if not isinstance(self._reader_or_writer, AVReader):
             # TODO
             raise NotImplementedError
@@ -396,33 +565,6 @@ class MPDataset(
                 return None
             # TODO FIXME this is inaccurate??
             return fractions.Fraction(av_container.duration, av.time_base)
-
-    @cached_property
-    def _stream_keys(self):
-        result = dict[MPFeatureKeyT, int]()
-        for feature_key, feature in self.metadata["features"].items():
-            assert "index" in feature
-            stream_key = feature["index"]
-            result[feature_key] = stream_key
-        return bidict.bidict(result)
-
-    def select(
-        self,
-        feature_keys: Iterable[MPFeatureKeyT] | None = None,
-    ):
-        return self.__class__(
-            _reader_or_writer=self._reader_or_writer,
-            _feature_handler_factory=self._feature_handler_factory,
-            _feature_keys=feature_keys,
-        )
-    
-    @property
-    def _writer(self):
-        if not isinstance(self._reader_or_writer, AVWriter):
-            # TODO
-            raise NotImplementedError
-
-        return self._reader_or_writer
 
     # TODO mv append
     def add(
@@ -491,7 +633,10 @@ class MPDataset(
         if duration is None:
             duration = float("+inf")
 
-        return Interval(time, time + duration, inclusive=inclusive)
+        interval = Interval(time, time + duration, inclusive=inclusive)
+        if self._time_range is not None:
+            interval = interval.intersect(self._time_range)
+        return interval
 
     def _iter_data(
         self,
@@ -506,7 +651,7 @@ class MPDataset(
             duration=duration,
             inclusive=inclusive,
         )        
-        for stream_key, frame in reader.iter_frames(
+        for _, stream_key, frame in reader.iter_frames(
             stream_keys=self._stream_keys.values(),
             time_range=time_range,
         ):
@@ -582,14 +727,42 @@ class MPDataset(
     @cached_property
     def cache(self):
         return MPDatasetCacheContext(_dataset=self)
+    # TODO DEPRECATE END everything above ###################################
     
-    def close(self):
-        if not self._reader_or_writer_autoclose:
-            return
-        self._reader_or_writer.close()
+
+class MPDatasetTimeline(ProtoMPDataTimeline):
+    def __init__(self, dataset: MPDataset):
+        self._dataset = dataset
+
+    @property
+    def range(self):
+        if not isinstance(self._dataset._reader_or_writer, AVReader):
+            # TODO implement
+            raise NotImplementedError
+
+        reader = self._dataset._reader_or_writer
+        
+        time_range = reader.get_time_range(self._dataset._stream_keys.values())
+        if self._dataset._time_range is not None:
+            time_range = time_range.intersect(self._dataset._time_range)
+        return time_range
+
+    @property
+    def timestamps(self):
+        if not isinstance(self._dataset._reader_or_writer, AVReader):
+            # TODO implement
+            raise NotImplementedError
+
+        reader = self._dataset._reader_or_writer
+
+        for timestamp in reader.iter_timestamps(
+            stream_keys=self._dataset._stream_keys.values(),
+            time_range=self._dataset._time_range,
+        ):
+            yield timestamp
 
 
-# TODO deprecate
+# TODO DEPRECATE begin
 class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
     _logger: logging.Logger = logging.getLogger(
         f"{__name__}.MPDatasetCacheContext"
@@ -628,3 +801,4 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         inclusive: tuple[bool, bool] = (True, False),
     ):
         return
+# TODO DEPRECATE end

@@ -17,7 +17,7 @@ dependencies = [
     "numpy",
     # TODO
     # "av>=16,<17,!=17.0.0",
-    "av>=17,!=17.0.0",
+    "av>=17,!=17.0.0,<18",
     "python-mimeparse",
     "bidict",
     "sortedcontainers",

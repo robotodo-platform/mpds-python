@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
+import functools
 import bisect
 import dataclasses
 from typing import Any, Callable, TypeVar, Generic, Iterable, Tuple, Sequence
@@ -10,21 +11,44 @@ from sortedcontainers import SortedList
 _Comparable = Any
 
 
+_ComparableT = TypeVar("_ComparableT", bound=_Comparable)
+
+
 _FrameT = TypeVar("_FrameT")
 
 
-@dataclasses.dataclass(slots=True)
-class Interval:
+@functools.total_ordering
+@dataclasses.dataclass(frozen=True, slots=True)
+class Interval(Generic[_ComparableT]):
     r"""
     Open/closed interval.
     """
 
-    begin: _Comparable
-    end: _Comparable
+    begin: _ComparableT
+    end: _ComparableT
     inclusive: Tuple[bool, bool] = (True, True)
 
+    def math_repr(self, repr: Callable[[Any], str] = str) -> str:
+        left_bracket = "[" if self.inclusive[0] else "("
+        right_bracket = "]" if self.inclusive[1] else ")"
+        return f"{left_bracket}{repr(self.begin)}, {repr(self.end)}{right_bracket}"
+
+    @property
+    def _order_key(self):
+        left_open = not self.inclusive[0]
+        right_closed = self.inclusive[1]
+        return self.begin, left_open, self.end, right_closed
+
+    def __lt__(self, other: "Interval[_ComparableT] | _ComparableT") -> bool:
+        other = self._cast(other)
+        return self._order_key < other._order_key
+
+    def __eq__(self, other: "Interval[_ComparableT] | _ComparableT") -> bool:
+        other = self._cast(other)
+        return self._order_key == other._order_key
+
     @classmethod
-    def _cast(cls, other: "Interval | _Comparable") -> "Interval":
+    def _cast(cls, other: "Interval[_ComparableT] | _ComparableT") -> "Interval[_ComparableT]":
         match other:
             case Interval():
                 return other
@@ -32,7 +56,7 @@ class Interval:
                 return Interval(other, other, inclusive=(True, True))
 
     @classmethod
-    def enclose(cls, *intervals: "Interval"):
+    def enclose(cls, *intervals: "Interval[_ComparableT]"):
         r"""
         TODO doc
 
@@ -97,7 +121,7 @@ class Interval:
             inclusive_len == 0 and not all(self.inclusive)
         )
 
-    def partition(self, interval: "Interval | _Comparable"):
+    def partition(self, interval: "Interval[_ComparableT] | _ComparableT"):
         r"""
         TODO doc
 
@@ -191,12 +215,12 @@ class Interval:
 
         return left, middle, right
 
-    def slice(self, interval: "Interval | _Comparable"):
+    def slice(self, interval: "Interval[_ComparableT] | _ComparableT"):
         _, middle, _ = self.partition(interval)
         return middle
 
     # TODO mv encloses
-    def contains(self, interval: "Interval | _Comparable"):
+    def contains(self, interval: "Interval[_ComparableT] | _ComparableT"):
         r"""
         Whether ``self`` fully contains ``interval``.
 
@@ -237,28 +261,28 @@ class Interval:
     @classmethod
     def _boundary_is_strictly_before(
         cls,
-        left: tuple[_Comparable, bool],
-        right: tuple[_Comparable, bool],
+        left: tuple[_ComparableT, bool],
+        right: tuple[_ComparableT, bool],
     ) -> bool:
         return left[0] < right[0] or (
             left[0] == right[0] and not (left[1] and right[1])
         )
 
-    def is_left_of(self, other: "Interval | _Comparable") -> bool:
+    def is_left_of(self, other: "Interval[_ComparableT] | _ComparableT") -> bool:
         other = self._cast(other)
         return self._boundary_is_strictly_before(
             (self.end, self.inclusive[1]),
             (other.begin, other.inclusive[0]),
         )
 
-    def is_right_of(self, other: "Interval | _Comparable") -> bool:
+    def is_right_of(self, other: "Interval[_ComparableT] | _ComparableT") -> bool:
         other = self._cast(other)
         return self._boundary_is_strictly_before(
             (other.end, other.inclusive[1]),
             (self.begin, self.inclusive[0]),
         )
 
-    def intersect(self, interval: "Interval") -> "Interval":
+    def intersect(self, interval: "Interval[_ComparableT]") -> "Interval[_ComparableT]":
         r"""
         Return the intersection of this interval with another interval.
 
@@ -319,7 +343,7 @@ class Interval:
             inclusive=(begin_inclusive, end_inclusive),
         )
 
-    def intersects(self, other: "Interval") -> bool:
+    def intersects(self, other: "Interval[_ComparableT]") -> bool:
         r"""
         Whether two intervals intersect.
 
@@ -359,10 +383,10 @@ class Interval:
         return True
     
     # TODO does this belong here??
-    def clamp(self, value: _Comparable) -> _Comparable:
+    def clamp(self, value: _ComparableT) -> _ComparableT:
         assert self.inclusive == (True, True)
         return max(self.begin, min(value, self.end))
-
+    
 
 class Segment(Generic[_FrameT]):
     r"""

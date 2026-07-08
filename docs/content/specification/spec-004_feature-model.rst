@@ -82,9 +82,8 @@ The following feature metadata fields are defined by this specification:
 ``time_base``
   Optional.
 
-  ``time_base`` specifies the time base of the feature in seconds.
-
-  The time base is the smallest representable timestamp step for the feature.
+  ``time_base`` specifies the smallest representable timestamp 
+  step for the feature.
 
   The value of ``time_base`` SHALL be one of:
 
@@ -92,8 +91,7 @@ The following feature metadata fields are defined by this specification:
   * a floating-point number; or
   * a string.
 
-  An integer or floating-point value SHALL be interpreted directly as a number
-  of seconds.
+  An integer or floating-point value SHALL be interpreted as-is.
 
   A string value SHALL be interpreted as the string representation of one of:
 
@@ -109,8 +107,7 @@ The following feature metadata fields are defined by this specification:
 
   The parsed time base value SHALL be positive.
 
-  If ``time_base`` is omitted, the default time base is one microsecond,
-  equivalent to ``"1/1000000"``.
+  If ``time_base`` is omitted, the default time base is ``"1/1000000"``.
 
 ``index``
   Optional.

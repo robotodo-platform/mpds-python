@@ -16,7 +16,7 @@ import concurrent.futures
 import queue
 import dataclasses
 import enum
-from typing import IO, Callable, Collection, TypeVar, Generic, Iterable
+from typing import IO, Any, Callable, Collection, TypeVar, Generic, Iterable
 
 import av
 import av.codec
@@ -617,7 +617,7 @@ def av_get_stream_time_range(stream: av.stream.Stream):
     return Interval(
         begin=stream.start_time * stream.time_base,
         end=(stream.start_time + stream.duration) * stream.time_base,
-        inclusive=(True, True),
+        inclusive=(True, False),
     )
 
 
@@ -699,6 +699,7 @@ def av_seek_and_decode_stream_since_pts(
 
 
 # TODO allow use_intrinsic_durations=True
+# TODO FIXME seealso upstream https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/23686
 def av_seek_and_decode_stream_in_pts_range(
     container: av.container.InputContainer,
     stream: av.stream.Stream,
@@ -733,10 +734,11 @@ def av_seek_and_decode_stream_in_pts_range(
             )
         else:
             assert stream.start_time is not None and stream.duration is not None
+            # TODO FIXME this isnt the end yet!!!
             # TODO FIXME not accurate!!!!!
             frame_interval_curr = Interval(
                 begin=frame_curr.pts,
-                # TODO
+                # TODO do not infer when this isnt the last frame in stream!!!!!
                 end=stream.start_time + stream.duration,
                 # end=frame_curr.pts + frame_curr.duration,
                 inclusive=(True, False),
@@ -744,7 +746,43 @@ def av_seek_and_decode_stream_in_pts_range(
 
         if not pts_range.intersects(frame_interval_curr):
             continue
-        yield frame_curr
+        yield frame_interval_curr, frame_curr
+
+
+# TODO perf: multiple streams
+def av_iter_pts_in_pts_range(
+    stream: av.stream.Stream,
+    pts_range: Interval | None = None,
+):
+    container = stream.container
+    assert isinstance(container, av.container.InputContainer)
+
+    # TODO optimize?
+    assert stream.start_time is not None
+    container.seek(
+        stream.start_time,
+        stream=stream,
+        backward=True,
+        any_frame=True,
+    )
+
+    for packet in container.demux(stream):
+        if packet.pts is None:
+            continue
+        if pts_range is not None:
+            if not pts_range.contains(packet.pts):
+                continue
+        yield packet.pts
+
+
+def _compute_fastpath_fraction(
+    numeric: fractions.Fraction | Any,
+):
+    match numeric:
+        case fractions.Fraction() as _fraction:
+            if _fraction.denominator == 1:
+                return _fraction.numerator
+    return numeric
 
 
 class AVReader:
@@ -799,7 +837,56 @@ class AVReader:
     def stream_keys(self):
         with self._container_pool.open_shared() as container:
             return av_get_stream_mappings(container=container).keys()
+        
+    def count_frames(
+        self,
+        stream_keys: Collection[int] | None = None,
+        time_range: Interval | None = None,
+    ):
+        if stream_keys is None:
+            stream_keys = self.stream_keys
 
+        result: dict[int, int] = {}
+        
+        for stream_key in stream_keys:
+            stream_frame_count = None
+
+            if time_range is not None:
+                # TODO parallelize
+                with self._container_pool.open() as container:
+                    stream = av_find_stream_by_key(container, stream_key)
+                    assert stream is not None
+                    pts_range = Interval(
+                        begin=_compute_fastpath_fraction(time_range.begin / stream.time_base),
+                        end=_compute_fastpath_fraction(time_range.end / stream.time_base),
+                        inclusive=time_range.inclusive,
+                    )
+                    stream_frame_count = sum(
+                        1 for _ in av_iter_pts_in_pts_range(
+                            stream, 
+                            pts_range=pts_range,
+                        )
+                    )
+            else:
+                with self._container_pool.open_shared() as container:
+                    stream = av_find_stream_by_key(container, stream_key)
+                    assert stream is not None
+                    stream_frame_count = stream.frames
+
+            result[stream_key] = stream_frame_count
+
+        return result
+
+    def iter_timestamps(
+        self,
+        stream_keys: Collection[int] | None = None,
+        time_range: Interval | None = None,
+    ):
+        # TODO implement!!!!
+        # TODO dedup
+        raise NotImplementedError("TODO")
+
+    # TODO cache
     def _get_time_range_per_stream(self, stream_key: int):
         with self._container_pool.open_shared() as container:
             stream = av_find_stream_by_key(container, stream_key)
@@ -822,7 +909,8 @@ class AVReader:
     def _iter_frames_per_stream(
         self, 
         stream_key: int,
-        time_range: Interval,
+        time_range: Interval | None = None,
+        include_time: bool = True,
     ):
         with self._container_pool.open() as container:
             stream = av_find_stream_by_key(container, stream_key=stream_key)
@@ -830,28 +918,43 @@ class AVReader:
             if stream is None:
                 return
             assert stream.time_base is not None
-            # TODO round to int?
-            pts_range = Interval(
-                begin=time_range.begin / stream.time_base,
-                end=time_range.end / stream.time_base,
-                inclusive=time_range.inclusive,
-            )
-            for frame in av_seek_and_decode_stream_in_pts_range(
+
+            pts_range = ...
+            if time_range is None:
+                assert stream.start_time is not None
+                pts_range = Interval(
+                    begin=stream.start_time,
+                    end=float("+inf"),
+                    inclusive=(True, False),
+                )
+            else:
+                pts_range = Interval(
+                    begin=_compute_fastpath_fraction(time_range.begin / stream.time_base),
+                    end=_compute_fastpath_fraction(time_range.end / stream.time_base),
+                    inclusive=time_range.inclusive,
+                )
+
+            for frame_pts_interval, frame in av_seek_and_decode_stream_in_pts_range(
                 container, 
                 stream=stream,
                 pts_range=pts_range,
             ):
-                yield stream_key, frame
+                frame_interval = None
+                if include_time:
+                    assert frame.time_base is not None
+                    frame_interval = Interval(
+                        begin=frame_pts_interval.begin * frame.time_base,
+                        end=frame_pts_interval.end * frame.time_base,
+                        inclusive=(True, False),
+                    )
+                yield frame_interval, stream_key, frame
 
     def iter_frames(
         self,
         stream_keys: Collection[int] | None = None,
         time_range: Interval | None = None,
+        include_time: bool = True,
     ):
-        # TODO FIXME
-        if time_range is None:
-            raise NotImplementedError
-        
         if stream_keys is None:
             stream_keys = self.stream_keys
 
@@ -862,6 +965,7 @@ class AVReader:
                 self._iter_frames_per_stream(
                     stream_key, 
                     time_range=time_range,
+                    include_time=include_time,
                 ), 
                 executor=self._executor,
             )

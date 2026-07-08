@@ -120,3 +120,11 @@ class MPImage(ProtoMPImage):
             dtype=dtype,
             copy=copy if copy is not None else True,
         )
+
+    def __dlpack__(self, **dlpack_kwds):
+        return self.__array__().__dlpack__(**dlpack_kwds)
+    
+    def __dlpack_device__(self):
+        # TODO HACK (device_type, device_id): device_type is always CPU for now
+        # TODO seealso https://data-apis.org/array-api/2025.12/API_specification/generated/array_api.array.__dlpack_device__.html
+        return (1, 0)
