@@ -270,7 +270,7 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
     def load(self, data_saved: MaybeAVFrame):
         assert isinstance(data_saved, av.VideoFrame)
 
-        return _MPAVFrameImage(
+        return MPAVImage(
             data_saved,
             mode=self._metadata.get("image.mode", None),
         )
@@ -300,7 +300,7 @@ _AV_REPR_FORMAT_INFOS: bidict.bidict[str, _AVReprFormatInfo] = bidict.bidict({
 })
 
 
-class _MPAVFrameImage(ProtoMPImage):
+class MPAVImage(ProtoMPImage):
     __slots__ = ("_av_frame", )
 
     def __init__(

@@ -12,7 +12,6 @@ import concurrent.futures
 import functools
 import logging
 import math
-from types import MappingProxyType
 from typing import IO, Any, Iterable, Mapping, TypeVar, Generic, Callable, cast
 
 import av
@@ -408,6 +407,7 @@ class MPDataset(
 
         writer = self._reader_or_writer
 
+        # TODO better way to impl this?
         # if (
         #     feature_keys_unknown 
         #     := data.keys() - self.metadata["features"].keys()
@@ -493,6 +493,15 @@ class MPDataset(
     # TODO DEPRECATE
     @property
     def time_bases(self):
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"The `time_bases` property of {self} is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"Replace with `.metadata['features'][<feature_key>]['time_base']` instead"
+            )
+        )
+
         if not isinstance(self._reader_or_writer, AVReader):
             # TODO
             raise NotImplementedError
@@ -543,7 +552,6 @@ class MPDataset(
 
         return self.count()
 
-    # TODO DEPRECATE: mv to time_range: Interval? or .times.min()/.max()?
     @property
     def duration(self):
         warnings.warn(
@@ -566,47 +574,26 @@ class MPDataset(
             # TODO FIXME this is inaccurate??
             return fractions.Fraction(av_container.duration, av.time_base)
 
-    # TODO mv append
     def add(
         self,
         data: dict[MPFeatureKeyT, MPFeatureDataT],
         time: MPTimeLike | None = None,
         duration: MPTimeLike | None = None,
     ):
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"The `add` method of {self} is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"Replace with `.append()` instead"
+            )
+        )        
+
         # TODO impl
         if duration is not None:
             raise NotImplementedError
 
-        # if (
-        #     feature_keys_unknown 
-        #     := data.keys() - self.metadata["features"].keys()
-        # ):
-        #     raise ValueError(
-        #         f"""Features {set(feature_keys_unknown)!r} not known in metadata: """
-        #         f"""{set(self.metadata["features"].keys())}"""
-        #     )
-        
-        # TODO ensure increasing timestamp
-
-        for feature_key, feature_value in data.items():
-            feature_handler = self._feature_handler_factory(self, feature_key)
-            frame = feature_handler.save(feature_value)
-
-            # TODO refactor: next:
-            # feature_handler.configure(self._writer, feature_value, stream_key=stream_key)
-
-            # TODO allow user customization
-            default_duration_s = fractions.Fraction(
-                self.metadata["features"][feature_key]["time_base"]
-            )
-
-            stream_key = self._stream_keys[feature_key]
-            self._writer.add_frame(
-                stream_key, 
-                frame,
-                time_s=time,
-                duration_s=default_duration_s,
-            )
+        self.append(data=data, time=time)
 
     @property
     def _reader(self):
@@ -668,6 +655,15 @@ class MPDataset(
         duration: MPTimeLike | None = None,
         inclusive: tuple[bool, bool] = (True, False),
     ):
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"The `get` method of {self} is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"Replace with `.to_dict()` instead"
+            )
+        )        
+
         feature_times = dict[MPFeatureKeyT, list[MPTimeLike]]({
             feature_key: list()
             for feature_key in self._stream_keys.keys()
@@ -693,6 +689,15 @@ class MPDataset(
         duration: MPTimeLike | None = None,
         inclusive: tuple[bool, bool] = (True, False),
     ):
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"The `items` method of {self} is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"Replace with `.enumerate()` instead"
+            )
+        )        
+
         results_pending = CompletionQueue[
             MPTimeLike, 
             dict[MPFeatureKeyT, MPFeatureDataT],
@@ -726,6 +731,15 @@ class MPDataset(
     # TODO deprecate?
     @cached_property
     def cache(self):
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"The `cache` property of {self} is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"No replacement is currently available"
+            )
+        )        
+
         return MPDatasetCacheContext(_dataset=self)
     # TODO DEPRECATE END everything above ###################################
     
@@ -733,6 +747,10 @@ class MPDataset(
 class MPDatasetTimeline(ProtoMPDataTimeline):
     def __init__(self, dataset: MPDataset):
         self._dataset = dataset
+
+    @property
+    def name(self):
+        return self._dataset.name
 
     @property
     def range(self):
@@ -773,6 +791,15 @@ class MPDatasetCacheContext(Generic[MPFeatureKeyT, MPFeatureDataT]):
         _dataset: MPDataset[MPFeatureKeyT, MPFeatureDataT],
         _logger: logging.Logger | None = None,
     ):
+        warnings.warn(
+            FutureWarning(
+                f"{self}: "
+                f"Caching is deprecated "
+                f"and will be removed in v0.2.0. "
+                f"No replacement is currently available"
+            )
+        )        
+
         self._enabled = False
         self._dataset = _dataset
         if _logger is not None:

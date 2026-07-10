@@ -2,7 +2,8 @@
 
 import importlib.metadata
 
-from mpds.dataset import MPDataset, MPMetadata, MPFeatureMetadata
+from mpds.dataset.base import MPMetadata, MPFeatureMetadata
+from mpds.dataset.stdv1 import MPDataset
 from mpds.device import mp_devices_available, mp_use_device
 
 

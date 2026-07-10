@@ -7,9 +7,9 @@ import logging
 import argparse
 import sys
 
-from mpds_extras.benchmarks import _requirements
+from mpds._utils.imports import check_imports
 
-with _requirements.check_imports():
+with check_imports("mpds[benchmark]"):
     import numpy
     import prefixed
     import tqdm.auto

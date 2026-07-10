@@ -15,8 +15,6 @@ license = "Apache-2.0"
 dependencies = [
     "semver",
     "numpy",
-    # TODO
-    # "av>=16,<17,!=17.0.0",
     "av>=17,!=17.0.0,<18",
     "python-mimeparse",
     "bidict",
@@ -26,27 +24,40 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+display = [
+    "ipython",
+    "rich",
+]
 benchmark = [
     "prefixed",
     "tqdm",
 ]
 example = []
 full = [
+    "mpds[display]",
     "mpds[benchmark]",
     "mpds[example]",
 ]
+
 test = [
-    "pytest>=6", 
     "mpds[full]",
+    "pytest>=6", 
 ]
 lint = [
     "ruff",
 ]
 doc = [
-    # TODO mv this to mpds[full]?
+    "mpds[full]",
+    "pandas",
     "pillow",
     "jupyter-book>=1,<2",
     "sphinxcontrib-mermaid",
+]
+full-dev = [
+    "mpds[full]",
+    "mpds[test]",
+    "mpds[lint]",
+    "mpds[doc]",
 ]
 
 [tool.setuptools.packages.find]

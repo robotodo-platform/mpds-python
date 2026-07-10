@@ -11,12 +11,12 @@ import heapq
 import itertools
 from typing import Any, Callable, Generic, Iterable, Iterator, Literal, NamedTuple
 
-import more_itertools
-from mpds.dataset.base import MPMetadata
 import pytest
 import numpy
 import numpy.random
 import numpy.testing
+import more_itertools
+from mpds.dataset.base import MPMetadata
 from mpds.errors import MPUnsupportedOperationError
 from mpds.dataset import MPDataset, MPTimeLike, MPFeatureKeyT, MPFeatureDataT
 from mpds._utils.interval import Interval
@@ -1024,7 +1024,8 @@ def _assert_gc_collected(obj_factory: Callable[[], object]):
     ref = weakref.ref(obj)
     del obj
     gc.collect()
-    assert ref() is None
+    if ref() is not None:
+        pytest.fail(f"Object {ref()} was not garbage collected, referrers: {gc.get_referrers(ref())}")
 
 
 @pytest.mark.limit_leaks("1 MB")

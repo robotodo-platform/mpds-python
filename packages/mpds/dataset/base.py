@@ -3,13 +3,14 @@
 import abc
 import fractions
 from typing import IO, Any, Iterable, Generic, Iterator, Mapping, TypeVar, overload
-from typing_extensions import NotRequired, TypedDict, Unpack, Self
+from typing_extensions import NotRequired, TypedDict, Self
 
 import numpy
 from sortedcontainers import SortedDict
 
-from mpds.errors import MPUnsupportedOperationError
+from mpds.display import MPDisplayableMixin
 from mpds._utils.interval import Interval
+from mpds._utils.imports import check_imports
 
 
 MPTimeLike = int | float | fractions.Fraction
@@ -92,6 +93,7 @@ class MPFeatureMetadata(TypedDict, extra_items=Any):
 
 
 class ProtoMPDataset(
+    MPDisplayableMixin,
     Generic[MPFeatureKeyT, MPFeatureDataT], 
     abc.ABC,
 ):
@@ -298,6 +300,10 @@ class ProtoMPDataset(
 
         ...
 
+    # TODO impl
+    def extend(self, data):
+        raise NotImplementedError
+
     def enumerate(self) -> Iterator[
         tuple[
             MPTimeLike, 
@@ -447,14 +453,10 @@ class ProtoMPDataset(
                     )                    
                 }
             
-    def __repr__(self):
-        return f"<{self.__class__.__name__} {repr(self.name) if self.name is not None else hex(id(self))}>"
-
     def resample(self):
-        return MPDatasetResampler(self)
+        from mpds.resamplers.default import MPDatasetResampler
 
-    def show(self):
-        return MPDatasetViewer(self)
+        return MPDatasetResampler(self)
 
     def to_dict(self):
         result_by_feature: dict[MPFeatureKeyT, list[MPFeatureDataT]] = dict()
@@ -468,9 +470,41 @@ class ProtoMPDataset(
     
     def to_list(self):
         return list(self)
+    
+    # TODO impl
+    def to_ndarray(self, dtype=None, copy=None):
+        raise NotImplementedError
+
+    def __array__(self, dtype=None, copy=None):
+        return self.to_ndarray(dtype=dtype, copy=copy)
+
+    def to_dataframe(self):
+        with check_imports(["pandas"]):
+            import pandas
+
+        return (
+            pandas.DataFrame.from_records(
+                self.traverse(include_time=True),
+                columns=["timestamp", "feature_key", "feature_data"],
+            )
+            .pivot(
+                index="timestamp",
+                columns="feature_key",
+                values="feature_data",
+            )
+            .rename_axis(columns=None)
+        )
+
+    def __repr__(self):
+        return f"<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))}>"
+
+    def show(self, **viewer_kwds):
+        from mpds.viewers.default import MPDatasetViewer
+
+        return MPDatasetViewer(self, **viewer_kwds)
 
 
-class ProtoMPDataSequence(Generic[MPFeatureDataT], abc.ABC):
+class ProtoMPDataSequence(MPDisplayableMixin, Generic[MPFeatureDataT], abc.ABC):
     @property
     @abc.abstractmethod
     def name(self) -> Any:
@@ -482,31 +516,43 @@ class ProtoMPDataSequence(Generic[MPFeatureDataT], abc.ABC):
         ...
 
     @abc.abstractmethod
-    def enumerate(self) -> Iterator[tuple[Interval[MPTimeLike], MPFeatureDataT]]:
+    def enumerate(self) -> Iterator[tuple[MPTimeLike, MPFeatureDataT]]:
         ...
 
     @abc.abstractmethod
     def count(self) -> int:
         ...
 
+    # TODO impl
+    def __getitem__(self, subscript):
+        # TODO
+        raise NotImplementedError
+
     def __iter__(self):
         for _, data in self.enumerate():
             yield data
 
-    def __repr__(self):
-        return f"<{self.__class__.__name__} {repr(self.name) if self.name is not None else hex(id(self))}>"
-
-    def show(self):
-        return MPDataSequenceViewer(self)
-
     def to_list(self):
         return list(self)
     
-    def __array__(self, dtype=None, copy=None):
+    def to_ndarray(self, dtype=None, copy=None):
         return numpy.array(
             list(self),
             dtype=dtype,
             copy=copy if copy is not None else True,
+        )
+    
+    def __array__(self, dtype=None, copy=None):
+        return self.to_ndarray(dtype=dtype, copy=copy)
+    
+    def to_series(self):
+        with check_imports(["pandas"]):
+            import pandas
+        index, values = zip(*self.enumerate())
+        return pandas.Series(
+            data=values,
+            index=index,
+            name=self.name,
         )
 
     def __dlpack__(self, **dlpack_kwds):
@@ -517,8 +563,21 @@ class ProtoMPDataSequence(Generic[MPFeatureDataT], abc.ABC):
         # TODO seealso https://data-apis.org/array-api/2025.12/API_specification/generated/array_api.array.__dlpack_device__.html
         return (1, 0)
 
+    def __repr__(self):
+        return f"<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))}>"
+
+    def show(self, **viewer_kwds):
+        from mpds.viewers.default import MPDataSequenceViewer
+
+        return MPDataSequenceViewer(self, **viewer_kwds)
+
 
 class ProtoMPDataTimeline(abc.ABC):
+    @property
+    @abc.abstractmethod
+    def name(self) -> Any:
+        ...
+
     @property
     @abc.abstractmethod
     def range(self) -> Interval:
@@ -538,70 +597,11 @@ class ProtoMPDataTimeline(abc.ABC):
         return self.range.end
 
     def __repr__(self):
-        return f"""<{self.__class__.__name__} {self.range.math_repr()}>"""
+        return f"""<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))} {self.range.math_repr()}>"""
 
-
-class MPDataSequenceViewer:
-    class Options(TypedDict, total=False):
-        display_max_rows: NotRequired[int | None]
-
-    def __init__(
-        self, 
-        data_sequence: ProtoMPDataSequence,
-        options: Options | None = None,
-        **options_kwds: Unpack[Options]
-    ):
-        self._data_sequence = data_sequence
-        self._options = MPDataSequenceViewer.Options({
-            **(options or {}),
-            **options_kwds,
-        })
-
-    def __rich__(self):
-        # TODO
-        import rich.table
-        import rich.text
-
-        try: num_rows = self._data_sequence.count()
-        except MPUnsupportedOperationError:
-            num_rows = "?"
-
-        rendered_table = rich.table.Table(
-            title=self._data_sequence.name,
-            title_justify="left",
-            caption=f"Shape: {num_rows} rows",
-            caption_justify="left",
-            show_header=False,
-        )
-
-        rendered_table.add_column()
-        rendered_table.add_column()
-
-        _display_rows = 0
-        _display_max_rows = self._options.get("display_max_rows", 10)
-
-        for time_interval, data in self._data_sequence.enumerate():
-            rendered_table.add_row(
-                rich.text.Text(str(time_interval)),
-                rich.text.Text(str(data)),
-            )
-
-            if _display_max_rows is not None:
-                _display_rows += 1
-                if _display_rows >= _display_max_rows:
-                    rendered_table.add_row(
-                        rich.text.Text("..."),
-                        rich.text.Text("..."),
-                    )
-                    break
-
-        return rendered_table
-    
-    def __str__(self):
-        return _rich_render_to_string(self.__rich__())
-        
-    def __repr__(self):
-        return self.__str__()
+    def show(self):
+        # TODO impl MPDataTimelineViewer
+        raise NotImplementedError
 
 
 class MPDatasetDataSequence(ProtoMPDataSequence[MPFeatureDataT]): 
@@ -656,10 +656,15 @@ class MPDatasetDataSequenceTimeline(ProtoMPDataTimeline):
         feature_key: MPFeatureKeyT,
         time_range: Interval[MPTimeLike] | None = None,
     ):
+        self._name = feature_key
         self._dataset = dataset.select(
             feature_keys=[feature_key],
             time_range=time_range,
         )
+
+    @property
+    def name(self):
+        return self._name
 
     @property
     def range(self):
@@ -668,106 +673,3 @@ class MPDatasetDataSequenceTimeline(ProtoMPDataTimeline):
     @property
     def timestamps(self):
         return self._dataset.timeline.timestamps
-
-
-class MPDatasetResampler:
-    def __init__(self, dataset: ProtoMPDataset):
-        self._dataset = dataset
-
-    # TODO
-    ...
-
-
-class MPDatasetViewer:
-    class Options(TypedDict, total=False):
-        display_max_rows: NotRequired[int | None]
-        display_max_columns: NotRequired[int | None]
-
-    def __init__(
-        self, 
-        dataset: ProtoMPDataset,
-        options: Options | None = None,
-        **options_kwds: Unpack[Options]
-    ):
-        self._dataset = dataset
-        self._options = MPDatasetViewer.Options({
-            **(options or {}),
-            **options_kwds,
-        })
-
-    def __rich__(self):
-        # TODO
-        import rich.table
-        import rich.text
-
-        try: num_rows = max(self._dataset.count().values())
-        except MPUnsupportedOperationError:
-            num_rows = "?"
-        num_columns = len(self._dataset.metadata["features"])
-
-        feature_keys = self._dataset.metadata["features"].keys()
-
-        # TODO include shape?
-        rendered_table = rich.table.Table(
-            title=self._dataset.name,
-            title_justify="left",
-            caption=f"Shape: ({num_rows} rows, {num_columns} columns)",
-            caption_justify="left",
-        )
-
-        rendered_table.add_column()
-        for feature_key in feature_keys:
-            rendered_table.add_column(rich.text.Text(feature_key), no_wrap=True)
-
-        _display_rows = 0
-        _display_max_rows = self._options.get("display_max_rows", 10)
-
-        for timestamp, data in self._dataset.enumerate():
-            rendered_table.add_row(
-                rich.text.Text(str(timestamp)),
-                *[
-                    rich.text.Text(str(data.get(feature_key, None))) 
-                    if data.get(feature_key, None) is not None else None
-                    for feature_key in feature_keys
-                ]
-            )
-
-            if _display_max_rows is not None:
-                _display_rows += 1
-                if _display_rows >= _display_max_rows:
-                    rendered_table.add_row(
-                        rich.text.Text("..."),
-                        *[
-                            rich.text.Text("...")
-                            for _ in feature_keys
-                        ]
-                    )
-                    break
-
-        return rendered_table
-    
-    def __str__(self):
-        return _rich_render_to_string(self.__rich__())
-        
-    def __repr__(self):
-        return self.__str__()
-    
-    # TODO impl jupyter interactive display
-
-    # TODO later: .serve("http://localhost:8080") to serve a web-based viewer
-    # TODO later: .save("some/path/to/viewer.html") to save a static HTML viewer
-    # TODO later: .save("some/path/to/viewer.svg") to save a static SVG viewer etc
-
-
-# TODO mv
-def _rich_render_to_string(renderable) -> str:
-    import rich.console
-
-    console = rich.console.Console(
-        force_terminal=False, 
-        force_jupyter=False,
-        force_interactive=False,
-    )
-    with console.capture() as capture:
-        console.print(renderable)
-    return capture.get()
