@@ -39,7 +39,7 @@ from mpds._utils.interval import Interval, Segment, SegmentSet
 from mpds._utils.queue import CompletionQueue
 from mpds._utils.av import (
     av_find_stream_by_key,
-    av_compute_frame_pts_timestamp,
+    av_compute_frame_pts_begin,
     av_ensure_codec_log_level,
     AVReader, 
     AVWriter,
@@ -390,17 +390,19 @@ class MPDataset(
         data: Mapping[MPFeatureKeyT, MPFeatureDataT], 
         time: Interval[MPTimeLike] | MPTimeLike | None = None,
     ):
-        match time:
-            case None:
-                # TODO impl
-                raise NotImplementedError
-
-            case Interval():
-                # TODO impl
-                raise NotImplementedError
-            
-            case _:
-                pass
+        def _compute_pts_safe(
+            time: MPTimeLike,
+            time_base: MPTimeLike,
+        ):
+            pts = time / time_base
+            # TODO FIXME warn only when user specified
+            if True:
+                if not float(pts).is_integer():
+                    warnings.warn(
+                        f"Time {time} not divisible by time base {time_base}, "
+                        f"timing accuracy may suffer: {pts}"
+                    )
+            return int(round(pts))    
 
         if not isinstance(self._reader_or_writer, AVWriter):
             raise MPUnsupportedOperationError(self)
@@ -426,17 +428,46 @@ class MPDataset(
             # TODO refactor: next:
             # feature_handler.configure(self._writer, feature_value, stream_key=stream_key)
 
-            # TODO allow user customization
-            default_duration_s = fractions.Fraction(
-                self.metadata["features"][feature_key]["time_base"]
-            )
-
             stream_key = self._stream_keys[feature_key]
+
+            def frame_factory(
+                stream: av.stream.Stream, 
+                pts: int | None,
+                frame: av.frame.Frame | av.Packet = frame,
+                time: Interval[MPTimeLike] | MPTimeLike | None = time,
+            ):
+                match frame:
+                    case av.Packet() as _packet:
+                        assert stream.time_base is not None
+                        _packet.time_base = stream.time_base                
+                    case av.frame.Frame() as _frame:
+                        _frame.time_base = stream.codec_context.time_base
+                    
+                match time:
+                    case None:
+                        # TODO default to 0 when pts is None??
+                        frame.pts = pts if pts is not None else 0
+                        frame.duration = 1                                    
+
+                    case Interval() as _time_interval:
+                        if _time_interval.inclusive != (True, False):
+                            raise MPUnsupportedOperationError(_time_interval)
+                        assert frame.time_base is not None
+                        frame.pts = _compute_pts_safe(_time_interval.begin, frame.time_base)
+                        frame.duration = _compute_pts_safe(
+                            _time_interval.end - _time_interval.begin, frame.time_base
+                        )
+                    
+                    case _ as _timestamp:
+                        assert frame.time_base is not None
+                        frame.pts = _compute_pts_safe(_timestamp, frame.time_base)
+                        frame.duration = 1
+
+                return frame
+
             writer.add_frame(
                 stream_key, 
-                frame,
-                time_s=time,
-                duration_s=default_duration_s,
+                frame_factory=frame_factory,
             )
 
     def traverse(
@@ -446,8 +477,7 @@ class MPDataset(
         include_time: bool = True,
     ):
         if not isinstance(self._reader_or_writer, AVReader):
-            # TODO
-            raise NotImplementedError
+            raise MPUnsupportedOperationError(self)
         
         reader = self._reader_or_writer
 
@@ -646,7 +676,7 @@ class MPDataset(
             feature_handler = self._feature_handler_factory(self, feature_key)
             feature_data = feature_handler.load(frame)
 
-            feature_time = av_compute_frame_pts_timestamp(frame)
+            feature_time = av_compute_frame_pts_begin(frame)
             yield feature_key, (feature_time, feature_data)
 
     def get(

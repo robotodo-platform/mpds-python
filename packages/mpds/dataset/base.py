@@ -338,7 +338,7 @@ class ProtoMPDataset(
 
         # NOTE drain pending frames
         while len(results_pending) > 0:
-            earliest_time, earliest_item = results_pending.popitem()
+            earliest_time, earliest_item = results_pending.popitem(0)
             yield earliest_time, earliest_item
 
     def __iter__(self):

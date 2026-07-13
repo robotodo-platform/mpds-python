@@ -101,7 +101,8 @@ def av_ensure_codec_log_level(
                             stream.options["x265-params"] = ":".join(x265_params_l)
 
 
-def av_compute_frame_pts_timestamp(frame: av.Packet | av.frame.Frame):
+# TODO deprecate
+def av_compute_frame_pts_begin(frame: av.Packet | av.frame.Frame):
     assert frame.pts is not None, frame
     assert frame.time_base is not None, frame
     return frame.pts * frame.time_base
@@ -379,8 +380,8 @@ class AVWriter:
         self.stream_init_callback: Callable[[av.stream.Stream, av.frame.Frame | av.Packet | None], bool] | None = None
         self.container_start_muxing_callback: Callable[[av.container.OutputContainer], None] | None = None
 
-        self._config_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream], av.frame.Frame | av.Packet]]] = ClosableQueue()
-        self._mux_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream], av.frame.Frame | av.Packet]]] = ClosableQueue()
+        self._config_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream, int | None], av.frame.Frame | av.Packet]]] = ClosableQueue()
+        self._mux_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream, int | None], av.frame.Frame | av.Packet]]] = ClosableQueue()
 
         self._container_pool = container_pool
         self._container_pool_autoclose = container_pool_autoclose
@@ -390,7 +391,6 @@ class AVWriter:
                 if self.container_init_callback is not None:
                     self.container_init_callback(container)
 
-                # TODO
                 stream_mappings = av_get_stream_mappings(container)
 
                 streams_to_configure = set[av.stream.Stream](stream_mappings.values())
@@ -414,11 +414,13 @@ class AVWriter:
                     if stream not in streams_to_configure:
                         continue
                     if self.stream_init_callback is not None:
-                        if self.stream_init_callback(stream, frame_factory(stream)):
+                        if self.stream_init_callback(stream, frame_factory(stream, None)):
                             streams_to_configure.discard(stream)
 
                 if self.container_start_muxing_callback is not None:
                     self.container_start_muxing_callback(container)
+
+                pts_by_stream = collections.defaultdict[av.stream.Stream, int | None](lambda: None)
 
                 while True:
                     try:
@@ -427,7 +429,10 @@ class AVWriter:
                         break
 
                     stream = stream_mappings[stream_key]
-                    frame = frame_factory(stream)
+                    frame = frame_factory(stream, pts_by_stream[stream])
+
+                    # TODO check None
+                    pts_by_stream[stream] = frame.pts + frame.duration
 
                     match frame:
                         case av.Packet() as _packet:
@@ -508,51 +513,21 @@ class AVWriter:
     def add_frame(
         self,
         stream_key: int,
-        frame: av.frame.Frame | av.Packet,
-        time_s: AVTimeLike | None = None,
-        duration_s: AVTimeLike | None = None,
+        frame_factory: Callable[[av.stream.Stream, int | None], av.frame.Frame | av.Packet],
     ):
-        def _frame_factory(
-            stream: av.stream.Stream
-        ):
-            match frame:
-                case av.Packet() as _packet:
-                    assert stream.time_base is not None
-                    _packet.time_base = stream.time_base
-                    return av_set_frame_timestamps(
-                        _packet,
-                        pts_s=time_s,
-                        # TODO better way to handle this?
-                        # NOTE dts must be specified or else deprecation warnings may result
-                        dts_s=time_s,
-                        duration_s=duration_s,
-                    )
-
-                case av.frame.Frame() as _frame:
-                    _frame.time_base = stream.codec_context.time_base
-                    return av_set_frame_timestamps(
-                        _frame,
-                        pts_s=time_s,
-                        duration_s=duration_s,
-                    )
-                
-            raise ValueError(f"Unknown frame type: {type(frame)}")
-
         self.start()
         try:
             if not self._config_queue.is_closed:
-                self._config_queue.put((stream_key, _frame_factory))
+                self._config_queue.put((stream_key, frame_factory))
         except QueueClosed:
             pass
-        self._mux_queue.put((stream_key, _frame_factory))
+        self._mux_queue.put((stream_key, frame_factory))
 
     def close(self):
         self._config_queue.close(immediate=False)
         self._mux_queue.close(immediate=False)
-
         if self._container_pool_autoclose:
             self._container_pool.close()
-
         self._worker_future.result()
 
 
@@ -855,23 +830,24 @@ class AVReader:
                 # TODO parallelize
                 with self._container_pool.open() as container:
                     stream = av_find_stream_by_key(container, stream_key)
-                    assert stream is not None
-                    pts_range = Interval(
-                        begin=_compute_fastpath_fraction(time_range.begin / stream.time_base),
-                        end=_compute_fastpath_fraction(time_range.end / stream.time_base),
-                        inclusive=time_range.inclusive,
-                    )
-                    stream_frame_count = sum(
-                        1 for _ in av_iter_pts_in_pts_range(
-                            stream, 
-                            pts_range=pts_range,
+                    if stream is None:
+                        stream_frame_count = 0
+                    else:
+                        pts_range = Interval(
+                            begin=_compute_fastpath_fraction(time_range.begin / stream.time_base),
+                            end=_compute_fastpath_fraction(time_range.end / stream.time_base),
+                            inclusive=time_range.inclusive,
                         )
-                    )
+                        stream_frame_count = sum(
+                            1 for _ in av_iter_pts_in_pts_range(
+                                stream, 
+                                pts_range=pts_range,
+                            )
+                        )
             else:
                 with self._container_pool.open_shared() as container:
                     stream = av_find_stream_by_key(container, stream_key)
-                    assert stream is not None
-                    stream_frame_count = stream.frames
+                    stream_frame_count = stream.frames if stream is not None else 0
 
             result[stream_key] = stream_frame_count
 
@@ -891,8 +867,7 @@ class AVReader:
         with self._container_pool.open_shared() as container:
             stream = av_find_stream_by_key(container, stream_key)
             if stream is None:
-                # TODO msg
-                raise ValueError()
+                return None
             return av_get_stream_time_range(stream)
 
     def get_time_range(
@@ -901,10 +876,19 @@ class AVReader:
     ):
         if stream_keys is None:
             stream_keys = self.stream_keys
-        return Interval.enclose(*(
-            self._get_time_range_per_stream(stream_key)
-            for stream_key in stream_keys
-        ))
+
+        _time_ranges = []
+
+        for stream_key in stream_keys:
+            _time_range = self._get_time_range_per_stream(stream_key)
+            if _time_range is None:
+                continue
+            _time_ranges.append(_time_range)
+
+        if len(_time_ranges) == 0:
+            raise RuntimeError("No streams present in container", self, stream_keys)
+        
+        return Interval.enclose(*_time_ranges)
     
     def _iter_frames_per_stream(
         self, 
