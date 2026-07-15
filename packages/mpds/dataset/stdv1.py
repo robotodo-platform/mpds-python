@@ -21,7 +21,7 @@ import av.container
 import av.codec
 import bidict
 import semver
-from mpds.errors import MPUnsupportedOperationError
+from mpds.errors import MPUnsupportedOperationError, MPInvalidStateError
 from mpds.dataset.base import (
     MPTimeLike,
     MPFeatureKeyT,
@@ -230,7 +230,7 @@ class MPDataset(
         ):
             # TODO wait for feature_key to be set instead!!!!
             if _writer.future.done():
-                raise RuntimeError("TODO") from _writer.future.exception()
+                raise MPInvalidStateError() from _writer.future.exception()
             # TODO wait for feature_key to be set instead!!!!
             return _feature_handlers[feature_key]
 
@@ -315,8 +315,6 @@ class MPDataset(
     # TODO do not cache until finalized??
     @cached_property
     def metadata(self):
-        # if self._reader_or_writer.metadata_is_final: self._reader_or_writer.metadata
-
         metadata = _MPMetadataHandler.load(
             self._reader_or_writer.metadata["mpds_metadata"]
         )
@@ -791,23 +789,33 @@ class MPDatasetTimeline(ProtoMPDataTimeline):
         reader = self._dataset._reader_or_writer
         
         time_range = reader.get_time_range(self._dataset._stream_keys.values())
+        if time_range is None:
+            return Interval(float("nan"), float("nan"), inclusive=(True, False))
         if self._dataset._time_range is not None:
             time_range = time_range.intersect(self._dataset._time_range)
         return time_range
-
+    
     @property
-    def timestamps(self):
+    def _timestamps(self):
         if not isinstance(self._dataset._reader_or_writer, AVReader):
             # TODO implement
             raise NotImplementedError
 
         reader = self._dataset._reader_or_writer
 
-        for timestamp in reader.iter_timestamps(
-            stream_keys=self._dataset._stream_keys.values(),
-            time_range=self._dataset._time_range,
-        ):
-            yield timestamp
+        return set(
+            timestamp
+            for _, timestamp in reader.iter_timestamps(
+                stream_keys=self._dataset._stream_keys.values(),
+                time_range=self._dataset._time_range,
+            )
+        )
+
+    def __iter__(self):
+        yield from self._timestamps
+
+    def count(self):
+        return len(self._timestamps)
 
 
 # TODO DEPRECATE begin

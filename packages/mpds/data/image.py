@@ -8,6 +8,7 @@ import numpy
 import numpy.typing
 
 from mpds.display import MPDisplayableMixin
+from mpds._utils.imports import check_imports
 
 try:
     import PIL.Image
@@ -53,8 +54,8 @@ class ProtoMPImage(MPDisplayableMixin, abc.ABC):
         return self.__array__(dtype=dtype, copy=copy)
     
     def to_pil(self):
-        # TODO
-        import PIL.Image
+        with check_imports("pillow"):
+            import PIL.Image
 
         data = self.__array__()
         mode = ...
@@ -71,7 +72,7 @@ class ProtoMPImage(MPDisplayableMixin, abc.ABC):
 
     def __repr__(self) -> str:
         height, width, *_ = self.shape
-        return f"<{self.__class__.__qualname__} {height}x{width}x{self.mode} {self.dtype.name}>"
+        return f"<{self.__class__.__qualname__} {height}x{width}x{self.mode.name} {self.dtype.name}>"
     
     def show(self):
         # TODO impl MPImageViewer

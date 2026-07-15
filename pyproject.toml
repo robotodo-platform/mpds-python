@@ -27,6 +27,7 @@ dependencies = [
 display = [
     "ipython",
     "rich",
+    "pillow",
 ]
 benchmark = [
     "prefixed",

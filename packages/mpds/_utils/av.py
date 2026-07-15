@@ -25,6 +25,7 @@ import av.error
 import av.stream
 import av.frame
 import av.logging
+import bidict
 import more_itertools
 from mpds._utils.cache import cached_property
 from mpds._utils.interval import Interval
@@ -465,6 +466,9 @@ class AVWriter:
                         case av.VideoStream() | av.AudioStream():
                             container.mux(stream.encode())
 
+                # NOTE make sure container is finalized even if no frames were muxed
+                container.start_encoding()
+
         self._worker = _worker
         self._executor = executor
 
@@ -750,6 +754,61 @@ def av_iter_pts_in_pts_range(
         yield packet.pts
 
 
+# TODO use index entries should be better than demuxing all packets; 
+# but pts is currently unavailable; seealso https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/23738
+def av_iter_timestamps_in_time_range(
+    container: av.container.InputContainer,
+    streams: Iterable[av.stream.Stream] | None = None,
+    time_range: Interval | None = None,
+    include_time: bool = True,
+):
+    if streams is None:
+        streams = container.streams
+
+    if len(streams) == 0:
+        return
+
+    def _key(stream: av.stream.Stream):
+        assert stream.start_time is not None
+        assert stream.time_base is not None
+        return stream.start_time * stream.time_base
+    ref_stream = min(streams, key=_key)
+
+    # NOTE seek to the earliest start time of all streams 
+    # to ensure we get all packets in the time range
+    assert ref_stream.start_time is not None
+    container.seek(
+        ref_stream.start_time,
+        stream=ref_stream,
+        backward=True,
+        any_frame=True,
+    )
+
+    pts_range_by_stream = None
+    if time_range is not None:
+        pts_range_by_stream = {
+            stream: Interval(
+                begin=_compute_fastpath_fraction(time_range.begin / stream.time_base),
+                end=_compute_fastpath_fraction(time_range.end / stream.time_base),
+                inclusive=time_range.inclusive,
+            )
+            for stream in streams
+        }
+
+    for packet in container.demux(*streams):
+        if packet.pts is None:
+            continue
+        assert packet.time_base is not None
+        if pts_range_by_stream is not None:
+            pts_range = pts_range_by_stream[packet.stream]
+            if not pts_range.contains(packet.pts):
+                continue
+        packet_time = None
+        if include_time:
+            packet_time = packet.pts * packet.time_base
+        yield packet.stream, packet_time
+
+
 def _compute_fastpath_fraction(
     numeric: fractions.Fraction | Any,
 ):
@@ -811,7 +870,7 @@ class AVReader:
     @cached_property
     def stream_keys(self):
         with self._container_pool.open_shared() as container:
-            return av_get_stream_mappings(container=container).keys()
+            return set(av_get_stream_mappings(container=container).keys())
         
     def count_frames(
         self,
@@ -821,35 +880,34 @@ class AVReader:
         if stream_keys is None:
             stream_keys = self.stream_keys
 
-        result: dict[int, int] = {}
-        
-        for stream_key in stream_keys:
-            stream_frame_count = None
+        result: dict[int, int] = {
+            stream_key: 0
+            for stream_key in stream_keys
+        }
 
-            if time_range is not None:
-                # TODO parallelize
-                with self._container_pool.open() as container:
-                    stream = av_find_stream_by_key(container, stream_key)
-                    if stream is None:
-                        stream_frame_count = 0
-                    else:
-                        pts_range = Interval(
-                            begin=_compute_fastpath_fraction(time_range.begin / stream.time_base),
-                            end=_compute_fastpath_fraction(time_range.end / stream.time_base),
-                            inclusive=time_range.inclusive,
-                        )
-                        stream_frame_count = sum(
-                            1 for _ in av_iter_pts_in_pts_range(
-                                stream, 
-                                pts_range=pts_range,
-                            )
-                        )
-            else:
-                with self._container_pool.open_shared() as container:
+        if time_range is None:
+            with self._container_pool.open_shared() as container:
+                for stream_key in stream_keys:
                     stream = av_find_stream_by_key(container, stream_key)
                     stream_frame_count = stream.frames if stream is not None else 0
+                    result[stream_key] = stream_frame_count
+        else:
+            with self._container_pool.open() as container:
+                stream_mappings = bidict.bidict({
+                    stream_key: stream
+                    for stream_key, stream in 
+                    av_get_stream_mappings(container=container).items()
+                    if stream_key in stream_keys
+                })
 
-            result[stream_key] = stream_frame_count
+                for stream, _ in av_iter_timestamps_in_time_range(
+                    container=container,
+                    streams=stream_mappings.values(),
+                    time_range=time_range,
+                    include_time=False,
+                ):
+                    stream_key = stream_mappings.inverse[stream]
+                    result[stream_key] += 1
 
         return result
 
@@ -858,9 +916,18 @@ class AVReader:
         stream_keys: Collection[int] | None = None,
         time_range: Interval | None = None,
     ):
-        # TODO implement!!!!
-        # TODO dedup
-        raise NotImplementedError("TODO")
+        with self._container_pool.open() as container:
+            stream_mappings = bidict.bidict(av_get_stream_mappings(container=container))
+
+            for stream, timestamp in av_iter_timestamps_in_time_range(
+                container=container,
+                streams=stream_mappings.values(),
+                time_range=time_range,
+            ):
+                stream_key = stream_mappings.inverse[stream]
+                if stream_keys is not None and stream_key not in stream_keys:
+                    continue
+                yield stream_key, timestamp
 
     # TODO cache
     def _get_time_range_per_stream(self, stream_key: int):
@@ -886,7 +953,7 @@ class AVReader:
             _time_ranges.append(_time_range)
 
         if len(_time_ranges) == 0:
-            raise RuntimeError("No streams present in container", self, stream_keys)
+            return None
         
         return Interval.enclose(*_time_ranges)
     

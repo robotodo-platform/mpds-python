@@ -492,7 +492,7 @@ class ProtoMPDataset(
                 columns="feature_key",
                 values="feature_data",
             )
-            .rename_axis(columns=None)
+            .rename_axis(index=None, columns=None)
         )
 
     def __repr__(self):
@@ -572,7 +572,7 @@ class ProtoMPDataSequence(MPDisplayableMixin, Generic[MPFeatureDataT], abc.ABC):
         return MPDataSequenceViewer(self, **viewer_kwds)
 
 
-class ProtoMPDataTimeline(abc.ABC):
+class ProtoMPDataTimeline(MPDisplayableMixin, abc.ABC):
     @property
     @abc.abstractmethod
     def name(self) -> Any:
@@ -583,9 +583,12 @@ class ProtoMPDataTimeline(abc.ABC):
     def range(self) -> Interval:
         ...
 
-    @property
     @abc.abstractmethod
-    def timestamps(self) -> Iterable[MPTimeLike]:
+    def count(self) -> int:
+        ...
+
+    @abc.abstractmethod
+    def __iter__(self) -> Iterator[MPTimeLike]:
         ...
 
     @property
@@ -599,9 +602,10 @@ class ProtoMPDataTimeline(abc.ABC):
     def __repr__(self):
         return f"""<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))} {self.range.math_repr()}>"""
 
-    def show(self):
-        # TODO impl MPDataTimelineViewer
-        raise NotImplementedError
+    def show(self, **viewer_kwds):
+        from mpds.viewers.default import MPDataTimelineViewer
+
+        return MPDataTimelineViewer(self, **viewer_kwds)
 
 
 class MPDatasetDataSequence(ProtoMPDataSequence[MPFeatureDataT]): 
@@ -670,6 +674,8 @@ class MPDatasetDataSequenceTimeline(ProtoMPDataTimeline):
     def range(self):
         return self._dataset.timeline.range
 
-    @property
-    def timestamps(self):
-        return self._dataset.timeline.timestamps
+    def __iter__(self):
+        return self._dataset.timeline.__iter__()
+    
+    def count(self):
+        return self._dataset.timeline.count()

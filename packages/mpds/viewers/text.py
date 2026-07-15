@@ -3,7 +3,7 @@
 from typing_extensions import Unpack
 
 from mpds._utils.imports import check_imports
-from mpds.dataset.base import ProtoMPDataSequence, ProtoMPDataset
+from mpds.dataset.base import ProtoMPDataSequence, ProtoMPDataTimeline, ProtoMPDataset
 from mpds.errors import MPUnsupportedOperationError
 from mpds.display import MPDisplayOptions
 
@@ -148,6 +148,67 @@ class MPDataSequenceTextViewer:
 
         return rendered_table
     
+    def __str__(self):
+        return _rich_render_to_string(self.__rich__())
+        
+    def __repr__(self):
+        return self.__str__()
+    
+
+class MPDataTimelineTextViewer:
+    def __init__(
+        self, 
+        data_timeline: ProtoMPDataTimeline,
+        options: MPDisplayOptions | None = None,
+        **options_kwds: Unpack[MPDisplayOptions]
+    ):
+        self._data_timeline = data_timeline
+        self._options = MPDisplayOptions({
+            **(options or {}),
+            **options_kwds,
+        })
+
+    # TODO
+    def __rich__(self):
+        with check_imports(["rich"]):
+            import rich.table
+            import rich.text
+
+        try: num_rows = self._data_timeline.count()
+        except MPUnsupportedOperationError:
+            num_rows = "?"
+
+        rendered_table = rich.table.Table(
+            title=self._data_timeline.name,
+            title_justify="left",
+            caption="\n".join((
+                f"Shape: {num_rows} rows",
+                f"Range: {self._data_timeline.range.math_repr()}"
+            )),
+            caption_justify="left",
+            show_header=False,
+        )
+
+        rendered_table.add_column(no_wrap=True)
+        
+        _display_rows = 0
+        _display_max_rows = self._options.get("display_max_rows", 10)
+
+        for timestamp in self._data_timeline:
+            rendered_table.add_row(
+                rich.text.Text(str(timestamp)),
+            )
+
+            if _display_max_rows is not None:
+                _display_rows += 1
+                if _display_rows >= _display_max_rows:
+                    rendered_table.add_row(
+                        rich.text.Text("..."),
+                    )
+                    break
+
+        return rendered_table
+
     def __str__(self):
         return _rich_render_to_string(self.__rich__())
         

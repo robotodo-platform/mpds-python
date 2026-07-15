@@ -5,7 +5,7 @@ from typing import Any
 from typing_extensions import Unpack
 
 from mpds._utils.imports import check_imports
-from mpds.dataset.base import ProtoMPDataSequence, ProtoMPDataset
+from mpds.dataset.base import ProtoMPDataSequence, ProtoMPDataTimeline, ProtoMPDataset
 from mpds.errors import MPUnsupportedOperationError
 from mpds.display import MPDisplayOptions
 
@@ -25,7 +25,7 @@ def _ipython_format_html(value: Any) -> str:
         if "text/html" in data:
             return str(data["text/html"])
 
-    return html.escape(repr(value))
+    return html.escape(str(value))
 
 
 class MPDatasetHTMLViewer:
@@ -88,9 +88,9 @@ class MPDatasetHTMLViewer:
                 display_rows += 1
                 if display_rows >= display_max_rows:
                     parts.append("<tr>")
-                    parts.append("<td>...</td>")
+                    parts.append("<td>&hellip;</td>")
                     for _ in feature_keys:
-                        parts.append("<td>...</td>")
+                        parts.append("<td>&hellip;</td>")
                     parts.append("</tr>")
                     break
 
@@ -154,8 +154,8 @@ class MPDataSequenceHTMLViewer:
                 display_rows += 1
                 if display_rows >= display_max_rows:
                     parts.append("<tr>")
-                    parts.append("<td>...</td>")
-                    parts.append("<td>...</td>")
+                    parts.append("<td>&hellip;</td>")
+                    parts.append("<td>&hellip;</td>")
                     parts.append("</tr>")
                     break
 
@@ -166,6 +166,69 @@ class MPDataSequenceHTMLViewer:
         parts.append(
             '<td colspan="2" style="text-align: left;">'
             f"Shape: {html.escape(str(num_rows))} rows"
+            "</td>"
+        )
+        parts.append("</tr>")
+        parts.append("</tfoot>")
+
+        parts.append("</table>")
+
+        return "".join(parts)
+    
+
+class MPDataTimelineHTMLViewer:
+    def __init__(
+        self,
+        data_timeline: ProtoMPDataTimeline,
+        options: MPDisplayOptions | None = None,
+        **options_kwds: Unpack[MPDisplayOptions],
+    ):
+        self._data_timeline = data_timeline
+        self._options = MPDisplayOptions({
+            **(options or {}),
+            **options_kwds,
+        })
+
+    def _repr_html_(self) -> str:
+        display_rows = 0
+        display_max_rows = self._options.get("display_max_rows", 10)
+
+        parts: list[str] = []
+
+        parts.append("<table>")
+
+        parts.append('<caption style="text-align: left;">')
+        parts.append(html.escape(str(self._data_timeline.name)))
+        parts.append("</caption>")
+
+        parts.append("<tbody>")
+        for timestamp in self._data_timeline:
+            parts.append("<tr>")
+            parts.append(f"<td>{_ipython_format_html(timestamp)}</td>")
+            parts.append("</tr>")
+
+            if display_max_rows is not None:
+                display_rows += 1
+                if display_rows >= display_max_rows:
+                    parts.append("<tr>")
+                    parts.append("<td>&hellip;</td>")
+                    parts.append("</tr>")
+                    break
+
+        parts.append("</tbody>")
+
+        parts.append("<tfoot>")
+        parts.append("<tr>")
+        parts.append(
+            '<td style="text-align: left;">'
+            f"Shape: {_ipython_format_html(self._data_timeline.count())} rows"
+            "</td>"
+        )
+        parts.append("</tr>")
+        parts.append("<tr>")
+        parts.append(
+            '<td style="text-align: left;">'
+            f"Range: {_ipython_format_html(self._data_timeline.range.math_repr())}"
             "</td>"
         )
         parts.append("</tr>")

@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
-from mpds.viewers.text import MPDatasetTextViewer, MPDataSequenceTextViewer
-from mpds.viewers.html import MPDatasetHTMLViewer, MPDataSequenceHTMLViewer
+from mpds.viewers.text import (
+    MPDatasetTextViewer,
+    MPDataSequenceTextViewer,
+    MPDataTimelineTextViewer,
+)
+from mpds.viewers.html import (
+    MPDatasetHTMLViewer,
+    MPDataSequenceHTMLViewer,
+    MPDataTimelineHTMLViewer,
+)
 
 
 class MPDatasetViewer(MPDatasetTextViewer, MPDatasetHTMLViewer):
@@ -15,4 +23,8 @@ class MPDatasetViewer(MPDatasetTextViewer, MPDatasetHTMLViewer):
 
 
 class MPDataSequenceViewer(MPDataSequenceTextViewer, MPDataSequenceHTMLViewer):
+    pass
+
+
+class MPDataTimelineViewer(MPDataTimelineTextViewer, MPDataTimelineHTMLViewer):
     pass
