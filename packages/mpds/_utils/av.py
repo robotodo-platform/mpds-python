@@ -927,6 +927,7 @@ class AVReader:
                 stream_key = stream_mappings.inverse[stream]
                 if stream_keys is not None and stream_key not in stream_keys:
                     continue
+                assert timestamp is not None
                 yield stream_key, timestamp
 
     # TODO cache

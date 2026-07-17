@@ -803,13 +803,13 @@ class MPDatasetTimeline(ProtoMPDataTimeline):
 
         reader = self._dataset._reader_or_writer
 
-        return set(
+        return sorted(set(
             timestamp
             for _, timestamp in reader.iter_timestamps(
                 stream_keys=self._dataset._stream_keys.values(),
                 time_range=self._dataset._time_range,
             )
-        )
+        ))
 
     def __iter__(self):
         yield from self._timestamps
