@@ -2,12 +2,11 @@
 
 import html
 from typing import Any
-from typing_extensions import Unpack
 
 from mpds._utils.imports import check_imports
 from mpds.dataset.base import ProtoMPDataSequence, ProtoMPDataTimeline, ProtoMPDataset
 from mpds.errors import MPUnsupportedOperationError
-from mpds.display import MPDisplayOptions
+from mpds.options import mp_set_options
 
 
 def _ipython_format_html(value: Any) -> str:
@@ -32,14 +31,8 @@ class MPDatasetHTMLViewer:
     def __init__(
         self,
         dataset: ProtoMPDataset,
-        options: MPDisplayOptions | None = None,
-        **options_kwds: Unpack[MPDisplayOptions],
     ):
         self._dataset = dataset
-        self._options = MPDisplayOptions({
-            **(options or {}),
-            **options_kwds,
-        })
 
     def _repr_html_(self) -> str:
         try:
@@ -51,7 +44,7 @@ class MPDatasetHTMLViewer:
         feature_keys = tuple(self._dataset.metadata["features"].keys())
 
         display_rows = 0
-        display_max_rows = self._options.get("display_max_rows", 10)
+        display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
 
         parts: list[str] = []
 
@@ -116,14 +109,8 @@ class MPDataSequenceHTMLViewer:
     def __init__(
         self,
         data_sequence: ProtoMPDataSequence,
-        options: MPDisplayOptions | None = None,
-        **options_kwds: Unpack[MPDisplayOptions],
     ):
         self._data_sequence = data_sequence
-        self._options = MPDisplayOptions({
-            **(options or {}),
-            **options_kwds,
-        })
 
     def _repr_html_(self) -> str:
         try:
@@ -132,7 +119,7 @@ class MPDataSequenceHTMLViewer:
             num_rows = "?"
 
         display_rows = 0
-        display_max_rows = self._options.get("display_max_rows", 10)
+        display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
 
         parts: list[str] = []
 
@@ -180,18 +167,12 @@ class MPDataTimelineHTMLViewer:
     def __init__(
         self,
         data_timeline: ProtoMPDataTimeline,
-        options: MPDisplayOptions | None = None,
-        **options_kwds: Unpack[MPDisplayOptions],
     ):
         self._data_timeline = data_timeline
-        self._options = MPDisplayOptions({
-            **(options or {}),
-            **options_kwds,
-        })
 
     def _repr_html_(self) -> str:
         display_rows = 0
-        display_max_rows = self._options.get("display_max_rows", 10)
+        display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
 
         parts: list[str] = []
 

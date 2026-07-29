@@ -15,12 +15,12 @@ license = "Apache-2.0"
 dependencies = [
     "semver",
     "numpy",
-    "av>=17,!=17.0.0,<18",
+    "av>=17,!=17.0.0,<18.1.0",
     "python-mimeparse",
     "bidict",
     "sortedcontainers",
     "more-itertools",
-    "typing_extensions>=4.10.0",
+    "typing-extensions>=4.10.0",
 ]
 
 [project.optional-dependencies]

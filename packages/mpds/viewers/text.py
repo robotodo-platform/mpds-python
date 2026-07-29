@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
-from typing_extensions import Unpack
-
 from mpds._utils.imports import check_imports
 from mpds.dataset.base import ProtoMPDataSequence, ProtoMPDataTimeline, ProtoMPDataset
 from mpds.errors import MPUnsupportedOperationError
-from mpds.display import MPDisplayOptions
+from mpds.options import mp_set_options
 
 
 def _rich_render_to_string(renderable) -> str:
@@ -26,14 +24,8 @@ class MPDatasetTextViewer:
     def __init__(
         self, 
         dataset: ProtoMPDataset,
-        options: MPDisplayOptions | None = None,
-        **options_kwds: Unpack[MPDisplayOptions]
     ):
         self._dataset = dataset
-        self._options = MPDisplayOptions({
-            **(options or {}),
-            **options_kwds,
-        })
 
     def __rich__(self):
         with check_imports(["rich"]):
@@ -59,9 +51,9 @@ class MPDatasetTextViewer:
             rendered_table.add_column(rich.text.Text(feature_key), no_wrap=False)
 
         _display_rows = 0
-        _display_max_rows = self._options.get("display_max_rows", 10)
+        _display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
 
-        if self._options.get("display_max_columns", None) is not None:
+        if mp_set_options._current.get().get("display_max_columns", None) is not None:
             raise NotImplementedError
 
         for timestamp, data in self._dataset.enumerate():
@@ -99,14 +91,8 @@ class MPDataSequenceTextViewer:
     def __init__(
         self, 
         data_sequence: ProtoMPDataSequence,
-        options: MPDisplayOptions | None = None,
-        **options_kwds: Unpack[MPDisplayOptions]
     ):
         self._data_sequence = data_sequence
-        self._options = MPDisplayOptions({
-            **(options or {}),
-            **options_kwds,
-        })
 
     def __rich__(self):
         with check_imports(["rich"]):
@@ -118,7 +104,7 @@ class MPDataSequenceTextViewer:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
-            title=self._data_sequence.name,
+            title=str(self._data_sequence.name),
             title_justify="left",
             caption=f"Shape: {num_rows} rows",
             caption_justify="left",
@@ -129,7 +115,7 @@ class MPDataSequenceTextViewer:
         rendered_table.add_column(no_wrap=False)
 
         _display_rows = 0
-        _display_max_rows = self._options.get("display_max_rows", 10)
+        _display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
 
         for time_interval, data in self._data_sequence.enumerate():
             rendered_table.add_row(
@@ -159,16 +145,9 @@ class MPDataTimelineTextViewer:
     def __init__(
         self, 
         data_timeline: ProtoMPDataTimeline,
-        options: MPDisplayOptions | None = None,
-        **options_kwds: Unpack[MPDisplayOptions]
     ):
         self._data_timeline = data_timeline
-        self._options = MPDisplayOptions({
-            **(options or {}),
-            **options_kwds,
-        })
 
-    # TODO
     def __rich__(self):
         with check_imports(["rich"]):
             import rich.table
@@ -179,7 +158,7 @@ class MPDataTimelineTextViewer:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
-            title=self._data_timeline.name,
+            title=str(self._data_timeline.name),
             title_justify="left",
             caption="\n".join((
                 f"Shape: {num_rows} rows",
@@ -192,7 +171,7 @@ class MPDataTimelineTextViewer:
         rendered_table.add_column(no_wrap=True)
         
         _display_rows = 0
-        _display_max_rows = self._options.get("display_max_rows", 10)
+        _display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
 
         for timestamp in self._data_timeline:
             rendered_table.add_row(

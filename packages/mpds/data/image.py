@@ -7,7 +7,7 @@ from typing import Any
 import numpy
 import numpy.typing
 
-from mpds.display import MPDisplayableMixin
+from mpds.viewers.base import ViewableMixin
 from mpds._utils.imports import check_imports
 
 try:
@@ -18,15 +18,15 @@ except ImportError:
     _PILImage = None
 
 
-class MPImageMode(str, enum.Enum):
+class ImageMode(str, enum.Enum):
     RGB = "RGB"
     L = "L"
 
 
-class ProtoMPImage(MPDisplayableMixin, abc.ABC):
+class ProtoImage(ViewableMixin, abc.ABC):
     @property
     @abc.abstractmethod
-    def mode(self) -> MPImageMode: ...
+    def mode(self) -> ImageMode: ...
 
     # TODO mv ProtoMPTensor?
     @property
@@ -61,9 +61,9 @@ class ProtoMPImage(MPDisplayableMixin, abc.ABC):
         mode = ...
 
         match self.mode:
-            case MPImageMode.L:
+            case ImageMode.L:
                 mode = "L"
-            case MPImageMode.RGB:
+            case ImageMode.RGB:
                 mode = "RGB"
             case _unknown:
                 raise NotImplementedError(_unknown)
@@ -74,14 +74,14 @@ class ProtoMPImage(MPDisplayableMixin, abc.ABC):
         height, width, *_ = self.shape
         return f"<{self.__class__.__qualname__} {height}x{width}x{self.mode.name} {self.dtype.name}>"
     
-    def show(self):
-        # TODO impl MPImageViewer
-        return MPImageHTMLViewer(self)
+    def show(self, **viewer_kwds):
+        # TODO impl ImageViewer
+        return ImageHTMLViewer(self, **viewer_kwds)
     
 
 # TODO mv
-class MPImageHTMLViewer:
-    def __init__(self, image: ProtoMPImage):
+class ImageHTMLViewer:
+    def __init__(self, image: ProtoImage):
         self._image = image
 
     def _repr_png_(self, **kwds):
@@ -99,19 +99,19 @@ class MPImageHTMLViewer:
         return f"""<img src="data:image/png;base64,{base64.b64encode(png_data).decode()}" />"""
 
 
-MPImageLike = ProtoMPImage | numpy.typing.ArrayLike | Any
+ImageLike = ProtoImage | numpy.typing.ArrayLike | Any
 
 
-class MPImage(ProtoMPImage):
+class Image(ProtoImage):
     __slots__ = ("_data", "_mode")
 
     def __init__(
         self,
-        data: MPImageLike,
-        mode: MPImageMode | None = None,
+        data: ImageLike,
+        mode: ImageMode | None = None,
     ):
         match data:
-            case ProtoMPImage() as image:
+            case ProtoImage() as image:
                 data = numpy.asarray(image)
                 mode = image.mode
 
@@ -122,9 +122,9 @@ class MPImage(ProtoMPImage):
                 assert mode is None
                 match image.mode:
                     case "L":
-                        mode = MPImageMode.L
+                        mode = ImageMode.L
                     case "RGB":
-                        mode = MPImageMode.RGB
+                        mode = ImageMode.RGB
                     case _unknown:
                         raise NotImplementedError("Unsupported format", _unknown)
 
@@ -155,9 +155,9 @@ class MPImage(ProtoMPImage):
 
         match array.shape:
             case (_, _, 1):
-                return MPImageMode.L
+                return ImageMode.L
             case (_, _, 3):
-                return MPImageMode.RGB
+                return ImageMode.RGB
 
         raise ValueError(
             f"Array does not have a inferable mode, check shape ({array.shape})?", array

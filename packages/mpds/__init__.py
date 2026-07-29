@@ -5,6 +5,7 @@ import importlib.metadata
 from mpds.dataset.base import MPMetadata, MPFeatureMetadata
 from mpds.dataset.stdv1 import MPDataset
 from mpds.device import mp_devices_available, mp_use_device
+from mpds.options import mp_set_options
 
 
 __all__ = [
@@ -13,6 +14,7 @@ __all__ = [
     "MPFeatureMetadata",
     "mp_devices_available",
     "mp_use_device",
+    "mp_set_options",
 ]
 
 

@@ -2,7 +2,7 @@
 
 import io
 
-from mpds_extras.examples.simple_dataset import (
+from mpds_extras.examples.demo import (
     create_simple_dataset,
     create_simple_vfr_dataset,
 )

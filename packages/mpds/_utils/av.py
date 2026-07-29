@@ -2,6 +2,7 @@
 
 import os
 import fractions
+from typing_extensions import Literal
 import warnings
 import logging
 import time
@@ -16,6 +17,7 @@ import concurrent.futures
 import queue
 import dataclasses
 import enum
+import pathlib
 from typing import IO, Any, Callable, Collection, TypeVar, Generic, Iterable
 
 import av
@@ -173,28 +175,21 @@ class AVFormatLoss(enum.IntFlag):
     EXCESS_DEPTH = 0x0080        # FF_LOSS_EXCESS_DEPTH
 
 
-def _av_open_workaround_2276(resource, **options):
-    # TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
-    av.logging.set_level(None)
-    container = av.open(resource, **options)
-    return container
-
-
 class AVContainerPool(Generic[_AVContainerT]):
     # TODO typing
 
     def __init__(
         self,
-        resource: str | IO | Callable[[], _AVContainerT],
+        resource: str | pathlib.Path | IO | Callable[[], _AVContainerT],
         max_containers: int | None = None,
         # TODO be more explicit???
         # av_options: dict = dict(),
         **options,
     ):
         match resource:
-            case str() as _path:
+            case str() | pathlib.Path() as _path:
                 def _container_factory():
-                    return _av_open_workaround_2276(_path, **options)
+                    return av.open(str(_path), **options)
 
             # TODO rm
             # case io.BytesIO() as _bytes_io:
@@ -220,7 +215,7 @@ class AVContainerPool(Generic[_AVContainerT]):
                     )
 
                 def _container_factory():
-                    return _av_open_workaround_2276(_file, **options)
+                    return av.open(_file, **options)
 
         self._container_factory = _container_factory
 
@@ -313,40 +308,6 @@ class AVContainerPool(Generic[_AVContainerT]):
             container.close()
 
 
-def av_set_frame_timestamps(
-    frame: av.frame.Frame | av.Packet,
-    pts_s: AVTimeLike | None = None,
-    dts_s: AVTimeLike | None = None,
-    duration_s: AVTimeLike | None = None,
-):
-    def _compute_pts(
-        time: AVTimeLike,
-        time_base: AVTimeLike,
-    ):
-        pts = time / time_base
-        # TODO FIXME warn only when user specified
-        if True:
-            if not float(pts).is_integer():
-                warnings.warn(
-                    f"Time {time} not divisible by time base {time_base}, "
-                    f"timing accuracy may suffer: {pts}"
-                )
-        return int(round(pts))    
-
-    assert frame.time_base is not None, f"Frame ({frame!r}) MUST have a time base"
-
-    if pts_s is not None:
-        frame.pts = _compute_pts(pts_s, frame.time_base)
-
-    if dts_s is not None:
-        frame.dts = _compute_pts(dts_s, frame.time_base)
-
-    if duration_s is not None:
-        frame.duration = _compute_pts(duration_s, frame.time_base)
-
-    return frame
-
-
 class AVWriter:
     default_executor = concurrent.futures.ThreadPoolExecutor()
 
@@ -354,7 +315,7 @@ class AVWriter:
     @classmethod
     def open(
         cls,
-        resource: str | IO | Callable[[], av.container.OutputContainer], 
+        resource: str | pathlib.Path | IO | Callable[[], av.container.OutputContainer], 
         **options,
     ):
         container_pool = AVContainerPool[av.container.OutputContainer](
@@ -438,6 +399,9 @@ class AVWriter:
                     match frame:
                         case av.Packet() as _packet:
                             _packet.stream = stream
+                            if _packet.dts is None:
+                                # NOTE this gets rid of the deprecation warning
+                                _packet.dts = _packet.pts
                             container.mux(_packet)
 
                         case av.VideoFrame() as _vframe:
@@ -469,22 +433,23 @@ class AVWriter:
                 # NOTE make sure container is finalized even if no frames were muxed
                 container.start_encoding()
 
-        self._worker = _worker
-        self._executor = executor
+        _future = None
+
+        def _ensure_worker(autostart: bool = True):
+            nonlocal _future
+            if autostart and _future is None:
+                _future = executor.submit(_worker)
+            if _future is not None and _future.done():
+                _future.result()
+            return _future
+
+        self._ensure_worker = _ensure_worker
 
     def __enter__(self):
         return self
     
     def __exit__(self, *_):
         self.close()
-
-    @cached_property
-    def _worker_future(self):
-        return self._executor.submit(self._worker)
-
-    # TODO better way to handle this?
-    def _ensure_worker(self):
-        self._worker_future.running()
 
     # TODO better lifecycle mgmt - save when .close()?
     @property
@@ -498,11 +463,9 @@ class AVWriter:
             return av_get_stream_mappings(container=container).keys()
         
     def start(self):
-        self._ensure_worker()
-
-    @property
-    def future(self):
-        return self._worker_future
+        future = self._ensure_worker(autostart=True)
+        assert future is not None
+        return future
 
     # TODO refactor: implement this
     def add_stream(
@@ -510,6 +473,7 @@ class AVWriter:
         stream_key: int | None = None,
         # callback: ... | None = None,
     ):
+        self._ensure_worker()
         if stream_key is None:
             raise NotImplementedError
         raise NotImplementedError
@@ -519,7 +483,7 @@ class AVWriter:
         stream_key: int,
         frame_factory: Callable[[av.stream.Stream, int | None], av.frame.Frame | av.Packet],
     ):
-        self.start()
+        self._ensure_worker()
         try:
             if not self._config_queue.is_closed:
                 self._config_queue.put((stream_key, frame_factory))
@@ -528,11 +492,15 @@ class AVWriter:
         self._mux_queue.put((stream_key, frame_factory))
 
     def close(self):
-        self._config_queue.close(immediate=False)
-        self._mux_queue.close(immediate=False)
+        future = self._ensure_worker(autostart=False)
+        if future is not None:
+            # NOTE closing queues will signal writer to finish and exit
+            self._config_queue.close(immediate=False)
+            self._mux_queue.close(immediate=False)
+            # NOTE wait for writer to finish
+            future.result()            
         if self._container_pool_autoclose:
             self._container_pool.close()
-        self._worker_future.result()
 
 
 def av_container_iter_frames(
@@ -647,25 +615,6 @@ def av_seek_and_decode_stream_since_pts(
 
                 _pts_overshoot = frame.pts - pts_normalized
                 if _pts_overshoot > 0:
-                    # TODO rm !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-                    # print("TODO rm reseek", stream, f"{float(frame.pts * frame.time_base)} - {float(pts * frame.time_base)}", _pts_overshoot)
-                    # print(
-                    #     "TODO rm reseek", 
-                    #     _av_stream, 
-                    #     (
-                    #         float(_av_stream.start_time * _av_stream.time_base), 
-                    #         float(_av_stream.duration * _av_stream.time_base), 
-                    #     ),
-                    #     f"{float(_av_frame_time)} - {float(_time_normalized)} = {float(_time_overshoot)}",
-                    # )
-                    #
-                    # is_probing = True
-                    # TODO should _time_overshoot be used at all?? may overestimate
-                    # seek_offset -= max(
-                    #     _time_overshoot,
-                    #     av_guess_stream_nominal_rate(_av_stream)
-                    # )
-                    # TODO
                     assert stream.time_base is not None
                     should_reseek = True
                     seek_pts_offset -= av_guess_stream_nominal_rate(stream) / stream.time_base
@@ -683,6 +632,7 @@ def av_seek_and_decode_stream_in_pts_range(
     container: av.container.InputContainer,
     stream: av.stream.Stream,
     pts_range: Interval,
+    mode: Literal["continuous", "discrete"] = "continuous",
 ):
     def _iter_frames():
         for frame in av_seek_and_decode_stream_since_pts(
@@ -714,44 +664,34 @@ def av_seek_and_decode_stream_in_pts_range(
         else:
             assert stream.start_time is not None and stream.duration is not None
             # TODO FIXME this isnt the end yet!!!
-            # TODO FIXME not accurate!!!!!
+            # TODO FIXME stream.duration not accurate in current ffmpeg version; seealso https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/23670
             frame_interval_curr = Interval(
                 begin=frame_curr.pts,
-                # TODO do not infer when this isnt the last frame in stream!!!!!
+                # TODO FIXME do not infer when this isnt the last frame in stream!!!!!
                 end=stream.start_time + stream.duration,
                 # end=frame_curr.pts + frame_curr.duration,
                 inclusive=(True, False),
             )
 
-        if not pts_range.intersects(frame_interval_curr):
-            continue
+        match mode:
+            case "continuous":
+                if not pts_range.intersects(frame_interval_curr):
+                    continue
+            case "discrete":
+                # TODO FIXME perf
+                if not pts_range.contains(frame_curr.pts):
+                    continue
         yield frame_interval_curr, frame_curr
 
 
-# TODO perf: multiple streams
-def av_iter_pts_in_pts_range(
-    stream: av.stream.Stream,
-    pts_range: Interval | None = None,
+def _compute_fastpath_fraction(
+    numeric: fractions.Fraction | Any,
 ):
-    container = stream.container
-    assert isinstance(container, av.container.InputContainer)
-
-    # TODO optimize?
-    assert stream.start_time is not None
-    container.seek(
-        stream.start_time,
-        stream=stream,
-        backward=True,
-        any_frame=True,
-    )
-
-    for packet in container.demux(stream):
-        if packet.pts is None:
-            continue
-        if pts_range is not None:
-            if not pts_range.contains(packet.pts):
-                continue
-        yield packet.pts
+    match numeric:
+        case fractions.Fraction() as _fraction:
+            if _fraction.denominator == 1:
+                return _fraction.numerator
+    return numeric
 
 
 # TODO use index entries should be better than demuxing all packets; 
@@ -801,22 +741,18 @@ def av_iter_timestamps_in_time_range(
         assert packet.time_base is not None
         if pts_range_by_stream is not None:
             pts_range = pts_range_by_stream[packet.stream]
-            if not pts_range.contains(packet.pts):
+            assert packet.duration is not None
+            packet_pts_interval = Interval(
+                begin=packet.pts,
+                end=packet.pts + packet.duration,
+                inclusive=(True, False),
+            )
+            if not pts_range.intersects(packet_pts_interval):
                 continue
         packet_time = None
         if include_time:
             packet_time = packet.pts * packet.time_base
         yield packet.stream, packet_time
-
-
-def _compute_fastpath_fraction(
-    numeric: fractions.Fraction | Any,
-):
-    match numeric:
-        case fractions.Fraction() as _fraction:
-            if _fraction.denominator == 1:
-                return _fraction.numerator
-    return numeric
 
 
 class AVReader:
@@ -826,7 +762,7 @@ class AVReader:
     @classmethod
     def open(
         cls,
-        resource: str | IO | Callable[[], av.container.InputContainer], 
+        resource: str | pathlib.Path | IO | Callable[[], av.container.InputContainer], 
         max_containers: int | None = None, 
         **options,
     ):
@@ -930,7 +866,6 @@ class AVReader:
                 assert timestamp is not None
                 yield stream_key, timestamp
 
-    # TODO cache
     def _get_time_range_per_stream(self, stream_key: int):
         with self._container_pool.open_shared() as container:
             stream = av_find_stream_by_key(container, stream_key)
@@ -963,6 +898,7 @@ class AVReader:
         stream_key: int,
         time_range: Interval | None = None,
         include_time: bool = True,
+        mode: Literal["continuous", "discrete"] = "continuous",
     ):
         with self._container_pool.open() as container:
             stream = av_find_stream_by_key(container, stream_key=stream_key)
@@ -990,6 +926,7 @@ class AVReader:
                 container, 
                 stream=stream,
                 pts_range=pts_range,
+                mode=mode,
             ):
                 frame_interval = None
                 if include_time:
@@ -1006,6 +943,7 @@ class AVReader:
         stream_keys: Collection[int] | None = None,
         time_range: Interval | None = None,
         include_time: bool = True,
+        mode: Literal["continuous", "discrete"] = "continuous",
     ):
         if stream_keys is None:
             stream_keys = self.stream_keys
@@ -1018,6 +956,7 @@ class AVReader:
                     stream_key, 
                     time_range=time_range,
                     include_time=include_time,
+                    mode=mode,
                 ), 
                 executor=self._executor,
             )

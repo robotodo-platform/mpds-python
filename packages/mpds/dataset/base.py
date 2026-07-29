@@ -8,9 +8,9 @@ from typing_extensions import NotRequired, TypedDict, Self
 import numpy
 from sortedcontainers import SortedDict
 
-from mpds.display import MPDisplayableMixin
 from mpds._utils.interval import Interval
 from mpds._utils.imports import check_imports
+from mpds.viewers.base import ViewableMixin
 
 
 MPTimeLike = int | float | fractions.Fraction
@@ -93,7 +93,7 @@ class MPFeatureMetadata(TypedDict, extra_items=Any):
 
 
 class ProtoMPDataset(
-    MPDisplayableMixin,
+    ViewableMixin,
     Generic[MPFeatureKeyT, MPFeatureDataT], 
     abc.ABC,
 ):
@@ -361,7 +361,10 @@ class ProtoMPDataset(
         self.close()
 
     def __del__(self):
-        self.close()
+        try:
+            self.close()
+        except Exception:
+            pass
 
     @overload
     def __getitem__(self, subscript: "Interval[MPTimeLike] | slice[MPTimeLike | None]") -> Self:
@@ -453,6 +456,7 @@ class ProtoMPDataset(
                     )                    
                 }
             
+    # TODO
     def resample(self):
         from mpds.resamplers.default import MPDatasetResampler
 
@@ -504,7 +508,7 @@ class ProtoMPDataset(
         return MPDatasetViewer(self, **viewer_kwds)
 
 
-class ProtoMPDataSequence(MPDisplayableMixin, Generic[MPFeatureDataT], abc.ABC):
+class ProtoMPDataSequence(ViewableMixin, Generic[MPFeatureDataT], abc.ABC):
     @property
     @abc.abstractmethod
     def name(self) -> Any:
@@ -521,6 +525,14 @@ class ProtoMPDataSequence(MPDisplayableMixin, Generic[MPFeatureDataT], abc.ABC):
 
     @abc.abstractmethod
     def count(self) -> int:
+        ...
+
+    @overload
+    def __getitem__(self, subscript: "Interval[MPTimeLike] | slice[MPTimeLike | None]") -> Self:
+        ...
+
+    @overload
+    def __getitem__(self, subscript: MPTimeLike) -> MPFeatureDataT:
         ...
 
     # TODO impl
@@ -572,7 +584,7 @@ class ProtoMPDataSequence(MPDisplayableMixin, Generic[MPFeatureDataT], abc.ABC):
         return MPDataSequenceViewer(self, **viewer_kwds)
 
 
-class ProtoMPDataTimeline(MPDisplayableMixin, abc.ABC):
+class ProtoMPDataTimeline(ViewableMixin, abc.ABC):
     @property
     @abc.abstractmethod
     def name(self) -> Any:

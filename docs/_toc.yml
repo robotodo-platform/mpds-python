@@ -10,3 +10,6 @@ parts:
 - caption: Specification
   chapters:
   - file: content/specification/index.rst
+- caption: Known Issues
+  chapters:
+  - file: content/known-issues.rst

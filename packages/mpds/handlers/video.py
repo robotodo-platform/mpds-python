@@ -13,13 +13,13 @@ import mimeparse
 import numpy
 
 from mpds._utils.av import AVFormatLoss, AVInterpolation
-from mpds.data.image import MPImageMode, ProtoMPImage, MPImage, MPImageLike
+from mpds.data.image import ImageMode, ProtoImage, Image, ImageLike
 from mpds.dataset.base import MPFeatureMetadata
 from mpds.handlers.base import MaybeAVFrame, ProtoMPHandler
 from mpds.errors import MPUnsupportedOperationError
 
 
-class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
+class MPVideoHandler(ProtoMPHandler[ProtoImage]):
     @classmethod
     def supports(cls, metadata: MPFeatureMetadata) -> bool:
         fitness, _ = mimeparse.quality_and_fitness_parsed(
@@ -237,15 +237,15 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
             
         raise MPUnsupportedOperationError(stream)
     
-    def save(self, data: MPImageLike):
+    def save(self, data: ImageLike):
         data_normalized = None
 
         match data:
-            case ProtoMPImage() as image:
+            case ProtoImage() as image:
                 data_normalized = image
 
             case _ as unknown:
-                data_normalized = MPImage(unknown)
+                data_normalized = Image(unknown)
 
         if data_normalized is None:
             raise NotImplementedError
@@ -278,35 +278,35 @@ class MPVideoHandler(ProtoMPHandler[ProtoMPImage]):
 
 class _AVReprFormatInfo(NamedTuple):
     dtype: numpy.dtype
-    mode: MPImageMode
+    mode: ImageMode
 
     @property
     def num_channels(self):
         match self.mode:
-            case MPImageMode.L:
+            case ImageMode.L:
                 return 1
-            case MPImageMode.RGB:
+            case ImageMode.RGB:
                 return 3
         raise ValueError(self.mode)
 
 
 _AV_REPR_FORMAT_INFOS: bidict.bidict[str, _AVReprFormatInfo] = bidict.bidict({
-    "gray": _AVReprFormatInfo(numpy.dtype("|u1"), MPImageMode.L),
-    "gray16le": _AVReprFormatInfo(numpy.dtype("<u2"), MPImageMode.L),
-    "gray16be": _AVReprFormatInfo(numpy.dtype(">u2"), MPImageMode.L),
-    "rgb24": _AVReprFormatInfo(numpy.dtype("|u1"), MPImageMode.RGB),
-    "rgb48le": _AVReprFormatInfo(numpy.dtype("<u2"), MPImageMode.RGB),
-    "rgb48be": _AVReprFormatInfo(numpy.dtype(">u2"), MPImageMode.RGB),
+    "gray": _AVReprFormatInfo(numpy.dtype("|u1"), ImageMode.L),
+    "gray16le": _AVReprFormatInfo(numpy.dtype("<u2"), ImageMode.L),
+    "gray16be": _AVReprFormatInfo(numpy.dtype(">u2"), ImageMode.L),
+    "rgb24": _AVReprFormatInfo(numpy.dtype("|u1"), ImageMode.RGB),
+    "rgb48le": _AVReprFormatInfo(numpy.dtype("<u2"), ImageMode.RGB),
+    "rgb48be": _AVReprFormatInfo(numpy.dtype(">u2"), ImageMode.RGB),
 })
 
 
-class MPAVImage(ProtoMPImage):
+class MPAVImage(ProtoImage):
     __slots__ = ("_av_frame", )
 
     def __init__(
         self, 
         frame: av.VideoFrame,
-        mode: MPImageMode | None = None,
+        mode: ImageMode | None = None,
     ):
         self._av_frame = frame
         self._mode = mode

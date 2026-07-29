@@ -83,4 +83,4 @@ class MPNumpyTensorHandler(ProtoMPHandler):
     def load(self, data_saved: ...):
         assert isinstance(data_saved, av.Packet), data_saved
         buffer = io.BytesIO(memoryview(data_saved))
-        return numpy.load(buffer)
+        return numpy.load(buffer, allow_pickle=True)

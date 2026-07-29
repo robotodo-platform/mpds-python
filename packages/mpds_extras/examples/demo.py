@@ -42,7 +42,7 @@ def create_simple_dataset(
         },
     ) as dataset:
         for i in range(int(duration / time_base)):
-            dataset.add(
+            dataset.append(
                 time=i * time_base,
                 data={
                     "sample_image": numpy.zeros((240, 424, 3), dtype=numpy.uint8),
@@ -64,7 +64,7 @@ def create_simple_vfr_dataset(
         metadata={
             "features": {
                 "sample_image": {
-                    "type": "video/h265",
+                    "type": "video/*",
                     "time_base": 1,
                 },
                 "sample_json": {
@@ -80,7 +80,7 @@ def create_simple_vfr_dataset(
     ) as dataset:
         # TODO customizable
         rng = numpy.random.default_rng(seed=42)
-        num_frames = 1_000
+        num_frames = 100
         # TODO paramize time base
         frame_times = numpy.sort(
             numpy.unique(
@@ -89,14 +89,14 @@ def create_simple_vfr_dataset(
         )
         for frame_time in frame_times:
             frame_data = {
-                "sample_image": rng.integers(0, 255, size=(16, 16, 3), dtype=numpy.uint8),
+                "sample_image": rng.integers(0, 255, size=(60, 80, 3), dtype=numpy.uint8),
                 "sample_json": {"count": int(frame_time)},
                 "sample_tensor": numpy.asarray(int(frame_time)),
             }
-            # frame_data.pop(
-            #     rng.choice(list(frame_data.keys()), replace=False)
-            # )
-            dataset.add(
+            frame_data.pop(
+                rng.choice(list(frame_data.keys()), replace=False)
+            )
+            dataset.append(
                 time=frame_time,
                 data=frame_data,
             )

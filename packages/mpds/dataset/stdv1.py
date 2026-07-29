@@ -5,6 +5,7 @@ import os
 import fractions
 import copy
 import json
+import pathlib
 import threading
 import warnings
 import collections
@@ -19,6 +20,7 @@ import av.frame
 import av.stream
 import av.container
 import av.codec
+import av.logging
 import bidict
 import semver
 from mpds.errors import MPUnsupportedOperationError, MPInvalidStateError
@@ -34,6 +36,7 @@ from mpds.dataset.base import (
 from mpds.device import mp_use_device
 from mpds.handlers.base import ProtoMPHandler
 from mpds.handlers.default import mp_create_handler
+from mpds.options import mp_set_options
 from mpds._utils.cache import cached_property
 from mpds._utils.interval import Interval, Segment, SegmentSet
 from mpds._utils.queue import CompletionQueue
@@ -97,6 +100,15 @@ class _MPMetadataHandler:
         })
 
 
+def _mp_av_debug_setup():
+    _options = mp_set_options._current.get()
+    if not _options.get("debug", False):
+        # TODO FIXME fix lock contention: https://github.com/PyAV-Org/PyAV/issues/2276
+        av.logging.set_level(None)
+    else:
+        av.logging.set_level(av.logging.DEBUG)
+
+
 class MPDataset(
     Generic[MPFeatureKeyT, MPFeatureDataT],
     ProtoMPDataset[MPFeatureKeyT, MPFeatureDataT],
@@ -107,7 +119,7 @@ class MPDataset(
     @classmethod
     def create(
         cls,
-        resource: str | IO,
+        resource: str | pathlib.Path | IO,
         metadata: MPMetadata[MPFeatureKeyT],
         # TODO better way to handle this
         # handler: ProtoMPHandler = default_handler,
@@ -141,6 +153,8 @@ class MPDataset(
 
         _feature_handlers: dict[MPFeatureKeyT, ProtoMPHandler] = dict()
         _feature_handlers_by_stream: dict[av.stream.Stream, ProtoMPHandler] = dict()
+
+        _mp_av_debug_setup()
 
         _writer = AVWriter.open(
             resource, 
@@ -218,9 +232,8 @@ class MPDataset(
         # TODO
         # _writer.add_container_callback()
 
-        _writer.start()
         concurrent.futures.wait(
-            [_writer.future, _container_ready],
+            [_writer.start(), _container_ready],
             return_when=concurrent.futures.FIRST_COMPLETED,
         )
 
@@ -228,9 +241,7 @@ class MPDataset(
             dataset: "MPDataset", 
             feature_key: MPFeatureKeyT,
         ):
-            # TODO wait for feature_key to be set instead!!!!
-            if _writer.future.done():
-                raise MPInvalidStateError() from _writer.future.exception()
+            _writer.start()
             # TODO wait for feature_key to be set instead!!!!
             return _feature_handlers[feature_key]
 
@@ -245,12 +256,14 @@ class MPDataset(
     @classmethod
     def open(
         cls,
-        resource: str | IO,
+        resource: str | pathlib.Path | IO,
         # TODO better way to handle this
         # handler: ProtoMPHandler = default_handler,
         feature_keys: Iterable[MPFeatureKeyT] | None = None,
         # _logger: logging.Logger | None = None,
     ):
+        _mp_av_debug_setup()
+
         _reader = AVReader.open(
             resource, 
             format="mp4",
@@ -420,20 +433,21 @@ class MPDataset(
         # TODO ensure increasing timestamp
 
         for feature_key, feature_value in data.items():
-            feature_handler = self._feature_handler_factory(self, feature_key)
-            frame = feature_handler.save(feature_value)
-
-            # TODO refactor: next:
-            # feature_handler.configure(self._writer, feature_value, stream_key=stream_key)
-
             stream_key = self._stream_keys[feature_key]
 
             def frame_factory(
                 stream: av.stream.Stream, 
-                pts: int | None,
-                frame: av.frame.Frame | av.Packet = frame,
+                suggested_pts: int | None,
+                feature_key: ... = feature_key,
+                feature_value: ... = feature_value,
                 time: Interval[MPTimeLike] | MPTimeLike | None = time,
             ):
+                feature_handler = self._feature_handler_factory(self, feature_key)
+                frame = feature_handler.save(feature_value)
+
+                # TODO refactor: next:
+                # feature_handler.configure(self._writer, feature_value, stream_key=stream_key)
+
                 match frame:
                     case av.Packet() as _packet:
                         assert stream.time_base is not None
@@ -444,7 +458,7 @@ class MPDataset(
                 match time:
                     case None:
                         # TODO default to 0 when pts is None??
-                        frame.pts = pts if pts is not None else 0
+                        frame.pts = suggested_pts if suggested_pts is not None else 0
                         frame.duration = 1                                    
 
                     case Interval() as _time_interval:
