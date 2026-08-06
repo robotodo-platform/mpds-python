@@ -59,9 +59,10 @@ def av_ensure_codec_log_level(
         case av.VideoStream():
             match stream.codec.name:
                 case "libsvtav1":
-                    svt_log_level: int = -2
+                    # NOTE seealso: https://gitlab.com/AOMediaCodec/SVT-AV1/-/blob/v4.1.0/Source/API/EbSvtAv1Enc.h#L993-1000
+                    svt_log_level: int = 0
                     if log_level >= av.logging.PANIC:
-                        svt_log_level = -2
+                        svt_log_level = 0
                     if log_level >= av.logging.FATAL:
                         svt_log_level = 0
                     if log_level >= av.logging.ERROR:
