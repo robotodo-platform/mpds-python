@@ -114,7 +114,7 @@ class ProtoTestMPDataset:
                     "lossless": True,
                 },
                 "sample_tensor": {
-                    "type": "application/x-npy",
+                    "type": "application/vnd.mpds.arraycodec",
                     "lossless": True,
                 },
             },

@@ -500,7 +500,23 @@ class MPDataset(
                 self._time_range
             )
 
-        for _, stream_key, frame in reader.iter_frames(
+        def transform(frame: AVReader.Frame):
+            timestamp = None
+
+            if include_time:
+                assert frame.av_frame.pts is not None
+                assert frame.av_frame.time_base is not None
+                timestamp = frame.av_frame.pts * frame.av_frame.time_base
+
+            stream_key = frame.stream_key
+
+            feature_key = self._stream_keys.inverse[stream_key]
+            feature_handler = self._feature_handler_factory(self, feature_key)
+            feature_data = feature_handler.load(frame.av_frame)
+
+            return timestamp, feature_key, feature_data
+
+        yield from reader.iter_frames(
             stream_keys=(
                 [self._stream_keys[key] for key in feature_keys] 
                 if feature_keys is not None else 
@@ -510,18 +526,8 @@ class MPDataset(
             # TODO FIXME do not incl as its inaccurate
             # include_time=include_time,
             include_time=False,
-        ):
-            feature_key = self._stream_keys.inverse[stream_key]
-            feature_handler = self._feature_handler_factory(self, feature_key)
-            feature_data = feature_handler.load(frame)
-
-            timestamp = None
-            if include_time:
-                assert frame.pts is not None
-                assert frame.time_base is not None
-                timestamp = frame.pts * frame.time_base
-
-            yield timestamp, feature_key, feature_data
+            transform=transform,
+        )
     
     # TODO DEPRECATE BEGIN everything below ###################################
 
@@ -680,15 +686,18 @@ class MPDataset(
             duration=duration,
             inclusive=inclusive,
         )        
-        for _, stream_key, frame in reader.iter_frames(
+        for frame in reader.iter_frames(
             stream_keys=self._stream_keys.values(),
             time_range=time_range,
         ):
+            stream_key = frame.stream_key
+            data = frame.av_frame
+            
             feature_key = self._stream_keys.inverse[stream_key]
             feature_handler = self._feature_handler_factory(self, feature_key)
-            feature_data = feature_handler.load(frame)
+            feature_data = feature_handler.load(data)
 
-            feature_time = av_compute_frame_pts_begin(frame)
+            feature_time = av_compute_frame_pts_begin(data)
             yield feature_key, (feature_time, feature_data)
 
     def get(

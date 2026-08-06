@@ -273,6 +273,8 @@ class ProtoMPDataset(
         feature_keys: Iterable[MPFeatureKeyT] | None = None,
         time_range: Interval | None = None,
         include_time: bool = True,
+        # TODO
+        # mode: Literal["continuous", "discrete"] = "continuous",
     ) -> Iterator[
         tuple[
             MPTimeLike | None, 

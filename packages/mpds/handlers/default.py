@@ -6,12 +6,14 @@ from mpds.dataset.base import MPFeatureMetadata
 from mpds.handlers.base import ProtoMPHandler
 from mpds.handlers.json import MPJSONHandler
 from mpds.handlers.tensor import MPNumpyTensorHandler
+from mpds.handlers.tensor_arraycodec import MPArrayCodecTensorHandler
 from mpds.handlers.video import MPVideoHandler
 
 
 handler_types = [
     MPJSONHandler,
     MPNumpyTensorHandler,
+    MPArrayCodecTensorHandler,
     MPVideoHandler,
 ]
 

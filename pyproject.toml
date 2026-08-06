@@ -21,6 +21,7 @@ dependencies = [
     "sortedcontainers",
     "more-itertools",
     "typing-extensions>=4.10.0",
+    "msgspec",
 ]
 
 [project.optional-dependencies]

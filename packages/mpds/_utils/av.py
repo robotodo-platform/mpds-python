@@ -18,7 +18,7 @@ import queue
 import dataclasses
 import enum
 import pathlib
-from typing import IO, Any, Callable, Collection, TypeVar, Generic, Iterable
+from typing import IO, Any, Callable, Collection, NamedTuple, TypeVar, Generic, Iterable
 
 import av
 import av.codec
@@ -242,22 +242,56 @@ class AVContainerPool(Generic[_AVContainerT]):
     def __del__(self):
         self.close()
 
+    # TODO rm
+    # def _borrow_container(self, *, shared: bool) -> _AVContainerT:
+    #     with self._pool_state_changed:
+    #         if self._closed:
+    #             raise RuntimeError(f"{self!r}: container pool closed")
+
+    #         if len(self._containers_unused) > 0:
+    #             container = self._containers_unused.pop()
+    #         elif shared and len(self._container_refs) > 0:
+    #             container = next(iter(self._container_refs))
+    #         else:
+    #             container = self._container_factory()
+    #             for callback in self._container_callbacks: 
+    #                 callback(container)
+
+    #         self._container_refs[container] = self._container_refs.get(container, 0) + 1
+    #         return container
+
     def _borrow_container(self, *, shared: bool) -> _AVContainerT:
         with self._pool_state_changed:
             if self._closed:
                 raise RuntimeError(f"{self!r}: container pool closed")
 
-            if len(self._containers_unused) > 0:
+            if self._containers_unused:
                 container = self._containers_unused.pop()
-            elif shared and len(self._container_refs) > 0:
-                container = next(iter(self._container_refs))
-            else:
-                container = self._container_factory()
-                for callback in self._container_callbacks: 
-                    callback(container)
+                self._container_refs[container] = 1
+                return container
 
-            self._container_refs[container] = self._container_refs.get(container, 0) + 1
-            return container
+            if shared and self._container_refs:
+                container = next(iter(self._container_refs))
+                self._container_refs[container] += 1
+                return container
+
+        # Do not hold the pool lock across av.open() or callbacks.
+        container = self._container_factory()
+        try:
+            for callback in self._container_callbacks:
+                callback(container)
+        except:
+            container.close()
+            raise
+
+        with self._pool_state_changed:
+            if self._closed:
+                container.close()
+                raise RuntimeError(f"{self!r}: container pool closed")
+
+            self._container_refs[container] = 1
+
+        return container
 
     def _return_container(self, container: _AVContainerT) -> None:
         with self._pool_state_changed:
@@ -755,8 +789,12 @@ def av_iter_timestamps_in_time_range(
         yield packet.stream, packet_time
 
 
+_T = TypeVar("_T")
+
+
 class AVReader:
-    default_executor = concurrent.futures.ThreadPoolExecutor()
+    # TODO better way to handle this?
+    default_executor = concurrent.futures.ThreadPoolExecutor(65536)
 
     # TODO allow custom executor
     @classmethod
@@ -892,6 +930,11 @@ class AVReader:
             return None
         
         return Interval.enclose(*_time_ranges)
+
+    class Frame(NamedTuple):
+        stream_key: int
+        interval: Interval | None
+        av_frame: av.frame.Frame | av.Packet
     
     def _iter_frames_per_stream(
         self, 
@@ -899,6 +942,7 @@ class AVReader:
         time_range: Interval | None = None,
         include_time: bool = True,
         mode: Literal["continuous", "discrete"] = "continuous",
+        transform: Callable[[Frame], _T] | None = None,
     ):
         with self._container_pool.open() as container:
             stream = av_find_stream_by_key(container, stream_key=stream_key)
@@ -936,7 +980,15 @@ class AVReader:
                         end=frame_pts_interval.end * frame.time_base,
                         inclusive=(True, False),
                     )
-                yield frame_interval, stream_key, frame
+
+                result = AVReader.Frame(
+                    stream_key=stream_key,
+                    interval=frame_interval,
+                    av_frame=frame,
+                )
+                if transform is not None:
+                    result = transform(result)
+                yield result
 
     def iter_frames(
         self,
@@ -944,10 +996,12 @@ class AVReader:
         time_range: Interval | None = None,
         include_time: bool = True,
         mode: Literal["continuous", "discrete"] = "continuous",
+        transform: Callable[[Frame], _T] | None = None,
     ):
         if stream_keys is None:
             stream_keys = self.stream_keys
 
+        # TODO FIXME this can deadlock in single thread mode!!!
         yield from more_itertools.interleave_longest(*(
             # NOTE concurrency is required for interleaving 
             # because _iter_frames may block to obtain exclusive access
@@ -957,6 +1011,7 @@ class AVReader:
                     time_range=time_range,
                     include_time=include_time,
                     mode=mode,
+                    transform=transform,
                 ), 
                 executor=self._executor,
             )

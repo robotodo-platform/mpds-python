@@ -184,8 +184,8 @@ class TestAVReader:
 
             with AVReader.open(resource, format="mp4") as reader:
                 results = [
-                    FrameFingerprint(_stream, _frame)
-                    for _, _stream, _frame in reader.iter_frames(
+                    FrameFingerprint(_frame.stream_key, _frame.av_frame)
+                    for _frame in reader.iter_frames(
                         stream_keys=stream_keys, 
                         time_range=time_range,
                     )
