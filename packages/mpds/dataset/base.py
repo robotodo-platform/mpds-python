@@ -362,12 +362,6 @@ class ProtoMPDataset(
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
 
-    def __del__(self):
-        try:
-            self.close()
-        except Exception:
-            pass
-
     @overload
     def __getitem__(self, subscript: "Interval[MPTimeLike] | slice[MPTimeLike | None]") -> Self:
         ...

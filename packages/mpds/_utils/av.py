@@ -176,14 +176,10 @@ class AVFormatLoss(enum.IntFlag):
 
 
 class AVContainerPool(Generic[_AVContainerT]):
-    # TODO typing
-
     def __init__(
         self,
         resource: str | pathlib.Path | IO | Callable[[], _AVContainerT],
         max_containers: int | None = None,
-        # TODO be more explicit???
-        # av_options: dict = dict(),
         **options,
     ):
         match resource:
@@ -191,24 +187,16 @@ class AVContainerPool(Generic[_AVContainerT]):
                 def _container_factory():
                     return av.open(str(_path), **options)
 
-            # TODO rm
-            # case io.BytesIO() as _bytes_io:
-            #     def _container_factory():
-            #         # TODO FIXME this creates a copy???
-            #         return _av_open_workaround_2276(
-            #             io.BytesIO(_bytes_io.getbuffer()),
-            #             **options,
-            #         )
-
             case _user_container_factory if callable(resource):
                 def _container_factory():
                     return _user_container_factory(**options)
 
             case _ as _file:
-                # NOTE restrict to one container if resource is file-like
+                # A single file object cannot independently back multiple
+                # AV containers.
                 if max_containers is None:
                     max_containers = 1
-                if max_containers > 1:
+                elif max_containers != 1:
                     raise ValueError(
                         "File-like resource does not support concurrent access. "
                         "max_containers must be 1 or None."
@@ -217,21 +205,25 @@ class AVContainerPool(Generic[_AVContainerT]):
                 def _container_factory():
                     return av.open(_file, **options)
 
-        self._container_factory = _container_factory
+        if max_containers is not None and max_containers <= 0:
+            raise ValueError("max_containers must be positive or None")
 
-        self._semaphore = (
-            threading.BoundedSemaphore(max_containers)
-            if max_containers is not None else
-            contextlib.nullcontext()
-        )
+        self._container_factory = _container_factory
+        self._max_containers = max_containers
 
         self._pool_state_changed = threading.Condition()
         self._closed = False
 
-        self._containers_unused = list[_AVContainerT]()
+        self._containers_unused: list[_AVContainerT] = []
         self._container_refs: dict[_AVContainerT, int] = {}
 
-        self._container_callbacks: set[Callable[[_AVContainerT], None]] = set()
+        # Reservations for containers currently being created outside
+        # _pool_state_changed.
+        self._containers_creating = 0
+
+        self._container_callbacks: set[
+            Callable[[_AVContainerT], None]
+        ] = set()
 
     def __enter__(self):
         return self
@@ -239,70 +231,89 @@ class AVContainerPool(Generic[_AVContainerT]):
     def __exit__(self, *_):
         self.close()
 
-    def __del__(self):
-        self.close()
-
-    # TODO rm
-    # def _borrow_container(self, *, shared: bool) -> _AVContainerT:
-    #     with self._pool_state_changed:
-    #         if self._closed:
-    #             raise RuntimeError(f"{self!r}: container pool closed")
-
-    #         if len(self._containers_unused) > 0:
-    #             container = self._containers_unused.pop()
-    #         elif shared and len(self._container_refs) > 0:
-    #             container = next(iter(self._container_refs))
-    #         else:
-    #             container = self._container_factory()
-    #             for callback in self._container_callbacks: 
-    #                 callback(container)
-
-    #         self._container_refs[container] = self._container_refs.get(container, 0) + 1
-    #         return container
-
     def _borrow_container(self, *, shared: bool) -> _AVContainerT:
-        with self._pool_state_changed:
-            if self._closed:
-                raise RuntimeError(f"{self!r}: container pool closed")
+        while True:
+            with self._pool_state_changed:
+                if self._closed:
+                    raise RuntimeError(f"{self!r}: container pool closed")
 
-            if self._containers_unused:
-                container = self._containers_unused.pop()
-                self._container_refs[container] = 1
-                return container
+                # Prefer an idle container.
+                if self._containers_unused:
+                    container = self._containers_unused.pop()
+                    self._container_refs[container] = 1
+                    return container
 
-            if shared and self._container_refs:
-                container = next(iter(self._container_refs))
-                self._container_refs[container] += 1
-                return container
+                # Shared users may reuse an already borrowed container.
+                if shared and self._container_refs:
+                    container = next(iter(self._container_refs))
+                    self._container_refs[container] += 1
+                    return container
 
-        # Do not hold the pool lock across av.open() or callbacks.
-        container = self._container_factory()
+                num_containers = (
+                    len(self._container_refs)
+                    + len(self._containers_unused)
+                    + self._containers_creating
+                )
+
+                if (
+                    self._max_containers is None
+                    or num_containers < self._max_containers
+                ):
+                    # Reserve capacity before dropping the lock.
+                    self._containers_creating += 1
+                    callbacks = tuple(self._container_callbacks)
+                    break
+
+                self._pool_state_changed.wait()
+
+        # Potentially expensive operation: don't hold pool lock.
         try:
-            for callback in self._container_callbacks:
-                callback(container)
+            container = self._container_factory()
+
+            try:
+                for callback in callbacks:
+                    callback(container)
+            except:
+                container.close()
+                raise
+
         except:
-            container.close()
+            with self._pool_state_changed:
+                self._containers_creating -= 1
+                self._pool_state_changed.notify_all()
             raise
 
         with self._pool_state_changed:
-            if self._closed:
-                container.close()
-                raise RuntimeError(f"{self!r}: container pool closed")
+            self._containers_creating -= 1
 
-            self._container_refs[container] = 1
+            if self._closed:
+                self._pool_state_changed.notify_all()
+                close_container = True
+            else:
+                self._container_refs[container] = 1
+                self._pool_state_changed.notify_all()
+                close_container = False
+
+        if close_container:
+            container.close()
+            raise RuntimeError(f"{self!r}: container pool closed")
 
         return container
 
     def _return_container(self, container: _AVContainerT) -> None:
         with self._pool_state_changed:
-            ref_count = self._container_refs[container] - 1
+            ref_count = self._container_refs.get(container)
 
-            if ref_count > 0:
-                self._container_refs[container] = ref_count
-            else:
-                del self._container_refs[container]
-                self._containers_unused.append(container)
-                self._pool_state_changed.notify_all()
+            if ref_count is None:
+                return
+
+            if ref_count > 1:
+                self._container_refs[container] = ref_count - 1
+                return
+
+            del self._container_refs[container]
+            self._containers_unused.append(container)
+            self._pool_state_changed.notify_all()
 
     @property
     def callbacks(self):
@@ -310,12 +321,11 @@ class AVContainerPool(Generic[_AVContainerT]):
 
     @contextlib.contextmanager
     def open(self):
-        with self._semaphore:
-            container = self._borrow_container(shared=False)
-            try:
-                yield container
-            finally:
-                self._return_container(container)
+        container = self._borrow_container(shared=False)
+        try:
+            yield container
+        finally:
+            self._return_container(container)
 
     @contextlib.contextmanager
     def open_shared(self):
@@ -332,7 +342,11 @@ class AVContainerPool(Generic[_AVContainerT]):
 
             self._closed = True
 
-            while len(self._container_refs) > 0:
+            # Wake callers blocked waiting for capacity so they can observe
+            # _closed and fail.
+            self._pool_state_changed.notify_all()
+
+            while self._container_refs or self._containers_creating:
                 self._pool_state_changed.wait()
 
             containers = self._containers_unused
@@ -949,7 +963,10 @@ class AVReader:
             # TODO better way to handle this??
             if stream is None:
                 return
-            assert stream.time_base is not None
+
+            stream.discard = av.stream.Discard.none
+            for other_stream in set(container.streams) - set([stream]):
+                other_stream.discard = av.stream.Discard.all
 
             pts_range = ...
             if time_range is None:
@@ -960,6 +977,7 @@ class AVReader:
                     inclusive=(True, False),
                 )
             else:
+                assert stream.time_base is not None
                 pts_range = Interval(
                     begin=_compute_fastpath_fraction(time_range.begin / stream.time_base),
                     end=_compute_fastpath_fraction(time_range.end / stream.time_base),
