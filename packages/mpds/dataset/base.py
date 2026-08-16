@@ -226,7 +226,7 @@ class ProtoMPDataset(
         time_range: Interval | None = None,
     ) -> dict[MPFeatureKeyT, int]:
         r"""
-        Count the number of data points for each feature in this dataset.
+        Count the number of data points per feature in this dataset.
 
         :param feature_keys:
             Optional subset of feature keys to count. If unspecified, all features are counted.
@@ -387,6 +387,24 @@ class ProtoMPDataset(
         ...
         
     def __getitem__(self, subscript):
+        r"""
+        Select and/or retrieve data from this dataset.
+        
+        :param subscript:
+            The expression used to select and/or retrieve data.
+
+            Can be in one of the following forms:
+
+            - ``dataset[begin:end]``: Select a time range.
+            - ``dataset[begin:end, feature]``: Select a time range and a subset of features or a single feature.
+            - ``dataset[time]``: Retrieve a datum at a specific time.
+            - ``dataset[time, feature]``: Retrieve a datum at a specific time
+                for a subset of features or a single feature.
+
+        :returns:
+            The selected dataset view, data sequence, or feature data, depending on :param:`subscript`.
+        """
+
         def _ensure_interval(
             interval_or_slice: "Interval[MPTimeLike] | slice[MPTimeLike]",
         ):
@@ -459,6 +477,20 @@ class ProtoMPDataset(
         return MPDatasetResampler(self)
 
     def to_dict(self):
+        r"""
+        Convert the dataset to a mapping of feature keys to data sequences.
+
+        Data points are collected in traversal order. Timestamps are not
+        included in the result; use :meth:`traverse` or :meth:`to_dataframe`
+        when timestamps are required.
+
+        :returns:
+            A mapping from each encountered feature key to a list of its data
+            points.
+        :raises MPUnsupportedOperationError:
+            If the dataset does not support traversal.
+        """
+
         result_by_feature: dict[MPFeatureKeyT, list[MPFeatureDataT]] = dict()
 
         for _, _feature_key, _feature_value in self.traverse(include_time=False):
@@ -469,16 +501,59 @@ class ProtoMPDataset(
         return result_by_feature
     
     def to_list(self):
+        r"""
+        Convert the dataset to a list of datums.
+
+        Each item is a mapping of feature keys to feature data, equivalent to
+        materializing :meth:`__iter__`. The timestamps are not included.
+
+        :returns:
+            A list of datum mappings in timestamp order.
+        :raises MPUnsupportedOperationError:
+            If the dataset does not support iteration.
+        """
+
         return list(self)
     
     # TODO impl
     def to_ndarray(self, dtype=None, copy=None):
+        r"""
+        Convert the dataset to a NumPy array.
+
+        :param dtype:
+            Optional NumPy data type for the returned array.
+        :param copy:
+            Whether the returned array must be a copy. ``None`` leaves the
+            copy behavior to the implementation.
+        :returns:
+            A NumPy array representing the datums in this dataset.
+        :raises MPUnsupportedOperationError:
+            If this dataset implementation cannot be converted to a NumPy
+            array.
+        """
+
         raise NotImplementedError
 
     def __array__(self, dtype=None, copy=None):
         return self.to_ndarray(dtype=dtype, copy=copy)
 
     def to_dataframe(self):
+        r"""
+        Convert the dataset to a pandas DataFrame.
+
+        The result has one row per timestamp and one column per feature key.
+        Its cells contain the corresponding feature data. Timestamps that do
+        not contain a value for a feature are represented as missing values.
+
+        :returns:
+            A pandas DataFrame indexed by timestamp and with feature keys as
+            columns.
+        :raises OptionalImportError:
+            If pandas is not installed.
+        :raises MPUnsupportedOperationError:
+            If the dataset does not support traversal.
+        """
+
         with check_imports(["pandas"]):
             import pandas
 
@@ -499,6 +574,15 @@ class ProtoMPDataset(
         return f"<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))}>"
 
     def show(self, **viewer_kwds):
+        r"""
+        Present a viewer for this dataset.
+
+        :param viewer_kwds:
+            Keyword arguments to pass to the viewer constructor.
+        :returns:
+            A viewer for this dataset.
+        """
+
         from mpds.viewers.default import MPDatasetViewer
 
         return MPDatasetViewer(self, **viewer_kwds)
@@ -541,9 +625,32 @@ class ProtoMPDataSequence(ViewableMixin, Generic[MPFeatureDataT], abc.ABC):
             yield data
 
     def to_list(self):
+        r"""
+        Convert this data sequence to a list.
+
+        :returns:
+            A list of data points in sequence order. Timestamps are not
+            included.
+        :raises MPUnsupportedOperationError:
+            If the sequence does not support iteration.
+        """
+
         return list(self)
     
     def to_ndarray(self, dtype=None, copy=None):
+        r"""
+        Convert this data sequence to a NumPy array.
+
+        :param dtype:
+            Optional NumPy data type for the returned array.
+        :param copy:
+            Whether to copy the data. When ``None``, a copy is made.
+        :returns:
+            A NumPy array containing the data points in sequence order.
+        :raises MPUnsupportedOperationError:
+            If the sequence does not support iteration.
+        """
+
         return numpy.array(
             list(self),
             dtype=dtype,
@@ -554,6 +661,20 @@ class ProtoMPDataSequence(ViewableMixin, Generic[MPFeatureDataT], abc.ABC):
         return self.to_ndarray(dtype=dtype, copy=copy)
     
     def to_series(self):
+        r"""
+        Convert this data sequence to a pandas Series.
+
+        The Series index contains the timestamps returned by :meth:`enumerate`
+        and its name is the sequence name.
+
+        :returns:
+            A pandas Series indexed by timestamp.
+        :raises OptionalImportError:
+            If pandas is not installed.
+        :raises MPUnsupportedOperationError:
+            If the sequence does not support enumeration.
+        """
+
         with check_imports(["pandas"]):
             import pandas
         index, values = zip(*self.enumerate())

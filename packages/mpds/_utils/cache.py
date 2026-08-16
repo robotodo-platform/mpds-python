@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
+import functools
 from types import GenericAlias
 from typing import Any, ClassVar, Generic, TYPE_CHECKING, TypeVar, overload, Callable, MutableMapping
 
@@ -8,7 +9,7 @@ _T = TypeVar("_T")
 
 
 # NOTE seealso https://github.com/python/cpython/blob/2185b73dff8fa317dfa620cfaa52c007a3f6ea5a/Lib/functools.py#L1131-L1180
-class cached_property(Generic[_T]):
+class cached_property(functools.cached_property, Generic[_T]):
     _NOT_FOUND: ClassVar[object] = object()
 
     func: Callable[[Any], _T]
