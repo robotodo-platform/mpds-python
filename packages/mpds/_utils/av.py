@@ -18,7 +18,7 @@ import queue
 import dataclasses
 import enum
 import pathlib
-from typing import IO, Any, Callable, Collection, NamedTuple, TypeVar, Generic, Iterable
+from typing import IO, Any, Callable, Collection, NamedTuple, TypeVar, Generic, Iterable, cast
 
 import av
 import av.codec
@@ -628,7 +628,7 @@ def av_guess_stream_nominal_rate(stream: av.stream.Stream):
             return stream.time_base
 
 
-def av_seek_and_decode_stream_since_pts(
+def av_container_iter_frames_in_stream_since_pts(
     container: av.container.InputContainer,
     stream: av.stream.Stream,
     pts: AVTimeLike,
@@ -683,7 +683,7 @@ def av_seek_and_decode_stream_in_pts_range(
     mode: Literal["continuous", "discrete"] = "continuous",
 ):
     def _iter_frames():
-        for frame in av_seek_and_decode_stream_since_pts(
+        for frame in av_container_iter_frames_in_stream_since_pts(
             container=container,
             stream=stream,
             pts=pts_range.begin,
@@ -803,7 +803,7 @@ def av_iter_timestamps_in_time_range(
         yield packet.stream, packet_time
 
 
-_T = TypeVar("_T")
+_T = TypeVar("_T", covariant=True)
 
 
 class AVReader:

@@ -323,7 +323,7 @@ class ProtoMPDataset(
             and `data` is a mapping of feature keys to feature data.
         """
 
-        results_pending: "Mapping[Interval[MPTimeLike], dict[MPFeatureKeyT, MPFeatureDataT]]" = SortedDict()
+        results_pending: "Mapping[MPTimeLike, dict[MPFeatureKeyT, MPFeatureDataT]]" = SortedDict()
 
         for feature_time, feature_key, feature_data in self.traverse():
             result = results_pending.setdefault(feature_time, {})

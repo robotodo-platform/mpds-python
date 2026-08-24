@@ -26,4 +26,4 @@ def mp_create_handler(
         if handler_type.supports(metadata):
             return handler_type(metadata)
     # TODO better msg
-    raise NotImplementedError()
+    raise NotImplementedError(metadata)
