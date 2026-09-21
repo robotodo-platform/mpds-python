@@ -374,7 +374,7 @@ class MPDataset(
         })
         if self._time_range is not None:
             time_range = (
-                self._time_range.intersect(time_range)
+                Interval.intersect(self._time_range, time_range)
                 if time_range is not None else
                 self._time_range
             )
@@ -495,7 +495,7 @@ class MPDataset(
 
         if self._time_range is not None:
             time_range = (
-                self._time_range.intersect(time_range)
+                Interval.intersect(self._time_range, time_range)
                 if time_range is not None else
                 self._time_range
             )
@@ -670,7 +670,7 @@ class MPDataset(
 
         interval = Interval(time, time + duration, inclusive=inclusive)
         if self._time_range is not None:
-            interval = interval.intersect(self._time_range)
+            interval = Interval.intersect(interval, self._time_range)
         return interval
 
     def _iter_data(
@@ -815,7 +815,7 @@ class MPDatasetTimeline(ProtoMPDataTimeline):
         if time_range is None:
             return Interval(float("nan"), float("nan"), inclusive=(True, False))
         if self._dataset._time_range is not None:
-            time_range = time_range.intersect(self._dataset._time_range)
+            time_range = Interval.intersect(time_range, self._dataset._time_range)
         return time_range
     
     @property

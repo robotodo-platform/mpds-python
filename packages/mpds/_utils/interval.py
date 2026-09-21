@@ -282,53 +282,66 @@ class Interval(Generic[_ComparableT]):
             (self.begin, self.inclusive[0]),
         )
 
-    def intersect(self, interval: "Interval[_ComparableT]") -> "Interval[_ComparableT]":
+    @classmethod
+    def intersect(cls, *intervals: "Interval[_ComparableT]") -> "Interval[_ComparableT]":
         r"""
-        Return the intersection of this interval with another interval.
+        Return the intersection of one or more intervals.
 
-        :param interval:
-            The interval to intersect with ``self``.
+        :param intervals:
+            The intervals to intersect.
         :returns:
-            The intersection of ``self`` and ``interval``. If the intersection is
+            The intersection of ``intervals``. If the intersection is
             empty, an empty :class:`Interval` is returned.
 
         Examples
         --------
 
-        >>> Interval(0, 10).intersect(Interval(3, 7))
+        >>> Interval.intersect(Interval(0, 10), Interval(3, 7))
         Interval(begin=3, end=7, inclusive=(True, True))
 
-        >>> Interval(0, 10, inclusive=(True, False)).intersect(
+        >>> Interval.intersect(
+        ...     Interval(0, 10, inclusive=(True, False)),
         ...     Interval(10, 20, inclusive=(True, True))
         ... )
         Interval(begin=10, end=10, inclusive=(False, False))
 
-        >>> Interval(0, 10).intersect(Interval(10, 20, inclusive=(False, True)))
+        >>> Interval.intersect(Interval(0, 10), Interval(10, 20, inclusive=(False, True)))
         Interval(begin=10, end=10, inclusive=(False, False))
 
-        >>> Interval(0, 10).intersect(Interval(10, 20, inclusive=(True, True)))
+        >>> Interval.intersect(Interval(0, 10), Interval(10, 20, inclusive=(True, True)))
         Interval(begin=10, end=10, inclusive=(True, True))
 
-        >>> Interval(0, 10).intersect(Interval(11, 20))
+        >>> Interval.intersect(Interval(0, 10), Interval(11, 20))
         Interval(begin=11, end=10, inclusive=(True, True))
 
-        >>> Interval(0, 0, inclusive=(False, False)).intersect(Interval(0, 0))
+        >>> Interval.intersect(Interval(0, 0, inclusive=(False, False)), Interval(0, 0))
         Interval(begin=0, end=0, inclusive=(False, False))
 
-        >>> Interval(0, 5, inclusive=(False, True)).intersect(
+        >>> Interval.intersect(
+        ...     Interval(0, 5, inclusive=(False, True)),
         ...     Interval(0, 5, inclusive=(True, False))
         ... )
         Interval(begin=0, end=5, inclusive=(False, False))
+
+        >>> Interval.intersect(Interval(0, 10), Interval(3, 8), Interval(5, 12))
+        Interval(begin=5, end=8, inclusive=(True, True))
         """
 
+        if not intervals:
+            raise ValueError("At least one interval is required")
+
         begin, begin_inclusive = max(
-            (self.begin, self.inclusive[0]),
-            (interval.begin, interval.inclusive[0]),
+            (
+                (interval.begin, interval.inclusive[0])
+                for interval in intervals
+            ),
             key=lambda x: (x[0], not x[1]),
         )
         end, end_inclusive = min(
-            (self.end, self.inclusive[1]),
-            (interval.end, interval.inclusive[1]),
+            (
+                (interval.end, interval.inclusive[1])
+                for interval in intervals
+            ),
             key=lambda x: (x[0], x[1]),
         )
 
@@ -337,7 +350,7 @@ class Interval(Generic[_ComparableT]):
                 begin_inclusive and end_inclusive
             )
 
-        return Interval(
+        return cls(
             begin=begin,
             end=end,
             inclusive=(begin_inclusive, end_inclusive),

@@ -17,7 +17,8 @@ import queue
 import dataclasses
 import enum
 import pathlib
-from typing import IO, Any, Callable, Collection, NamedTuple, TypeVar, Generic, Iterable, cast
+from typing import IO, Any, Callable, NamedTuple, TypeVar, Generic, Iterable, cast
+from collections.abc import Collection
 
 import av
 import av.codec
@@ -58,9 +59,9 @@ def av_ensure_codec_log_level(
         case av.VideoStream():
             match stream.codec.name:
                 case "libsvtav1":
-                    svt_log_level: int = -2
+                    svt_log_level: int = 0
                     if log_level >= av.logging.PANIC:
-                        svt_log_level = -2
+                        svt_log_level = 0
                     if log_level >= av.logging.FATAL:
                         svt_log_level = 0
                     if log_level >= av.logging.ERROR:
@@ -124,6 +125,20 @@ def av_get_stream_mappings(
         )
         _result[_stream_id] = _av_stream
     return _result
+
+
+# NOTE valid stream.id starts from 1; stream.index is unreliable
+def av_set_stream_mappings(
+    container: av.container.Container,
+    stream_mappings: dict[int, av.stream.Stream],
+):
+    _av_container = container
+    for _stream_id, _av_stream in stream_mappings.items():
+        if _av_stream not in _av_container.streams:
+            raise ValueError(
+                f"Stream {_av_stream} not present in container {container}"
+            )
+        _av_stream.id = _stream_id + 1
 
 
 def av_find_stream_by_key(
@@ -382,12 +397,13 @@ class AVWriter:
         container_pool_autoclose: bool = False,
         executor: concurrent.futures.ThreadPoolExecutor = default_executor,
     ):
-        # TODO
-        # self._should_start_muxing = threading.Event()
-
         self.container_init_callback: Callable[[av.container.OutputContainer], None] | None = None
-        self.stream_init_callback: Callable[[av.stream.Stream, av.frame.Frame | av.Packet | None], bool] | None = None
         self.container_start_muxing_callback: Callable[[av.container.OutputContainer], None] | None = None
+
+        self.stream_init_callbacks: dict[
+            av.stream.Stream,
+            Callable[[av.stream.Stream, av.frame.Frame | av.Packet | None], bool],
+        ] = dict()
 
         self._config_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream, int | None], av.frame.Frame | av.Packet]]] = ClosableQueue()
         self._mux_queue: ClosableQueue[tuple[int, Callable[[av.stream.Stream, int | None], av.frame.Frame | av.Packet]]] = ClosableQueue()
@@ -404,8 +420,8 @@ class AVWriter:
 
                 streams_to_configure = set[av.stream.Stream](stream_mappings.values())
                 for stream in list(streams_to_configure):
-                    if self.stream_init_callback is not None:
-                        if self.stream_init_callback(stream, None):
+                    if stream in self.stream_init_callbacks:
+                        if self.stream_init_callbacks[stream](stream, None):
                             streams_to_configure.discard(stream)
                         
                 while True:
@@ -422,8 +438,8 @@ class AVWriter:
                     stream = stream_mappings[stream_key]
                     if stream not in streams_to_configure:
                         continue
-                    if self.stream_init_callback is not None:
-                        if self.stream_init_callback(stream, frame_factory(stream, None)):
+                    if stream in self.stream_init_callbacks:
+                        if self.stream_init_callbacks[stream](stream, frame_factory(stream, None)):
                             streams_to_configure.discard(stream)
 
                 if self.container_start_muxing_callback is not None:
@@ -539,7 +555,7 @@ class AVWriter:
         self._mux_queue.put((stream_key, frame_factory))
 
     def close(self):
-        future = self._ensure_worker(autostart=False)
+        future = self._ensure_worker()
         if future is not None:
             # NOTE closing queues will signal writer to finish and exit
             self._config_queue.close(immediate=False)
@@ -590,6 +606,9 @@ def av_container_iter_frames(
     if streams is None:
         streams = container.streams
 
+    for stream in streams:
+        stream.discard = av.stream.Discard.none
+
     for packet in container.demux(*streams):
         stream = packet.stream
         # NOTE allow streams to be dynamically filtered
@@ -637,6 +656,8 @@ def av_container_iter_frames_in_stream_since_pts(
 
     assert stream.start_time is not None
     pts_normalized = max(pts, stream.start_time)
+
+    stream.discard = av.stream.Discard.none
 
     # TODO max reseek attempts
     while True:
@@ -702,6 +723,9 @@ def av_iter_timestamps_in_time_range(
         assert stream.time_base is not None
         return stream.start_time * stream.time_base
     ref_stream = min(streams, key=_key)
+
+    for stream in streams:
+        stream.discard = av.stream.Discard.none
 
     # NOTE seek to the earliest start time of all streams 
     # to ensure we get all packets in the time range
@@ -804,7 +828,7 @@ class AVReader:
     def count_frames(
         self,
         stream_keys: Collection[int] | None = None,
-        time_range: Interval | None = None,
+        time_query: Collection[AVTimeLike] | Interval[AVTimeLike] | None = None,
     ):
         if stream_keys is None:
             stream_keys = self.stream_keys
@@ -814,37 +838,47 @@ class AVReader:
             for stream_key in stream_keys
         }
 
-        if time_range is None:
-            with self._container_pool.open_shared() as container:
-                for stream_key in stream_keys:
-                    stream = av_find_stream_by_key(container, stream_key)
-                    stream_frame_count = stream.frames if stream is not None else 0
-                    result[stream_key] = stream_frame_count
-        else:
-            with self._container_pool.open() as container:
-                stream_mappings = bidict.bidict({
-                    stream_key: stream
-                    for stream_key, stream in 
-                    av_get_stream_mappings(container=container).items()
-                    if stream_key in stream_keys
-                })
+        match time_query:
+            case None:
+                with self._container_pool.open_shared() as container:
+                    for stream_key in stream_keys:
+                        stream = av_find_stream_by_key(container, stream_key)
+                        stream_frame_count = stream.frames if stream is not None else 0
+                        result[stream_key] = stream_frame_count
 
-                for stream, _ in av_iter_timestamps_in_time_range(
-                    container=container,
-                    streams=stream_mappings.values(),
-                    time_range=time_range,
-                    include_time=False,
-                ):
-                    stream_key = stream_mappings.inverse[stream]
+            case Interval() | Collection():
+                for stream_key, _ in self.iter_timestamps(stream_keys=stream_keys, time_query=time_query):
                     result[stream_key] += 1
+
+            case _ as _unknown:
+                # TODO impl for discrete timestamps
+                raise NotImplementedError(_unknown)
 
         return result
 
     def iter_timestamps(
         self,
         stream_keys: Collection[int] | None = None,
-        time_range: Interval | None = None,
+        time_query: Collection[AVTimeLike] | Interval[AVTimeLike] | None = None,
     ):
+        time_range = None
+        time_targets = None
+        
+        match time_query:
+            case None:
+                pass
+            case Collection() as _timestamps:
+                time_range = Interval(
+                    begin=min(_timestamps),
+                    end=max(_timestamps),
+                    inclusive=(True, True),
+                )
+                time_targets = _timestamps
+            case Interval() as _interval:
+                time_range = _interval
+            case _:
+                raise NotImplementedError(time_query)
+        
         with self._container_pool.open() as container:
             stream_mappings = bidict.bidict(av_get_stream_mappings(container=container))
 
@@ -853,6 +887,8 @@ class AVReader:
                 streams=stream_mappings.values(),
                 time_range=time_range,
             ):
+                if time_targets is not None and timestamp not in time_targets:
+                    continue
                 stream_key = stream_mappings.inverse[stream]
                 if stream_keys is not None and stream_key not in stream_keys:
                     continue
@@ -866,25 +902,17 @@ class AVReader:
                 return None
             return av_get_stream_time_range(stream)
 
-    def get_time_range(
-        self, 
+    def get_time_ranges(
+        self,
         stream_keys: Collection[int] | None = None,
     ):
         if stream_keys is None:
             stream_keys = self.stream_keys
 
-        _time_ranges = []
-
-        for stream_key in stream_keys:
-            _time_range = self._get_time_range_per_stream(stream_key)
-            if _time_range is None:
-                continue
-            _time_ranges.append(_time_range)
-
-        if len(_time_ranges) == 0:
-            return None
-        
-        return Interval.enclose(*_time_ranges)
+        return {
+            stream_key: self._get_time_range_per_stream(stream_key)
+            for stream_key in stream_keys
+        }
 
     def iter_frames_per_stream(
         self,
@@ -903,12 +931,12 @@ class AVReader:
 
             if time_cursor is None:
                 assert stream.start_time is not None
-                time_cursor = stream.start_time
-
-            assert stream.time_base is not None
-            pts = _compute_fastpath_fraction(
-                time_cursor / stream.time_base
-            )
+                pts = stream.start_time
+            else:
+                assert stream.time_base is not None
+                pts = _compute_fastpath_fraction(
+                    time_cursor / stream.time_base
+                )
 
             for frame in av_container_iter_frames_in_stream_since_pts(
                 container=container,

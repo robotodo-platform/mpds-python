@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
-import abc
 from collections import deque
-from collections.abc import Iterable, Iterator
-from typing import Generic, Protocol, TypeVar, Type
-from typing_extensions import Self, Sentinel
+from collections.abc import Iterable
 
-# TODO 
-from .base import *
-from .base import _OrderedPeekable
+from mpds_generic.interpolators.base import BaseInterpolator, X, Y, Unavailable, InterpolationOutOfBoundsError, _OrderedPeekable
 
 
 class PreviousInterpolator(BaseInterpolator[X, Y]):

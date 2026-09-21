@@ -4,9 +4,7 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from typing import Generic, TypeVar
 
-# TODO
-from .base import *
-from .base import _OrderedPeekable
+from mpds_generic.interpolators.base import BaseInterpolator, X, Y, Unavailable, InterpolationOutOfBoundsError, _OrderedPeekable
 
 
 class NearestInterpolator(BaseInterpolator[X, Y]):

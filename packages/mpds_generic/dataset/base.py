@@ -1,29 +1,111 @@
 # SPDX-License-Identifier: Apache-2.0
 
-from collections.abc import Mapping, Iterable, Iterator, Sequence
-from typing import Any, Generic
+import abc
+from typing import Any, Generic, IO, TypeAlias
 from typing_extensions import Self, overload
+from collections.abc import Mapping, Iterable, Iterator, Sequence
 
 import numpy
 import sortedcontainers
 
-# TODO mv mpds_generic
-from mpds._utils.imports import check_imports
-from mpds_generic.dataset.proto import Coord, Selection, Key, Value, MPDatum, ProtoMPDataset
-from mpds_generic.interpolators.default import InterpolatorSpec, resolve_interpolator, BaseInterpolator
+from mpds_generic._utils.cache import cached_property
+from mpds_generic._utils.imports import check_imports
+from mpds_generic.errors import MPUnsupportedOperationError
+from mpds_generic.primitives.null import NA
 from mpds_generic.primitives.interval import Interval
+from mpds_generic.display import ViewableMixin
+from mpds_generic.dataset.proto import Coord, Selection, Key, Value, MPDatum, ProtoMPDataset, MPMetadata
+from mpds_generic.interpolators.default import InterpolatorSpec, resolve_interpolator, BaseInterpolator
 
 
-class BaseMPDataset(ProtoMPDataset[Coord, Key, Value]):
-    r"""
-    TODO doc
-    """
+class BaseMPDataset(ProtoMPDataset[Coord, Key, Value], ViewableMixin, abc.ABC):
+    @classmethod
+    @abc.abstractmethod
+    def create(
+        cls,
+        resource: str | IO,
+        metadata: MPMetadata[Key],
+    ) -> "BaseMPDataset[Coord, Key, Value]":
+        ...
+
+    @classmethod
+    @abc.abstractmethod
+    def open(
+        cls,
+        resource: str | IO,
+    ) -> "BaseMPDataset[Coord, Key, Value]":
+        ...
 
     def __enter__(self):
         return self
     
     def __exit__(self, exc_type, exc_value, traceback):
         self.__mpdataset_finalize__()
+
+    def close(self):
+        self.__mpdataset_finalize__()
+
+    @property
+    def name(self):
+        return self.__mpdataset_name__
+
+    @property
+    def metadata(self):
+        return self.__mpdataset_metadata__
+
+    @cached_property
+    def timeline(self):
+        return MPDatasetTimeline(
+            dataset=self,
+            name=self.name,
+        )
+
+    @property
+    def shape(self):
+        r"""
+        The shape of the dataset in ``(row, column)`` order.
+        """
+
+        try:
+            num_rows = self.timeline.count()
+        except MPUnsupportedOperationError:
+            num_rows = NA
+        num_columns = len(self.metadata["features"])
+        return (num_rows, num_columns)
+
+    def append(
+        self, 
+        data: Mapping[Key, Value], 
+        time: Coord | NA = NA,
+    ) -> None:
+        r"""
+        Append data to this dataset.
+
+        :param data:
+            A mapping of feature keys to feature data.
+
+        :param time:
+            The time of the datum. Can be one of the following:
+
+            - A single timestamp.
+            - :obj:`NA` or unprovided, in which case the timestamp automatically
+            advances to the next timestamp after the last appended datum based on 
+            the declared feature time bases in the metadata.
+
+        :raises MPUnsupportedOperationError:
+            If the dataset does not support appending (e.g. a read-only dataset).
+        """
+
+        self.__mpdataset_write__(
+            datums=[
+                MPDatum(
+                    coord=time,
+                    key=key,
+                    value=value,
+                )
+                for key, value in data.items()
+            ]
+        )
 
     def count(self):
         return self.__mpdataset_count__()
@@ -85,17 +167,19 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value]):
 
         for _, data in self.enumerate():
             yield data
+
+    _CoordRangeLike: TypeAlias = "list[Coord] | Interval[Coord] | slice[Coord | None]"
     
     @overload
-    def __getitem__(self, subscript: "Interval[Coord] | slice[Coord | None]") -> Self:
+    def __getitem__(self, subscript: _CoordRangeLike) -> Self:
         ...
 
     @overload
-    def __getitem__(self, subscript: "tuple[Interval[Coord] | slice[Coord | None], list[Key]]") -> Self:
+    def __getitem__(self, subscript: tuple[_CoordRangeLike, list[Key]]) -> Self:
         ...
 
     @overload
-    def __getitem__(self, subscript: "tuple[Interval[Coord] | slice[Coord | None], Key]") -> "MPDatasetColumn[Coord, Key, Value]":
+    def __getitem__(self, subscript: tuple[_CoordRangeLike, Key]) -> "MPDatasetColumn[Coord, Key, Value]":
         ...
 
     @overload
@@ -117,7 +201,7 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value]):
         :param subscript:
             The expression used to select and/or retrieve data.
 
-            Can be in one of the following forms:
+            Can be one of the following:
 
             - ``dataset[begin:end]``: Select a time range.
             - ``dataset[begin:end, feature]``: Select a time range and a subset of features or a single feature.
@@ -129,10 +213,13 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value]):
             The selected dataset view, data sequence, or feature data, depending on :param:`subscript`.
         """
 
-        def _ensure_interval(
-            interval_or_slice: "Interval[Coord] | slice[Coord]",
+        def _resolve_coord_selection(
+            x: "list[Coord] | Interval[Coord] | slice[Coord]",
         ):
-            match interval_or_slice:
+            match x:
+                case list() as _list:
+                    return _list
+
                 case Interval() as _interval:
                     return _interval
 
@@ -152,26 +239,26 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value]):
                     raise ValueError(_unknown)
 
         match subscript:
-            case Interval() | slice() as _time_interval_or_slice:
+            case list() | Interval() | slice() as _time_interval_or_slice:
                 return self.__mpdataset_view__(
                     selection=Selection(
-                        coords=_ensure_interval(_time_interval_or_slice)
+                        coords=_resolve_coord_selection(_time_interval_or_slice)
                     ),
                 )
             
-            case Interval() | slice() as _time_interval_or_slice, list() as _feature_keys:
+            case list() | Interval() | slice() as _time_interval_or_slice, list() as _feature_keys:
                 return self.__mpdataset_view__(
                     selection=Selection(
-                        coords=_ensure_interval(_time_interval_or_slice),
+                        coords=_resolve_coord_selection(_time_interval_or_slice),
                         keys=_feature_keys,
                     ),
                 )
             
-            case Interval() | slice() as _time_interval_or_slice, _feature_key:
+            case list() | Interval() | slice() as _time_interval_or_slice, _feature_key:
                 return MPDatasetColumn(
                     dataset=self,
                     selection=Selection(
-                        coords=_ensure_interval(_time_interval_or_slice),
+                        coords=_resolve_coord_selection(_time_interval_or_slice),
                         keys=[_feature_key],
                     ),
                     name=_feature_key,
@@ -209,6 +296,20 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value]):
                 }
 
     def interpolate(self, method: InterpolatorSpec | Mapping[Key, InterpolatorSpec]):
+        r"""
+        Create a view of this dataset with interpolation applied to the data.
+
+        :param method:
+            The interpolation method to use. Can be one of the following:
+
+            - A single interpolation method, which is applied to all features.
+            - A mapping of feature keys to interpolation methods, which allows
+              different features to use different interpolation methods.
+
+        :returns:
+            The interpolated view of the dataset.
+        """
+
         def _create_interpolator(
             key: Key, 
             requested_coords: Sequence[Coord],
@@ -272,11 +373,119 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value]):
             transform=_interpolation_transform,
         )
 
-    def close(self):
-        self.__mpdataset_finalize__()
+    def to_dict(self):
+        r"""
+        Convert the dataset to a mapping of feature keys to data sequences.
+
+        Data points are collected in traversal order. Timestamps are not
+        included in the result; use :meth:`traverse` or :meth:`to_dataframe`
+        when timestamps are required.
+
+        :returns:
+            A mapping from each encountered feature key to a list of its data
+            points.
+        :raises MPUnsupportedOperationError:
+            If the dataset does not support traversal.
+        """
+
+        result_by_feature: dict[Key, list[Value]] = dict()
+
+        for datum in self.__mpdataset_read__():
+            if datum.key not in result_by_feature:
+                result_by_feature[datum.key] = []
+            result_by_feature[datum.key].append(datum.value)
+
+        return result_by_feature
+    
+    def to_list(self):
+        r"""
+        Convert the dataset to a list of datums.
+
+        Each item is a mapping of feature keys to feature data, equivalent to
+        materializing :meth:`__iter__`. The timestamps are not included.
+
+        :returns:
+            A list of datum mappings in timestamp order.
+        :raises MPUnsupportedOperationError:
+            If the dataset does not support iteration.
+        """
+
+        return list(self)
+    
+    # TODO impl
+    def to_ndarray(self, dtype=None, copy=None):
+        r"""
+        Convert the dataset to a NumPy array.
+
+        :param dtype:
+            Optional NumPy data type for the returned array.
+        :param copy:
+            Whether the returned array must be a copy. ``None`` leaves the
+            copy behavior to the implementation.
+        :returns:
+            A NumPy array representing the datums in this dataset.
+        :raises MPUnsupportedOperationError:
+            If this dataset implementation cannot be converted to a NumPy
+            array.
+        """
+
+        raise NotImplementedError
+
+    def __array__(self, dtype=None, copy=None):
+        return self.to_ndarray(dtype=dtype, copy=copy)
+
+    def to_dataframe(self):
+        r"""
+        Convert the dataset to a pandas DataFrame.
+
+        The result has one row per timestamp and one column per feature key.
+        Its cells contain the corresponding feature data. Timestamps that do
+        not contain a value for a feature are represented as missing values.
+
+        :returns:
+            A pandas DataFrame indexed by timestamp and with feature keys as
+            columns.
+        :raises OptionalImportError:
+            If pandas is not installed.
+        :raises MPUnsupportedOperationError:
+            If the dataset does not support traversal.
+        """
+
+        with check_imports(["pandas"]):
+            import pandas
+
+        return (
+            pandas.DataFrame.from_records(
+                ((datum.coord, datum.key, datum.value) for datum in self.__mpdataset_read__()),
+                columns=["timestamp", "feature_key", "feature_data"],
+            )
+            .pivot(
+                index="timestamp",
+                columns="feature_key",
+                values="feature_data",
+            )
+            .rename_axis(index=None, columns=None)
+        )
+
+    def __repr__(self):
+        return f"<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))}>"
+
+    def show(self, **viewer_kwds):
+        r"""
+        Present a viewer for this dataset.
+
+        :param viewer_kwds:
+            Keyword arguments to pass to the viewer constructor.
+        :returns:
+            A viewer for this dataset.
+        """
+
+        from mpds_generic.dataset.viewers.default import MPDatasetViewer
+
+        return MPDatasetViewer(self, **viewer_kwds)
 
 
-class MPDatasetColumn(Generic[Coord, Key, Value]):
+class MPDatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
     def __init__(
         self,
         dataset: BaseMPDataset[Coord, Key, Value],
@@ -291,10 +500,13 @@ class MPDatasetColumn(Generic[Coord, Key, Value]):
     def name(self):
         return self._name
 
-    # @property
-    # @abc.abstractmethod
-    # def timeline(self) -> "ProtoMPDataTimeline":
-    #     ...
+    @cached_property
+    def timeline(self):
+        return MPDatasetTimeline(
+            dataset=self._dataset,
+            selection=self._selection,
+            name=self.name,
+        )
 
     def count(self):
         return sum(
@@ -358,6 +570,14 @@ class MPDatasetColumn(Generic[Coord, Key, Value]):
     
     def __array__(self, dtype=None, copy=None):
         return self.to_ndarray(dtype=dtype, copy=copy)
+
+    def __dlpack__(self, **dlpack_kwds):
+        return self.__array__().__dlpack__(**dlpack_kwds)
+    
+    def __dlpack_device__(self):
+        # TODO HACK (device_type, device_id): device_type is always CPU for now
+        # TODO seealso https://data-apis.org/array-api/2025.12/API_specification/generated/array_api.array.__dlpack_device__.html
+        return (1, 0)
     
     def to_series(self):
         r"""
@@ -380,8 +600,73 @@ class MPDatasetColumn(Generic[Coord, Key, Value]):
         return pandas.Series(
             data=values,
             index=index,
-            # name=self.name,
+            name=self.name,
         )
+
+    def __repr__(self):
+        return f"<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))}>"
+
+    def show(self, **viewer_kwds):
+        from mpds_generic.dataset.viewers.default import MPDatasetColumnViewer
+
+        return MPDatasetColumnViewer(self, **viewer_kwds)
+
+
+class MPDatasetTimeline(Generic[Coord, Key, Value], ViewableMixin):
+    def __init__(
+        self,
+        dataset: BaseMPDataset[Coord, Key, Value],
+        selection: Selection[Coord, Key] | None = None,
+        name: Any | None = None,
+    ):
+        self._dataset = dataset
+        self._selection = selection
+        self._name = name
+
+    @property
+    def name(self):
+        return self._name
+
+    @property
+    def range(self):
+        ranges = self._dataset.__mpdataset_get_coord_range__(
+            selection=self._selection,
+        ).values()
+        if not ranges:
+            return Interval(float("nan"), float("nan"), inclusive=(True, False))
+        return Interval.enclose(*ranges)
+
+    @cached_property
+    def _coords(self):
+        coords = set()
+        for datum in self._dataset.__mpdataset_read__(
+            selection=self._selection, 
+            include_value=False,
+        ):
+            coords.add(datum.coord)
+        return sorted(coords)
+
+    def count(self):
+        return len(self._coords)
+
+    def __len__(self):
+        return self._coords.__len__()
+
+    def __iter__(self):
+        return self._coords.__iter__()
+
+    def to_list(self):
+        return list(self)
+
+    def to_ndarray(self, dtype=None, copy=None):
+        return numpy.array(
+            list(self),
+            dtype=dtype,
+            copy=copy if copy is not None else True,
+        )
+    
+    def __array__(self, dtype=None, copy=None):
+        return self.to_ndarray(dtype=dtype, copy=copy)
 
     def __dlpack__(self, **dlpack_kwds):
         return self.__array__().__dlpack__(**dlpack_kwds)
@@ -391,10 +676,15 @@ class MPDatasetColumn(Generic[Coord, Key, Value]):
         # TODO seealso https://data-apis.org/array-api/2025.12/API_specification/generated/array_api.array.__dlpack_device__.html
         return (1, 0)
 
-    # def __repr__(self):
-    #     return f"<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))}>"
+    def to_index(self):
+        with check_imports(["pandas"]):
+            import pandas
+        return pandas.Index(self.to_ndarray(), name=self.name)
 
-    # def show(self, **viewer_kwds):
-    #     from mpds.viewers.default import MPDataSequenceViewer
+    def __repr__(self):
+        return f"""<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))} {self.range.math_repr()}>"""
 
-    #     return MPDataSequenceViewer(self, **viewer_kwds)
+    def show(self, **viewer_kwds):
+        from mpds_generic.dataset.viewers.default import MPDatasetTimelineViewer
+
+        return MPDatasetTimelineViewer(self, **viewer_kwds)

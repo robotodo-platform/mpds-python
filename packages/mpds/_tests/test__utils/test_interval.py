@@ -101,7 +101,14 @@ class TestInterval:
         ],
     )
     def test_intersect_respects_inclusiveness(self, a, b, expected):
-        assert a.intersect(b) == expected
+        assert Interval.intersect(a, b) == expected
+
+    def test_intersect_accepts_multiple_intervals(self):
+        assert Interval.intersect(
+            Interval(0, 10),
+            Interval(3, 8),
+            Interval(5, 12),
+        ) == Interval(5, 8)
 
 
 class TestSegment:

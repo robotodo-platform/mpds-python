@@ -3,10 +3,11 @@
 import abc
 import fractions
 import dataclasses
-from typing import IO, Any, Iterable, Generic, Iterator, Mapping, TypeVar, overload, Protocol, Iterable, TypeVar, Generic, Sequence
-from typing_extensions import NotRequired, TypedDict, Self
+from typing import IO, Any, ClassVar, Iterable, Generic, Iterator, Mapping, TypeVar, overload, Protocol, Iterable, TypeVar, Generic, Sequence
+from typing_extensions import NotRequired, Sentinel, TypedDict, Self
 
 from mpds_generic.primitives.interval import Interval
+from mpds_generic.primitives.null import NA
 
 
 Coord = TypeVar("Coord")
@@ -16,12 +17,16 @@ Value = TypeVar("Value")
 
 @dataclasses.dataclass(slots=True)
 class MPDatum(Generic[Coord, Key, Value]):
-    coord: Coord
-    key: Key
-    value: Value
+    coord: Coord | NA = NA
+    key: Key | NA = NA
+    value: Value | NA = NA
 
 
 class ProtoMPDataset(Protocol[Coord, Key, Value]):   
+    @property
+    def __mpdataset_name__(self) -> Any:
+        ...
+
     @property
     def __mpdataset_metadata__(self) -> "MPMetadata[Key]":
         ...
@@ -39,9 +44,16 @@ class ProtoMPDataset(Protocol[Coord, Key, Value]):
     ) -> Mapping[Key, int]:
         ...
 
+    def __mpdataset_get_coord_range__(
+        self,
+        selection: "Selection[Coord, Key] | None" = None,
+    ) -> Mapping[Key, Interval[Coord]]:
+        ...
+
     def __mpdataset_read__(
         self,
         selection: "Selection[Coord, Key] | None" = None,
+        include_value: bool = True,
     ) -> Iterable["MPDatum[Coord, Key, Value]"]:
         ...
 
