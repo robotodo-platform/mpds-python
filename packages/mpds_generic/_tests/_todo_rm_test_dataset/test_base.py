@@ -17,7 +17,6 @@ import more_itertools
 from mpds_generic._tests._utils.random import random_utf8_string
 from mpds_generic._tests._utils.fingerprint import compute_data_fingerprint
 from mpds_generic._tests._utils.mapping import flatten_mapping, get_mappings_common_by_key
-
 from mpds_generic.dataset.base import BaseMPDataset
 from mpds_generic.dataset.proto import MPMetadata
 from mpds_generic.primitives.interval import Interval
@@ -292,7 +291,7 @@ class BaseTestMPDataset(abc.ABC):
 
         return sorted(set(timestamps))
 
-    # class TestMPDataset__getitem__: ...
+    # class TestMPDataset___getitem__: ...
 
     class TestMPDatasetTimeline:
         def test_name(

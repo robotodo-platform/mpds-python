@@ -19,23 +19,6 @@ from mpds_generic.interpolators.default import InterpolatorSpec, resolve_interpo
 
 
 class BaseMPDataset(ProtoMPDataset[Coord, Key, Value], ViewableMixin, abc.ABC):
-    @classmethod
-    @abc.abstractmethod
-    def create(
-        cls,
-        resource: str | IO,
-        metadata: MPMetadata[Key],
-    ) -> "BaseMPDataset[Coord, Key, Value]":
-        ...
-
-    @classmethod
-    @abc.abstractmethod
-    def open(
-        cls,
-        resource: str | IO,
-    ) -> "BaseMPDataset[Coord, Key, Value]":
-        ...
-
     def __enter__(self):
         return self
     
@@ -265,7 +248,7 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value], ViewableMixin, abc.ABC):
                 )
             
             case _time, list() as _feature_keys:
-                return {
+                result = {
                     _datum.key: _datum.value
                     for _datum in self.__mpdataset_read__(
                         selection=Selection(
@@ -274,6 +257,9 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value], ViewableMixin, abc.ABC):
                         ),
                     )
                 }
+                if (missing_keys := set(_feature_keys) - set(result.keys())):
+                    raise KeyError(*missing_keys)
+                return result
             
             case _time, _feature_key:
                 for _datum in self.__mpdataset_read__(
@@ -283,10 +269,10 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value], ViewableMixin, abc.ABC):
                     ),
                 ):
                     return _datum.value
-                raise IndexError("Time out of range", _time)
+                raise KeyError(_time, _feature_key)
             
             case _time:
-                return {
+                result = {
                     _datum.key: _datum.value
                     for _datum in self.__mpdataset_read__(
                         selection=Selection(
@@ -294,6 +280,9 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value], ViewableMixin, abc.ABC):
                         ),
                     )                    
                 }
+                if not result:
+                    raise KeyError(_time)
+                return result
 
     def interpolate(self, method: InterpolatorSpec | Mapping[Key, InterpolatorSpec]):
         r"""
@@ -302,9 +291,9 @@ class BaseMPDataset(ProtoMPDataset[Coord, Key, Value], ViewableMixin, abc.ABC):
         :param method:
             The interpolation method to use. Can be one of the following:
 
-            - A single interpolation method, which is applied to all features.
-            - A mapping of feature keys to interpolation methods, which allows
-              different features to use different interpolation methods.
+            - A single interpolation method, which is applied to all columns.
+            - A mapping of column keys to interpolation methods, which allows
+              different columns to use different interpolation methods.
 
         :returns:
             The interpolated view of the dataset.
@@ -596,7 +585,7 @@ class MPDatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
 
         with check_imports(["pandas"]):
             import pandas
-        index, values = zip(*self.enumerate())
+        index, values = tuple(zip(*self.enumerate())) or ([], [])
         return pandas.Series(
             data=values,
             index=index,
@@ -612,6 +601,7 @@ class MPDatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         return MPDatasetColumnViewer(self, **viewer_kwds)
 
 
+# TODO mv MPDatasetIndex?
 class MPDatasetTimeline(Generic[Coord, Key, Value], ViewableMixin):
     def __init__(
         self,

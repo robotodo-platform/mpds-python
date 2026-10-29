@@ -23,6 +23,21 @@ class MPDatum(Generic[Coord, Key, Value]):
 
 
 class ProtoMPDataset(Protocol[Coord, Key, Value]):   
+    @classmethod
+    def create(
+        cls,
+        resource: str | IO,
+        metadata: "MPMetadata[Key]",
+    ) -> Self:
+        ...
+
+    @classmethod
+    def open(
+        cls,
+        resource: str | IO,
+    ) -> Self:
+        ...
+
     @property
     def __mpdataset_name__(self) -> Any:
         ...
@@ -55,6 +70,15 @@ class ProtoMPDataset(Protocol[Coord, Key, Value]):
         selection: "Selection[Coord, Key] | None" = None,
         include_value: bool = True,
     ) -> Iterable["MPDatum[Coord, Key, Value]"]:
+        r"""
+        Read data.
+
+        :param selection: The selection criteria for the data to be read.
+        :param include_value: Whether to include the value in the returned data.
+        :return: An iterable of `MPDatum` objects matching the selection criteria.
+        :raises KeyError: If a requested coordinate or key is not found in the dataset.
+        """
+
         ...
 
     def __mpdataset_write__(
@@ -207,7 +231,7 @@ class Selection(Generic[Coord, Key]):
                 return not points or max(points) <= coord
 
 
-def compose_selections(*selections: "Selection[Coord, Key]") -> "Selection[Coord, Key]":
+def compose_selections(*selections: "Selection[Coord, Key] | None") -> "Selection[Coord, Key]":
     r"""
     Intersect multiple selections into a single selection.
 
@@ -221,6 +245,9 @@ def compose_selections(*selections: "Selection[Coord, Key]") -> "Selection[Coord
     keys: Sequence[Key] | None = None
 
     for selection in selections:
+        if selection is None:
+            continue
+
         if selection.coords is not None:
             if coords is None:
                 coords = selection.coords
@@ -247,7 +274,7 @@ class Transform(Protocol[Coord, Key, Value]):
 
 
 class ComposedTransform(Transform[Coord, Key, Value]):
-    def __init__(self, transforms: Sequence[Transform[Coord, Key, Value]]):
+    def __init__(self, transforms: Sequence[Transform[Coord, Key, Value] | None]):
         self._transforms = transforms
 
     def __call__(
@@ -256,11 +283,13 @@ class ComposedTransform(Transform[Coord, Key, Value]):
         datum_stream: Iterable["MPDatum[Coord, Key, Value]"],
     ) -> Iterable["MPDatum[Coord, Key, Value]"]:
         for transform in reversed(self._transforms):
+            if transform is None:
+                continue
             datum_stream = transform(selection, datum_stream)
         return datum_stream
 
 
-def compose_transforms(*transforms: "Transform[Coord, Key, Value]") -> "Transform[Coord, Key, Value]":
+def compose_transforms(*transforms: "Transform[Coord, Key, Value] | None") -> "Transform[Coord, Key, Value]":
     r"""
     Compose multiple transforms into a single transform.
 

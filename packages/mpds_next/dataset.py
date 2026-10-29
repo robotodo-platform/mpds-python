@@ -23,6 +23,7 @@ import av.container
 import av.stream
 import bidict
 import semver
+
 # TODO
 from mpds.device import mp_use_device
 from mpds._utils.cache import cached_property
@@ -223,11 +224,8 @@ class MPDataset(BaseMPDataset[Coord, Key, Value]):
         selection: Selection | None = None, 
         transform: Transform | None = None,
     ) -> ProtoMPDataset:
-        if selection is not None and self._selection is not None:
-            selection = compose_selections(self._selection, selection)
-
-        if transform is not None and self._transform is not None:
-            transform = compose_transforms(self._transform, transform)
+        selection = compose_selections(self._selection, selection)
+        transform = compose_transforms(self._transform, transform)
 
         return self.__class__(
             _reader_or_writer=self._reader_or_writer,
@@ -265,8 +263,7 @@ class MPDataset(BaseMPDataset[Coord, Key, Value]):
 
         reader = self._reader_or_writer
 
-        if self._selection is not None and selection is not None:
-            selection = compose_selections(self._selection, selection)
+        selection = compose_selections(self._selection, selection)
 
         stream_key_mapping = self._select_stream_key_mapping(selection=selection)
 
@@ -303,7 +300,13 @@ class MPDataset(BaseMPDataset[Coord, Key, Value]):
             key = stream_key_mapping.inverse[stream_key]
             if self._selection is not None and self._selection.coords is not None:
                 # TODO impl for discrete coords!!!
-                time_range = Interval.intersect(time_range, self._selection.coords)
+                selection_range = ...
+                match self._selection.coords:
+                    case Interval() as _selection_range:
+                        selection_range = _selection_range
+                    case _ as _coords:
+                        selection_range = Interval(min(_coords), max(_coords), inclusive=(True, True))
+                time_range = Interval.intersect(time_range, selection_range)
             time_ranges[key] = time_range
 
         return time_ranges
@@ -318,8 +321,7 @@ class MPDataset(BaseMPDataset[Coord, Key, Value]):
 
         reader = self._reader_or_writer
 
-        if self._selection is not None and selection is not None:
-            selection = compose_selections(self._selection, selection)
+        selection = compose_selections(self._selection, selection)
 
         stream_key_mapping = (
             self._select_stream_key_mapping(selection=selection)
@@ -356,6 +358,7 @@ class MPDataset(BaseMPDataset[Coord, Key, Value]):
                 datum_stream = transform(selection, datum_stream)
 
             for datum in datum_stream:
+                # TODO FIXME keep coord order!!!!!
                 if selection is None or selection.contains(datum.coord):
                     yield datum
 
@@ -423,7 +426,7 @@ class MPDataset(BaseMPDataset[Coord, Key, Value]):
                         frame.pts = suggested_pts if suggested_pts is not None else 0
                         frame.duration = 1                                    
 
-                    # TODO
+                    # TODO rm 
                     # case Interval() as _time_interval:
                     #     if _time_interval.inclusive != (True, False):
                     #         raise MPUnsupportedOperationError(_time_interval)

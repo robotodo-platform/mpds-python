@@ -15,20 +15,14 @@ Lifecycle
     mpds.MPDataset.__exit__
 
 
-Attributes
+Attributes/Analytics
 ~~~~~~~~~~
 .. autosummary::
     :toctree: _autosummary
 
     mpds.MPDataset.name
     mpds.MPDataset.metadata
-
-
-Analyses
-~~~~~~~~
-.. autosummary::
-    :toctree: _autosummary
-
+    
     mpds.MPDataset.count
 
 

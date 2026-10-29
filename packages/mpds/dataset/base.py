@@ -677,7 +677,7 @@ class ProtoMPDataSequence(ViewableMixin, Generic[MPFeatureDataT], abc.ABC):
 
         with check_imports(["pandas"]):
             import pandas
-        index, values = zip(*self.enumerate())
+        index, values = tuple(zip(*self.enumerate())) or ([], [])
         return pandas.Series(
             data=values,
             index=index,

@@ -754,13 +754,7 @@ def av_iter_timestamps_in_time_range(
         assert packet.time_base is not None
         if pts_range_by_stream is not None:
             pts_range = pts_range_by_stream[packet.stream]
-            assert packet.duration is not None
-            packet_pts_interval = Interval(
-                begin=packet.pts,
-                end=packet.pts + packet.duration,
-                inclusive=(True, False),
-            )
-            if not pts_range.intersects(packet_pts_interval):
+            if not pts_range.contains(packet.pts):
                 continue
         packet_time = None
         if include_time:
@@ -868,6 +862,8 @@ class AVReader:
             case None:
                 pass
             case Collection() as _timestamps:
+                if not _timestamps:
+                    return
                 time_range = Interval(
                     begin=min(_timestamps),
                     end=max(_timestamps),
