@@ -27,20 +27,20 @@ cdef extern from "mpds/codecs/common.hpp" namespace "mpds::codecs":
         string codec_uri
         vector[uint8_t] codec_privdata
 
-    cdef cppclass CppDataSample "mpds::codecs::DataSample":
-        CppDataSample() noexcept
+    cdef cppclass CppEncodedDataSample "mpds::codecs::EncodedDataSample":
+        CppEncodedDataSample() noexcept
         cppoptional[CppDataConfig] config
         cppoptional[CppPacket] packet
 
-    cdef cppclass CppDataFrame "mpds::codecs::DataFrame":
-        CppDataFrame() noexcept
+    cdef cppclass CppDataSample "mpds::codecs::DataSample":
+        CppDataSample() noexcept
         CppFraction timestamp
         cppoptional[CppFraction] duration
 
 
 cdef extern from "codecs/data_python/adapter.hpp" namespace "mpds::python":
-    void set_python_frame_value(CppDataFrame&, PyObject*) except +
-    PyObject* get_python_frame_value(const CppDataFrame&) except +
+    void set_python_data_sample_value(CppDataSample&, PyObject*) except +
+    PyObject* get_python_data_sample_value(const CppDataSample&) except +
 
 
 class CodecState(IntEnum):
@@ -184,11 +184,11 @@ cdef class Packet:
         return result
 
 
-cdef class DataSample:
-    cdef CppDataSample _value
+cdef class EncodedDataSample:
+    cdef CppEncodedDataSample _value
 
     def __cinit__(self):
-        self._value = CppDataSample()
+        self._value = CppEncodedDataSample()
 
     def __init__(self, config=None, packet=None):
         if config is not None:
@@ -231,26 +231,26 @@ cdef class DataSample:
             raise TypeError("packet must be Packet or None")
 
     def _native_capsule(self):
-        return PyCapsule_New(<void*>&self._value, "mpds.DataSample", NULL)
+        return PyCapsule_New(<void*>&self._value, "mpds.EncodedDataSample", NULL)
 
     @staticmethod
     def _from_native_capsule(capsule):
-        cdef void* ptr = PyCapsule_GetPointer(capsule, "mpds.DataSample")
+        cdef void* ptr = PyCapsule_GetPointer(capsule, "mpds.EncodedDataSample")
         if ptr == NULL:
-            raise ValueError("invalid native DataSample capsule")
-        cdef DataSample result = DataSample.__new__(DataSample)
-        result._value = (<CppDataSample*>ptr)[0]
+            raise ValueError("invalid native EncodedDataSample capsule")
+        cdef EncodedDataSample result = EncodedDataSample.__new__(EncodedDataSample)
+        result._value = (<CppEncodedDataSample*>ptr)[0]
         return result
 
 
-cdef class DataFrame:
-    cdef CppDataFrame _value
+cdef class DataSample:
+    cdef CppDataSample _value
 
     def __cinit__(self):
-        self._value = CppDataFrame()
+        self._value = CppDataSample()
 
     def __init__(self, value, Fraction timestamp, duration=None):
-        set_python_frame_value(self._value, <PyObject*>value)
+        set_python_data_sample_value(self._value, <PyObject*>value)
         self._value.timestamp = timestamp._value
         if duration is not None:
             if not isinstance(duration, Fraction):
@@ -259,7 +259,7 @@ cdef class DataFrame:
 
     @property
     def value(self):
-        cdef PyObject* value = get_python_frame_value(self._value)
+        cdef PyObject* value = get_python_data_sample_value(self._value)
         try:
             return <object>value
         finally:
@@ -267,7 +267,7 @@ cdef class DataFrame:
 
     @value.setter
     def value(self, value):
-        set_python_frame_value(self._value, <PyObject*>value)
+        set_python_data_sample_value(self._value, <PyObject*>value)
 
     @property
     def timestamp(self):
@@ -294,13 +294,13 @@ cdef class DataFrame:
             raise TypeError("duration must be Fraction or None")
 
     def _native_capsule(self):
-        return PyCapsule_New(<void*>&self._value, "mpds.DataFrame", NULL)
+        return PyCapsule_New(<void*>&self._value, "mpds.DataSample", NULL)
 
     @staticmethod
     def _from_native_capsule(capsule):
-        cdef void* ptr = PyCapsule_GetPointer(capsule, "mpds.DataFrame")
+        cdef void* ptr = PyCapsule_GetPointer(capsule, "mpds.DataSample")
         if ptr == NULL:
-            raise ValueError("invalid native DataFrame capsule")
-        cdef DataFrame result = DataFrame.__new__(DataFrame)
-        result._value = (<CppDataFrame*>ptr)[0]
+            raise ValueError("invalid native DataSample capsule")
+        cdef DataSample result = DataSample.__new__(DataSample)
+        result._value = (<CppDataSample*>ptr)[0]
         return result

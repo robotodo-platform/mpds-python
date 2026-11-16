@@ -86,7 +86,16 @@ PyRef call(PyObject *instance, const char *method,
 // The Python wrappers directly own the corresponding mpds-core C++ structures.
 // Capsules are only short-lived borrowed pointers; the wrappers copy the native
 // value before the originating C++ stack frame expires.
-PyRef python_sample(const codecs::DataSample &sample) {
+PyRef python_encoded_sample(const codecs::EncodedDataSample &sample) {
+  PyRef capsule(PyCapsule_New(const_cast<codecs::EncodedDataSample *>(&sample),
+                              "mpds.EncodedDataSample", nullptr));
+  if (!capsule.get())
+    python_error("EncodedDataSample capsule");
+  PyRef cls = module_type("mpds.dataset.dataset", "EncodedDataSample");
+  return call(cls.get(), "_from_native_capsule", capsule.get());
+}
+
+PyRef python_data_sample(const codecs::DataSample &sample) {
   PyRef capsule(PyCapsule_New(const_cast<codecs::DataSample *>(&sample),
                               "mpds.DataSample", nullptr));
   if (!capsule.get())
@@ -95,30 +104,21 @@ PyRef python_sample(const codecs::DataSample &sample) {
   return call(cls.get(), "_from_native_capsule", capsule.get());
 }
 
-PyRef python_frame(const codecs::DataFrame &frame) {
-  PyRef capsule(PyCapsule_New(const_cast<codecs::DataFrame *>(&frame),
-                              "mpds.DataFrame", nullptr));
-  if (!capsule.get())
-    python_error("DataFrame capsule");
-  PyRef cls = module_type("mpds.dataset.dataset", "DataFrame");
-  return call(cls.get(), "_from_native_capsule", capsule.get());
+codecs::EncodedDataSample native_encoded_sample(PyObject *sample) {
+  PyRef capsule = call(sample, "_native_capsule");
+  auto *value = static_cast<codecs::EncodedDataSample *>(
+      PyCapsule_GetPointer(capsule.get(), "mpds.EncodedDataSample"));
+  if (!value)
+    python_error("EncodedDataSample capsule");
+  return *value;
 }
 
-codecs::DataSample native_sample(PyObject *sample) {
+codecs::DataSample native_data_sample(PyObject *sample) {
   PyRef capsule = call(sample, "_native_capsule");
   auto *value = static_cast<codecs::DataSample *>(
       PyCapsule_GetPointer(capsule.get(), "mpds.DataSample"));
   if (!value)
     python_error("DataSample capsule");
-  return *value;
-}
-
-codecs::DataFrame native_frame(PyObject *frame) {
-  PyRef capsule = call(frame, "_native_capsule");
-  auto *value = static_cast<codecs::DataFrame *>(
-      PyCapsule_GetPointer(capsule.get(), "mpds.DataFrame"));
-  if (!value)
-    python_error("DataFrame capsule");
   return *value;
 }
 
@@ -163,17 +163,17 @@ public:
     GIL gil;
     call(instance_.get(), "configure");
   }
-  void encode(codecs::DataFrame frame) override {
+  void encode(codecs::DataSample frame) override {
     GIL gil;
-    PyRef value = python_frame(frame);
+    PyRef value = python_data_sample(frame);
     call(instance_.get(), "encode", value.get());
   }
-  std::optional<codecs::DataSample> try_receive() override {
+  std::optional<codecs::EncodedDataSample> try_receive() override {
     GIL gil;
     PyRef result = call(instance_.get(), "try_receive");
     if (result.get() == Py_None)
       return std::nullopt;
-    return native_sample(result.get());
+    return native_encoded_sample(result.get());
   }
   utils::Task<void> flush() override {
     {
@@ -223,17 +223,17 @@ public:
       return codecs::CodecState::Closed;
     }
   }
-  void decode(codecs::DataSample sample) override {
+  void decode(codecs::EncodedDataSample sample) override {
     GIL gil;
-    PyRef value = python_sample(sample);
+    PyRef value = python_encoded_sample(sample);
     call(instance_.get(), "decode", value.get());
   }
-  std::optional<codecs::DataFrame> try_receive() override {
+  std::optional<codecs::DataSample> try_receive() override {
     GIL gil;
     PyRef result = call(instance_.get(), "try_receive");
     if (result.get() == Py_None)
       return std::nullopt;
-    return native_frame(result.get());
+    return native_data_sample(result.get());
   }
   utils::Task<void> flush() override {
     {
@@ -283,15 +283,23 @@ PyObject *get_python_value(const Row &row, const std::string &name) {
   return Py_NewRef(object.get());
 }
 
-void set_python_frame_value(codecs::DataFrame &frame, PyObject *value) {
-  frame.value = Value{std::in_place_type<std::any>, retain(value)};
+void set_python_data_sample_value(codecs::DataSample &sample, PyObject *value) {
+  sample.value = Value{std::in_place_type<std::any>, retain(value)};
 }
 
-PyObject *get_python_frame_value(const codecs::DataFrame &frame) {
-  const auto *opaque = std::get_if<std::any>(&frame.value);
+PyObject *get_python_data_sample_value(const codecs::DataSample &sample) {
+  if (const auto *tensor = std::get_if<Tensor>(&sample.value)) {
+    GIL gil;
+    PyRef capsule(PyCapsule_New(const_cast<Tensor *>(tensor), "mpds.Tensor", nullptr));
+    if (!capsule.get())
+      python_error("Tensor capsule");
+    PyRef cls = module_type("mpds.dataset.dataset", "Tensor");
+    return call(cls.get(), "_from_native_capsule", capsule.get()).release();
+  }
+  const auto *opaque = std::get_if<std::any>(&sample.value);
   const auto *handle = opaque ? std::any_cast<PythonHandle>(opaque) : nullptr;
   if (!handle || !*handle)
-    throw std::invalid_argument("DataFrame requires a Python-owned value");
+    throw std::invalid_argument("DataSample requires a Python-owned value or Tensor");
   GIL gil;
   return Py_NewRef(handle->get());
 }

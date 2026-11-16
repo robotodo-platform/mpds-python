@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections import deque
-from mpds.dataset.dataset import CodecState, PacketType, DataConfig, Packet, DataSample, DataFrame
+from mpds.dataset.dataset import CodecState, PacketType, DataConfig, Packet, EncodedDataSample, DataSample
 
 
 class PythonDataEncoder(ABC):
@@ -21,10 +21,10 @@ class PythonDataEncoder(ABC):
         self._state = CodecState.Configured
 
     @abstractmethod
-    def encode(self, frame: DataFrame) -> None:
+    def encode(self, frame: DataSample) -> None:
         pass
 
-    def try_receive(self) -> DataSample | None:
+    def try_receive(self) -> EncodedDataSample | None:
         return self._output.popleft() if self._output else None
 
     async def flush(self) -> None:
@@ -53,10 +53,10 @@ class PythonDataDecoder(ABC):
         return self._state
 
     @abstractmethod
-    def decode(self, sample: DataSample) -> None:
+    def decode(self, sample: EncodedDataSample) -> None:
         pass
 
-    def try_receive(self) -> DataFrame | None:
+    def try_receive(self) -> DataSample | None:
         return self._output.popleft() if self._output else None
 
     async def flush(self) -> None:

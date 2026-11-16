@@ -44,6 +44,10 @@ cdef extern from "dlpack/dlpack.h":
 
 
 cdef extern from "mpds/datatypes/tensor.hpp" namespace "mpds":
+    cdef enum CppDataType "mpds::DataType":
+        CppTensorType "mpds::DataType::Tensor"
+        CppImageType "mpds::DataType::Image"
+
     cdef cppclass CppTensor "mpds::Tensor":
         CppTensor(const CppTensor&) except +
         DLManagedTensorVersioned* to_dlpack() except +
@@ -73,11 +77,21 @@ cdef extern from "mpds/utils/fraction.hpp" namespace "mpds::utils":
 
 
 cdef extern from "mpds/dataset.hpp" namespace "mpds":
+    cdef cppclass CppDatasetVersion "mpds::DatasetVersion":
+        CppDatasetVersion() noexcept
+        unsigned int major
+        unsigned int minor
+        unsigned int patch
+        @staticmethod
+        CppDatasetVersion parse(const string& text) except +
+        string to_string() const
+
     cdef cppclass CppDatasetSpec "mpds::DatasetSpec":
         CppDatasetSpec() noexcept
+        CppDatasetVersion version
         @staticmethod
         CppDatasetSpec parse(const string& text) except +
-        string serialize() const
+        string serialize() except +
 
 
 cdef extern from "mpds/dataset/codec_registry.hpp" namespace "mpds":
@@ -149,7 +163,7 @@ cdef extern from "codecs/data_python/adapter.hpp" namespace "mpds::python":
         shared_ptr[CppRegistry], const string&, const vector[string]&, PyObject*) except +
 
 
-# Native image conversion; Python data values use the opaque Python codec bridge.
+# Native schema dispatch and image conversion; Python data codecs own opaque objects.
 cdef extern from *:
     """
     #include "mpds/dataset.hpp"
@@ -157,6 +171,20 @@ cdef extern from *:
     #include <stdexcept>
     #include <string>
     #include <vector>
+
+    inline mpds::DataType mpds_cython_column_type(
+        const mpds::DatasetSpec& spec, const std::string& name) {
+        const auto& column = spec.v2().columns.at(name);
+        return std::visit([](const auto& item) { return item.type; }, column);
+    }
+    inline int mpds_cython_column_pixel_format(
+        const mpds::DatasetSpec& spec, const std::string& name) {
+        const auto& column = spec.v2().columns.at(name);
+        const auto* image = std::get_if<mpds::ImageSpec>(&column);
+        if (!image)
+            throw std::invalid_argument("column is not an image");
+        return image->pixel_format ? static_cast<int>(*image->pixel_format) : -1;
+    }
 
     inline std::shared_ptr<mpds::Image> mpds_cython_make_image(
         const mpds::Tensor& tensor, int format) {
@@ -237,6 +265,8 @@ cdef extern from *:
     }
 
     """
+    CppDataType _column_type "mpds_cython_column_type"(const CppDatasetSpec&, const string&) except +
+    int _column_pixel_format "mpds_cython_column_pixel_format"(const CppDatasetSpec&, const string&) except +
     shared_ptr[CppImage] _make_image "mpds_cython_make_image"(const CppTensor&, int) except +
     int _image_format "mpds_cython_image_format"(const shared_ptr[CppImage]&) except +
     CppTensor _image_tensor "mpds_cython_image_tensor"(const shared_ptr[CppImage]&) except +
@@ -301,6 +331,13 @@ cdef class Tensor:
         cdef Tensor tensor = Tensor.__new__(Tensor)
         tensor._value = new CppTensor(value)
         return tensor
+
+    @staticmethod
+    def _from_native_capsule(capsule):
+        cdef void* ptr = PyCapsule_GetPointer(capsule, "mpds.Tensor")
+        if ptr == NULL:
+            raise ValueError("invalid native Tensor capsule")
+        return Tensor._from_cpp((<CppTensor*>ptr)[0])
 
     @property
     def shape(self):
@@ -420,16 +457,77 @@ cdef class Fraction:
 include "../codecs/_types.pxi"
 
 
+cdef class DatasetVersion:
+    cdef CppDatasetVersion _value
+
+    def __cinit__(self):
+        self._value = CppDatasetVersion()
+
+    def __init__(self, int major=2, int minor=0, int patch=0):
+        if min(major, minor, patch) < 0:
+            raise ValueError("dataset version components must be nonnegative")
+        self._value.major = major
+        self._value.minor = minor
+        self._value.patch = patch
+
+    @staticmethod
+    cdef DatasetVersion _from_cpp(const CppDatasetVersion& value):
+        cdef DatasetVersion result = DatasetVersion.__new__(DatasetVersion)
+        result._value = value
+        return result
+
+    @staticmethod
+    def parse(str text):
+        return DatasetVersion._from_cpp(CppDatasetVersion.parse(text))
+
+    @property
+    def major(self):
+        return self._value.major
+
+    @property
+    def minor(self):
+        return self._value.minor
+
+    @property
+    def patch(self):
+        return self._value.patch
+
+    def __str__(self):
+        return self._value.to_string()
+
+    def __repr__(self):
+        return f"DatasetVersion({self.major}, {self.minor}, {self.patch})"
+
+    def __eq__(self, other):
+        if not isinstance(other, DatasetVersion):
+            return NotImplemented
+        return (self.major, self.minor, self.patch) == (
+            other.major, other.minor, other.patch)
+
+
 cdef class DatasetSpec:
     cdef CppDatasetSpec _spec
 
-    def __cinit__(self, schema):
+    def __init__(self, schema):
         if not isinstance(schema, dict):
             raise TypeError("DatasetSpec expects an MPDS schema dictionary")
         self._spec = CppDatasetSpec.parse(json.dumps(schema, separators=(",", ":")))
 
+    @staticmethod
+    cdef DatasetSpec _from_cpp(const CppDatasetSpec& value):
+        cdef DatasetSpec result = DatasetSpec.__new__(DatasetSpec)
+        result._spec = value
+        return result
+
+    @property
+    def version(self):
+        return DatasetVersion._from_cpp(self._spec.version)
+
     def serialize(self):
         return self._spec.serialize()
+
+    def to_dict(self):
+        return json.loads(self.serialize())
 
 
 class CodecCategory(IntEnum):
@@ -484,20 +582,33 @@ cdef class Dataset:
                 except:
                     pass
 
+    @property
+    def spec(self):
+        if self._dataset.get() == NULL:
+            raise RuntimeError("Dataset is not initialized")
+        return DatasetSpec._from_cpp(self._dataset.get().spec())
+
     @staticmethod
-    def create(str path, DatasetSpec spec, *, codecs=None, encoders=None):
+    def create(str path, spec, *, codecs=None, encoders=None):
         from mpds.dataset.codec_registry import DatasetCodecRegistry
+        cdef DatasetSpec schema
         cdef _NativeDatasetCodecRegistry native_registry
         cdef CppPath native_path = CppPath(path)
         cdef CppCreateOptions options = CppCreateOptions()
         cdef CppColumnCreateOptions column_option
         cdef unique_ptr[CppDataset] native_dataset
+        if isinstance(spec, DatasetSpec):
+            schema = spec
+        elif isinstance(spec, dict):
+            schema = DatasetSpec(spec)
+        else:
+            raise TypeError("spec must be a DatasetSpec or a schema dictionary")
         if codecs is None:
             codecs = DatasetCodecRegistry()
         if not isinstance(codecs, DatasetCodecRegistry):
             raise TypeError("codecs must be a DatasetCodecRegistry")
         native_registry = codecs._native
-        options.spec = spec._spec
+        options.spec = schema._spec
         options.codec_registry = native_registry._registry
         for name, selector in (encoders or {}).items():
             column_option = CppColumnCreateOptions()
@@ -539,11 +650,32 @@ cdef class Dataset:
 
     def write(self, Fraction timestamp, dict values):
         cdef CppRow row = CppRow()
+        cdef CppDataType column_type
+        cdef int image_format
+        cdef Tensor tensor
+        cdef object shape
+        cdef const CppDatasetSpec* schema = &self._dataset.get().spec()
         for key, value in values.items():
-            if isinstance(value, Image):
+            column_type = _column_type(deref(schema), key)
+            if column_type == CppImageType and isinstance(value, Image):
                 _add_image(row, key, (<Image>value)._value)
-            elif isinstance(value, Tensor):
+            elif column_type == CppImageType and hasattr(value, "__dlpack__"):
+                tensor = value if isinstance(value, Tensor) else Tensor(value)
+                image_format = _column_pixel_format(deref(schema), key)
+                if image_format < 0:
+                    shape = tensor.shape
+                    if len(shape) == 2:
+                        image_format = <int>CppGray
+                    elif len(shape) == 3 and shape[-1] == 3:
+                        image_format = <int>CppRgb
+                    else:
+                        raise ValueError("cannot infer image pixel format from tensor shape")
+                _add_image(row, key, _make_image(deref(tensor._value), image_format))
+            elif column_type == CppTensorType and isinstance(value, Tensor):
                 _add_tensor(row, key, deref((<Tensor>value)._value))
+            elif column_type == CppTensorType and hasattr(value, "__dlpack__"):
+                tensor = Tensor(value)
+                _add_tensor(row, key, deref(tensor._value))
             else:
                 put_python_value(row, key, <PyObject*>value)
         with nogil:

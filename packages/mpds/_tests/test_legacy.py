@@ -1,4 +1,4 @@
-"""Golden MPDS compatibility: the same logical VFR/video and JSON data in v1 and v2."""
+"""Minimal Python binding coverage for core-owned V1/V2 golden fixtures."""
 
 import json
 from pathlib import Path
@@ -9,8 +9,16 @@ import pytest
 from mpds import Dataset, Fraction, Image
 
 
-GOLDEN = Path(__file__).parent / "fixtures" / "golden"
-EXPECTED = json.loads((GOLDEN / "dataset_expected.json").read_text(encoding="utf-8"))
+GOLDEN = (
+    Path(__file__).resolve().parents[4]
+    / "mpds-core"
+    / "tests"
+    / "test_dataset"
+    / "fixtures"
+)
+EXPECTED = json.loads(
+    (GOLDEN / "dataset_expected.json").read_text(encoding="utf-8")
+)
 
 
 def _timestamp(entry):
@@ -18,33 +26,20 @@ def _timestamp(entry):
     return Fraction(numerator, denominator)
 
 
-@pytest.mark.parametrize("version", (1, 2))
-def test_versioned_golden_dataset(version):
-    path = GOLDEN / f"dataset_v{version}.mpds.mp4"
+@pytest.mark.parametrize("version", ("v1", "v2"))
+def test_core_golden_fixture_opens_through_python_binding(version):
+    path = GOLDEN / f"dataset_{version}.mpds.mp4"
     assert path.is_file()
     reader = Dataset.open(str(path))
     try:
-        for sample in EXPECTED["sample_data"]["samples"]:
-            timestamp = _timestamp(sample)
-            assert reader.read(timestamp)["sample_data"] == sample["json"]
+        data_sample = EXPECTED["sample_data"]["samples"][0]
+        data = reader.read(_timestamp(data_sample))
+        assert data["sample_data"] == data_sample["json"]
 
-        for sample in EXPECTED["sample_video"]["samples"]:
-            timestamp = _timestamp(sample)
-            result = reader.read(timestamp)["sample_video"]
-            assert isinstance(result, Image)
-            pixels = np.asarray(result)
-            assert pixels.shape == (64, 96, 3)
-            assert int(pixels.max()) - int(pixels.min()) > 120
-            marker = sample["marker"]
-            assert abs(float(pixels[14:26, 14:26, 1].mean()) - marker) < 45
-
-        first = _timestamp(EXPECTED["sample_video"]["samples"][0])
-        assert set(reader.read(first)) == {"sample_data", "sample_video"}
-        assert reader.read(Fraction(1, 1000)) == {}
-        # Repeated nonsequential seeks must not lose picture identity.
-        for index in (12, 0, 18, 2, 23, 12, 4):
-            sample = EXPECTED["sample_video"]["samples"][index]
-            pixels = np.asarray(reader.read(_timestamp(sample))["sample_video"])
-            assert abs(float(pixels[14:26, 14:26, 1].mean()) - sample["marker"]) < 45
+        video_sample = EXPECTED["sample_video"]["samples"][0]
+        video = reader.read(_timestamp(video_sample))["sample_video"]
+        assert isinstance(video, Image)
+        assert np.asarray(video).shape == (64, 96, 3)
+        assert reader.spec.version.major == (1 if version == "v1" else 2)
     finally:
         reader.close()

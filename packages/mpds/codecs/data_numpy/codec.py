@@ -5,7 +5,7 @@ from io import BytesIO
 import numpy as np
 
 from ..common import (
-    CodecState, DataConfig, DataFrame, DataSample, Packet,
+    CodecState, DataConfig, DataSample, EncodedDataSample, Packet,
     PythonDataDecoder, PythonDataEncoder,
 )
 
@@ -17,12 +17,12 @@ class NumpyEncoder(PythonDataEncoder):
         super().configure()
         self._emit_config = True
 
-    def encode(self, frame: DataFrame) -> None:
+    def encode(self, frame: DataSample) -> None:
         if self.state() != CodecState.Configured:
             raise RuntimeError("NumPy encoder is not configured")
         output = BytesIO()
         np.save(output, frame.value, allow_pickle=False)
-        self._output.append(DataSample(
+        self._output.append(EncodedDataSample(
             config=DataConfig(NUMPY_CODEC_URI) if self._emit_config else None,
             packet=Packet(data=output.getvalue(), timestamp=frame.timestamp,
                           duration=frame.duration),
@@ -31,7 +31,7 @@ class NumpyEncoder(PythonDataEncoder):
 
 
 class NumpyDecoder(PythonDataDecoder):
-    def decode(self, sample: DataSample) -> None:
+    def decode(self, sample: EncodedDataSample) -> None:
         if self.state() == CodecState.Closed:
             raise RuntimeError("NumPy decoder is closed")
         if sample.config is not None:
@@ -43,7 +43,7 @@ class NumpyDecoder(PythonDataDecoder):
         if self.state() != CodecState.Configured:
             raise RuntimeError("NumPy decoder requires a configuration")
         packet = sample.packet
-        self._output.append(DataFrame(
+        self._output.append(DataSample(
             value=np.load(BytesIO(packet.data), allow_pickle=False),
             timestamp=packet.timestamp,
             duration=packet.duration,
