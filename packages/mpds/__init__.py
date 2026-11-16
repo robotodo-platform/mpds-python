@@ -1,24 +1,14 @@
-# SPDX-License-Identifier: Apache-2.0
+"""MPDS Dataset API backed by mpds-core."""
 
-import importlib.metadata
-
-from mpds.dataset.base import MPMetadata, MPFeatureMetadata
-from mpds.dataset.stdv1 import MPDataset
-from mpds.device import mp_devices_available, mp_use_device
-from mpds.options import mp_set_options
-
+from .dataset.dataset import Dataset, DatasetSpec, Fraction, Image, PixelFormat, Tensor, TensorImage
+from .dataset import CodecCategory, DatasetCodecRegistry
+from .codecs import (
+    CodecState, DataConfig, DataFrame, DataSample, Packet, PacketType,
+    PythonDataEncoder, PythonDataDecoder,
+)
 
 __all__ = [
-    "MPDataset",
-    "MPMetadata",
-    "MPFeatureMetadata",
-    "mp_devices_available",
-    "mp_use_device",
-    "mp_set_options",
+    "Dataset", "DatasetSpec", "Fraction", "Image", "PixelFormat", "Tensor", "TensorImage",
+    "DatasetCodecRegistry", "CodecCategory", "CodecState", "DataConfig", "DataFrame", "DataSample",
+    "Packet", "PacketType", "PythonDataEncoder", "PythonDataDecoder",
 ]
-
-
-try:
-    __version__ = importlib.metadata.version(__name__)
-except importlib.metadata.PackageNotFoundError:
-    __version__ = None

@@ -1,22 +1,6 @@
-# SPDX-License-Identifier: Apache-2.0
+"""Dataset configuration and codec registration."""
 
-from mpds.dataset.base import (
-    MPTimeLike,
-    MPFeatureKeyT,
-    MPFeatureDataT,
-    MPMetadata,
-    MPFeatureMetadata,
-    ProtoMPDataset,
-)
-from mpds.dataset.stdv1 import MPDataset
+from .codec_registry import DatasetCodecRegistry
+from .dataset import CodecCategory
 
-
-__all__ = [
-    "MPTimeLike",
-    "MPFeatureKeyT",
-    "MPFeatureDataT",
-    "MPMetadata",
-    "MPFeatureMetadata",
-    "ProtoMPDataset",
-    "MPDataset",
-]
+__all__ = ["CodecCategory", "DatasetCodecRegistry"]

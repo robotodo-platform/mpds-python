@@ -2,6 +2,7 @@
 requires = [
     "setuptools>=77.0.3", 
     "setuptools-scm",
+    "Cython>=3",
 ]
 build-backend = "setuptools.build_meta"
 
@@ -25,6 +26,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gst = [
+    "mpds-gst",
+]
 display = [
     "ipython",
     "rich",
@@ -67,6 +71,9 @@ full-dev = [
 where = ["packages"]
 namespaces = true
 
+[tool.setuptools.package-data]
+mpds = ["codecs/*.pxi"]
+
 [tool.setuptools_scm]
 version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"
@@ -76,7 +83,7 @@ minversion = "6"
 testpaths = ["packages"]
 # NOTE pytest-cov should not be enabled by default as it conflicts with debugging
 # NOTE add --log-cli-level=WARNING --capture=tee-sys to see stdout
-addopts = "--import-mode=importlib --doctest-modules --log-cli-level=WARNING --capture=tee-sys"
+addopts = "--import-mode=prepend -ra"
 
 [tool.ruff]
 line-length = 80
@@ -87,3 +94,19 @@ target-version = "py310"
 quote-style = "double"
 indent-style = "space"
 docstring-code-format = true
+
+[tool.pixi.workspace]
+name = "mpds-python"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64", "osx-arm64", "win-64"]
+preview = ["pixi-build"]
+
+[tool.pixi.dependencies]
+python = ">=3.10,<3.15"
+mpds-core = { path = "../mpds-core" }
+pip = "*"
+pytest = ">=8"
+
+[tool.pixi.tasks]
+build = "python -m pip install --force-reinstall --no-deps ."
+test = { cmd = "python -m pytest -q packages/mpds/_tests", depends-on = ["build"] }
