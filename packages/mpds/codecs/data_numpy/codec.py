@@ -4,9 +4,12 @@ from io import BytesIO
 
 import numpy as np
 
+from .._native import CodecState, DataConfig, Packet
 from ..common import (
-    CodecState, DataConfig, DataSample, EncodedDataSample, Packet,
-    PythonDataDecoder, PythonDataEncoder,
+    DataSample,
+    EncodedDataSample,
+    PythonDataDecoder,
+    PythonDataEncoder,
 )
 
 NUMPY_CODEC_URI = "urn:mpds:npy:v1"
@@ -29,11 +32,17 @@ class NumpyEncoder(PythonDataEncoder):
         ))
         self._emit_config = False
 
+    def reset(self) -> None:
+        super().reset()
+        self._emit_config = True
+
 
 class NumpyDecoder(PythonDataDecoder):
     def decode(self, sample: EncodedDataSample) -> None:
         if self.state() == CodecState.Closed:
             raise RuntimeError("NumPy decoder is closed")
+        if sample.config is None and sample.packet is None:
+            raise ValueError("empty NumPy sample")
         if sample.config is not None:
             if sample.config.codec_uri != NUMPY_CODEC_URI or sample.config.codec_privdata:
                 raise ValueError("unsupported NumPy codec configuration")
@@ -48,3 +57,11 @@ class NumpyDecoder(PythonDataDecoder):
             timestamp=packet.timestamp,
             duration=packet.duration,
         ))
+
+def register_codecs(registry) -> None:
+    from mpds.datatypes import DataType
+
+    registry.register_encoder("numpy", NumpyEncoder, [NUMPY_CODEC_URI])
+    registry.register_decoder("numpy", NumpyDecoder, [NUMPY_CODEC_URI])
+    registry.register_default_encoder(DataType.Tensor, "numpy")
+    registry.register_default_decoder(DataType.Tensor, "numpy")

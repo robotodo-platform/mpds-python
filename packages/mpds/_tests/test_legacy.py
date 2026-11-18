@@ -1,12 +1,13 @@
 """Minimal Python binding coverage for core-owned V1/V2 golden fixtures."""
 
 import json
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from mpds import Dataset, Fraction, Image
+from mpds import Dataset, Image
 
 
 GOLDEN = (
@@ -33,11 +34,11 @@ def test_core_golden_fixture_opens_through_python_binding(version):
     reader = Dataset.open(str(path))
     try:
         data_sample = EXPECTED["sample_data"]["samples"][0]
-        data = reader.read(_timestamp(data_sample))
+        data = reader[_timestamp(data_sample)]
         assert data["sample_data"] == data_sample["json"]
 
         video_sample = EXPECTED["sample_video"]["samples"][0]
-        video = reader.read(_timestamp(video_sample))["sample_video"]
+        video = reader[_timestamp(video_sample)]["sample_video"]
         assert isinstance(video, Image)
         assert np.asarray(video).shape == (64, 96, 3)
         assert reader.spec.version.major == (1 if version == "v1" else 2)

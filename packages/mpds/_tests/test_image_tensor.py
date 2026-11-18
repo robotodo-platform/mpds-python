@@ -3,7 +3,7 @@ import gc
 import numpy as np
 import pytest
 
-from mpds import Image, PixelFormat, Tensor, TensorImage
+from mpds import Image, ImageFormat, Tensor, TensorImage
 
 
 def test_tensor_numpy_interop():
@@ -42,18 +42,29 @@ def test_tensor_dlpack_and_strided_owner():
 
 def test_image_numpy_interop():
     pixels = np.arange(12, dtype=np.uint8).reshape(2, 2, 3)
-    image = TensorImage(pixels, PixelFormat.RGB24)
+    image = TensorImage(pixels, ImageFormat.RGB24)
     assert isinstance(image, Image)
     assert (image.height, image.width) == (2, 2)
-    assert image.pixel_format == PixelFormat.RGB24
+    assert image.format == ImageFormat.RGB24
     assert isinstance(image.tensor(), Tensor)
     assert np.shares_memory(np.asarray(image), pixels)
     assert np.shares_memory(np.asarray(image.tensor()), pixels)
 
     with pytest.raises(ValueError):
-        TensorImage(pixels, PixelFormat.GRAY8)
+        TensorImage(pixels, ImageFormat.GRAY8)
     with pytest.raises(ValueError):
-        TensorImage(pixels, PixelFormat.NV12)
+        TensorImage(pixels, ImageFormat.NV12)
+
+
+def test_image_cast_retains_tensor_storage():
+    pixels = np.arange(12, dtype=np.uint8).reshape(2, 2, 3)
+    tensor = Tensor(pixels)
+    image = Image.cast(tensor)
+    assert Image.cast(image) is image
+    del pixels, tensor
+    gc.collect()
+    np.testing.assert_array_equal(np.asarray(Tensor.cast(image)), np.arange(12, dtype=np.uint8).reshape(2, 2, 3))
+    np.testing.assert_array_equal(np.asarray(image.tensor()), np.arange(12, dtype=np.uint8).reshape(2, 2, 3))
 
 
 def test_tensor_cpu_view_is_zero_copy():

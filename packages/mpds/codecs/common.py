@@ -2,7 +2,8 @@
 
 from abc import ABC, abstractmethod
 from collections import deque
-from mpds.dataset.dataset import CodecState, PacketType, DataConfig, Packet, EncodedDataSample, DataSample
+
+from ._native import CodecState, DataSample, EncodedDataSample
 
 
 class PythonDataEncoder(ABC):
@@ -27,7 +28,7 @@ class PythonDataEncoder(ABC):
     def try_receive(self) -> EncodedDataSample | None:
         return self._output.popleft() if self._output else None
 
-    async def flush(self) -> None:
+    def flush(self) -> None:
         if self._state != CodecState.Configured:
             raise RuntimeError("encoder is not configured")
 
@@ -59,7 +60,7 @@ class PythonDataDecoder(ABC):
     def try_receive(self) -> DataSample | None:
         return self._output.popleft() if self._output else None
 
-    async def flush(self) -> None:
+    def flush(self) -> None:
         if self._state != CodecState.Configured:
             raise RuntimeError("decoder is not configured")
 
