@@ -36,7 +36,8 @@ TypeVar implementation attributes, cached object identity, private container
 layout, I/O/cache counters, fixture existence/content setup, exact JSON
 formatting, and exact native error wording. Public wildcard exports, returned
 values, protocol metadata, errors, and zero-copy/lifetime guarantees remain
-observable contracts and are still tested.
+observable contracts and are still tested. The old rejection case for integer
+indexes was removed because it contradicted the requested coordinate contract.
 
 Focused tests exposed and fixed these behaviors:
 

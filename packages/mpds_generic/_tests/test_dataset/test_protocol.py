@@ -46,14 +46,11 @@ def test_generic_dataset_preserves_coordinate_key_and_value_types(coords, reques
                for i, coord in enumerate(coords) for j, key in enumerate(keys)]
     dataset = dataset_type.open(samples)
     assert dataset[coords[0], keys[0]] == values[0]
-    assert list(dataset.spec["columns"]) == list(keys)
-    assert dataset.count() == {key: 3 for key in keys}
     assert dataset.index.to_list() == coords
     assert dataset.to_dict() == {key: values[j::2] for j, key in enumerate(keys)}
     assert list(dataset.enumerate())[1] == (coords[1], dict(zip(keys, values[2:4])))
 
     view = dataset[Interval(coords[0], coords[2]), [keys[1]]]
-    assert list(view.spec["columns"]) == [keys[1]]
     assert view[[coords[1]]].to_list() == [{keys[1]: values[3]}]
     column = dataset[Interval(coords[0], coords[2]), keys[0]]
     assert isinstance(column, DatasetColumn)

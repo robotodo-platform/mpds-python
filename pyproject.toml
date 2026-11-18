@@ -29,6 +29,9 @@ lint = [
     "ruff",
 ]
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["packages"]
 namespaces = true

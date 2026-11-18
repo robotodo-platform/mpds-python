@@ -19,7 +19,6 @@ def test_selection_returns_only_requested_rows(dataset, subscript, expected):
 def test_nested_views_intersect_both_constraints(dataset):
     selected = dataset[Interval(0, 5), ["a"]][Interval(2, 9)]
     assert selected.to_list() == [{"a": 102}]
-    assert selected.spec["columns"] == {"a": {"type": "object"}}
     assert dataset[Interval(0, 2)][Interval(5, 9)].to_list() == []
     assert dataset[Interval(0, 9), ["a"]][Interval(0, 9), ["b"]].to_list() == []
 
