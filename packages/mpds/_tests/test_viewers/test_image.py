@@ -1,13 +1,10 @@
-import html
 import io
 
 import numpy as np
 import pytest
 
 from mpds.datatypes.image import Image, ImageFormat, TensorImage
-from mpds.datatypes.tensor import Tensor
 from mpds.viewers.image import ImageViewer
-from mpds.viewers.tensor import TensorViewer
 
 
 @pytest.mark.parametrize('shape,format', [((3, 4), ImageFormat.GRAY8), ((3, 4, 3), ImageFormat.RGB24)])

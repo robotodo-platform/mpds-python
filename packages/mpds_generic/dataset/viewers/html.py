@@ -37,7 +37,7 @@ class DatasetHTMLViewer:
 
     def _repr_html_(self) -> str:
         try:
-            num_rows = self._dataset.timeline.count()
+            num_rows = self._dataset.index.count()
         except MPUnsupportedOperationError:
             num_rows = "?"
 
@@ -167,9 +167,9 @@ class DatasetColumnHTMLViewer:
 class DatasetIndexHTMLViewer:
     def __init__(
         self,
-        data_timeline: DatasetIndex,
+        data_index: DatasetIndex,
     ):
-        self._data_timeline = data_timeline
+        self._data_index = data_index
 
     def _repr_html_(self) -> str:
         display_rows = 0
@@ -180,11 +180,11 @@ class DatasetIndexHTMLViewer:
         parts.append("<table>")
 
         parts.append('<caption style="text-align: left;">')
-        parts.append(html.escape(str(self._data_timeline.name)))
+        parts.append(html.escape(str(self._data_index.name)))
         parts.append("</caption>")
 
         parts.append("<tbody>")
-        for timestamp in self._data_timeline:
+        for timestamp in self._data_index:
             parts.append("<tr>")
             parts.append(f"<td>{_ipython_format_html(timestamp)}</td>")
             parts.append("</tr>")
@@ -203,14 +203,14 @@ class DatasetIndexHTMLViewer:
         parts.append("<tr>")
         parts.append(
             '<td style="text-align: left;">'
-            f"Shape: {_ipython_format_html(self._data_timeline.count())} rows"
+            f"Shape: {_ipython_format_html(self._data_index.count())} rows"
             "</td>"
         )
         parts.append("</tr>")
         parts.append("<tr>")
         parts.append(
             '<td style="text-align: left;">'
-            f"Range: {_ipython_format_html(self._data_timeline.range.math_repr())}"
+            f"Range: {_ipython_format_html(self._data_index.range.math_repr())}"
             "</td>"
         )
         parts.append("</tr>")

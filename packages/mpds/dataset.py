@@ -201,6 +201,7 @@ def _ordered_coords(coords: Sequence[Coord]) -> list[Coord]:
 @cython.cclass
 class _DatasetOwner:
     _dataset: unique_ptr[core.Dataset]
+    _readable: cython.bint
 
     def __cinit__(self) -> None:
         self._dataset = unique_ptr[core.Dataset]()
@@ -288,6 +289,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             options = OpenOptions()
         with cython.nogil:
             owner._dataset = core.Dataset.open(native_path, options._value).get()
+        owner._readable = True
         return cls(_dataset=owner, _name=path)
 
     def _read_range_native(self, selection: Selection[Coord, Key] | None) -> _DatasetIterator:
@@ -380,6 +382,9 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         }
 
     def __mpdataset_get_coord_range__(self, selection: Selection[Coord, Key] | None = None) -> Mapping[Key, Interval[Coord]]:
+        owner: _DatasetOwner = self._dataset
+        if not owner._readable:
+            raise RuntimeError("index is only available on datasets opened for reading")
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:

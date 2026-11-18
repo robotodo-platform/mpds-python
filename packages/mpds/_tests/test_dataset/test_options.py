@@ -1,0 +1,79 @@
+"""Native option and result conversion; core owns Dataset algorithms."""
+
+from fractions import Fraction
+
+import pytest
+
+from mpds import (
+    ColumnCreateOptions,
+    ColumnOpenOptions,
+    CreateOptions,
+    Dataset,
+    OpenOptions,
+)
+from mpds.codecs import DatasetCodecRegistry
+from mpds.device import Device, DeviceType
+from mpds.codecs.common import DataSample
+from mpds.codecs.data_json import JsonDecoder, JsonEncoder
+
+
+def test_plugin_options_are_forwarded_to_native_registry(tmp_path):
+    class TaggedEncoder(JsonEncoder):
+        def __init__(self, tag):
+            super().__init__()
+            self.tag = tag
+
+        def encode(self, frame):
+            super().encode(DataSample(
+                {**frame.value, "tag": self.tag}, frame.timestamp, frame.duration
+            ))
+
+    registry = DatasetCodecRegistry()
+    registry.register_encoder("tagged", TaggedEncoder, ["urn:ietf:rfc:8259"])
+    registry.register_decoder("tagged", JsonDecoder, ["urn:ietf:rfc:8259"])
+    setting = ColumnCreateOptions(
+        encoder="tagged", encoder_options={"tag": "plugin-owned"}, timescale=1000,
+    )
+    assert setting.encoder == "tagged"
+    assert setting.encoder_options == {"tag": "plugin-owned"}
+    assert setting.timescale == 1000
+    assert setting.device is None
+    path = str(tmp_path / "options.mp4")
+    writer = Dataset.create(path, CreateOptions(
+        {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}},
+        column_options={"value": setting}, codec_registry=registry,
+    ))
+    writer.__mpdataset_write__(Fraction(0), {"value": {"label": "bound"}})
+    writer.close()
+    reader = Dataset.open(path, OpenOptions(
+        column_options={"value": ColumnOpenOptions(decoder="tagged")},
+        codec_registry=registry,
+    ))
+    try:
+        assert reader[Fraction(0)]["value"] == {
+            "label": "bound", "tag": "plugin-owned",
+        }
+    finally:
+        reader.close()
+
+
+def test_native_option_fields_preserve_missing_and_empty():
+    create = ColumnCreateOptions(encoder="", encoder_options={}, timescale=0)
+    assert create.encoder == ""
+    assert create.encoder_options == {}
+    assert create.timescale == 0
+    assert ColumnCreateOptions().encoder is None
+    assert ColumnCreateOptions().timescale is None
+    open_options = ColumnOpenOptions(decoder="", decoder_options={})
+    assert open_options.decoder == ""
+    assert open_options.decoder_options == {}
+    assert ColumnOpenOptions().decoder is None
+    selected = Device(DeviceType.CUDA, 2)
+    device = ColumnOpenOptions(device=selected).device
+    assert (device.type, device.index) == (DeviceType.CUDA, 2)
+    with pytest.raises(TypeError):
+        CreateOptions({"index": {"type": "fraction"}, "columns": {}}, column_options={"x": "json"})
+    with pytest.raises(TypeError):
+        OpenOptions(column_options={"x": "json"})
+    with pytest.raises(OverflowError):
+        ColumnCreateOptions(timescale=2**32)

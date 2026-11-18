@@ -1,13 +1,9 @@
 import html
-import io
 
 import numpy as np
-import pytest
 
-from mpds.datatypes.image import Image, ImageFormat, TensorImage
+from mpds.datatypes.image import Image
 from mpds.datatypes.tensor import Tensor
-from mpds.viewers.image import ImageViewer
-from mpds.viewers.tensor import TensorViewer
 
 
 def test_html_summary_and_display_details():

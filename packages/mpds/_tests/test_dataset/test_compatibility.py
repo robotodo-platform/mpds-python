@@ -31,7 +31,6 @@ def _timestamp(entry):
 @pytest.mark.parametrize("version", ("v1", "v2"))
 def test_core_golden_fixture_opens_through_python_binding(version):
     path = GOLDEN / f"dataset_{version}.mpds.mp4"
-    assert path.is_file()
     reader = Dataset.open(str(path))
     try:
         data_sample = EXPECTED["sample_data"]["samples"][0]

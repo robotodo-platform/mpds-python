@@ -24,7 +24,7 @@ gst = [
     "mpds-gst",
 ]
 display = ["pillow"]
-test = ["pytest>=8"]
+test = ["pytest>=8", "pillow", "pandas", "rich"]
 lint = [
     "ruff",
 ]
@@ -32,6 +32,7 @@ lint = [
 [tool.setuptools.packages.find]
 where = ["packages"]
 namespaces = true
+exclude = ["mpds._tests*", "mpds_generic._tests*"]
 
 [tool.setuptools.package-data]
 "mpds.datatypes" = ["*.pxd"]

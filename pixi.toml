@@ -21,4 +21,4 @@ typing-extensions = ">=4.15"
 
 [tasks]
 build = "python -m pip install --force-reinstall --no-deps ."
-test = { cmd = "python -m pytest -q packages/mpds/_tests", depends-on = ["build"] }
+test = { cmd = "python -m pytest -q", depends-on = ["build"] }

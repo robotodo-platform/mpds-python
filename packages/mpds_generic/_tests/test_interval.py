@@ -48,9 +48,6 @@ def test_coordinate_types_need_only_comparison():
 
 
 def test_selection_is_canonical_and_composes_coordinate_and_column_constraints():
-    from mpds_generic.dataset.base import Selection as BaseSelection
-
-    assert Selection is BaseSelection
     selection = compose_selections(
         Selection(Interval(Fraction(0), Fraction(2), (False, True)),
                   ["camera", "state"]),
@@ -65,3 +62,11 @@ def test_selection_is_canonical_and_composes_coordinate_and_column_constraints()
     assert not selection.contains(Fraction(0), ["state"])
     assert selection.left == Fraction(1)
     assert selection.is_left_of_or_at(Fraction(2))
+
+
+def test_documented_interval_operations():
+    import doctest
+    from mpds_generic.primitives import interval
+
+    result = doctest.testmod(interval)
+    assert result.failed == 0

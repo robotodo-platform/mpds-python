@@ -109,16 +109,16 @@ class Interval(Generic[_ComparableT]):
         False
         >>> import fractions
         >>> Interval(
-        ...     begin=34.3,
-        ...     end=fractions.Fraction(343, 10),
+        ...     begin=34.5,
+        ...     end=fractions.Fraction(69, 2),
         ...     inclusive=(True, False),
         ... ).is_empty
         True
         """
 
-        return self.end < self.begin or (
-            self.end == self.begin and not all(self.inclusive)
-        )
+        return not (self.begin < self.end or (
+            self.begin == self.end and all(self.inclusive)
+        ))
 
     def partition(self, interval: "Interval[_ComparableT] | _ComparableT"):
         r"""

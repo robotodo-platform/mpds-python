@@ -27,8 +27,29 @@ def test_image_cast_retains_tensor_storage():
     pixels = np.arange(12, dtype=np.uint8).reshape(2, 2, 3)
     tensor = Tensor(pixels)
     image = Image.cast(tensor)
-    assert Image.cast(image) is image
+    assert np.shares_memory(np.asarray(Image.cast(image)), pixels)
     del pixels, tensor
     gc.collect()
     np.testing.assert_array_equal(np.asarray(Tensor.cast(image)), np.arange(12, dtype=np.uint8).reshape(2, 2, 3))
     np.testing.assert_array_equal(np.asarray(image.tensor()), np.arange(12, dtype=np.uint8).reshape(2, 2, 3))
+
+
+def test_image_and_tensor_casts():
+    pixels = np.arange(12, dtype=np.uint8).reshape(2, 2, 3)
+    tensor = Tensor.cast(pixels)
+    assert isinstance(tensor, Tensor)
+    assert np.shares_memory(np.asarray(Tensor.cast(tensor)), pixels)
+
+    image = Image.cast(tensor)
+    assert isinstance(image, Image)
+    assert np.shares_memory(np.asarray(Image.cast(image)), pixels)
+    assert image.format == ImageFormat.RGB24
+    np.testing.assert_array_equal(np.asarray(image), pixels)
+    np.testing.assert_array_equal(np.asarray(Tensor.cast(image)), pixels)
+
+    gray = Image.cast(np.full((2, 2), 7, dtype=np.uint8))
+    assert gray.format == ImageFormat.GRAY8
+    with pytest.raises(ValueError, match="cannot infer image pixel format"):
+        Image.cast(np.zeros(4, dtype=np.uint8))
+    with pytest.raises(TypeError, match="DLPack"):
+        Tensor.cast(object())

@@ -1,10 +1,8 @@
 """Python argument and lifetime safety, owned by the binding."""
 
 import asyncio
-import gc
 from fractions import Fraction
 
-import numpy as np
 import pytest
 
 from mpds import (
@@ -14,41 +12,8 @@ from mpds import (
     Dataset,
     OpenOptions,
 )
-from mpds.codecs import DataSample, DatasetCodecRegistry, Packet
-from mpds.datatypes.tensor import Tensor
+from mpds.codecs import DatasetCodecRegistry
 from mpds.codecs.data_json import JsonDecoder, JsonEncoder
-
-
-def test_dataset_requires_native_factories():
-    with pytest.raises(TypeError):
-        Dataset()
-
-
-def test_tensor_reinitialization_retains_exported_storage():
-    original = np.arange(4, dtype=np.int16)
-    replacement = np.arange(6, dtype=np.int16)
-    tensor = Tensor(original)
-    exported = np.asarray(tensor)
-    tensor.__init__(replacement)
-    np.testing.assert_array_equal(exported, original)
-    assert np.shares_memory(np.asarray(tensor), replacement)
-    with pytest.raises(TypeError):
-        tensor.__init__(object())
-    assert np.shares_memory(np.asarray(tensor), replacement)
-    del tensor, original, replacement
-    gc.collect()
-    np.testing.assert_array_equal(exported, np.arange(4, dtype=np.int16))
-
-
-@pytest.mark.parametrize("construct", [
-    lambda: Packet(b"", None),
-    lambda: DataSample(None, None),
-    lambda: setattr(Packet(b"", Fraction(0)), "timestamp", None),
-    lambda: setattr(DataSample(None, Fraction(0)), "timestamp", None),
-])
-def test_required_native_arguments_reject_none(construct):
-    with pytest.raises(TypeError):
-        construct()
 
 
 def test_sync_codec_flush_from_running_event_loop(tmp_path):
@@ -112,3 +77,32 @@ def test_async_python_flush_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="flush\\(\\) must be synchronous"):
         reader[Fraction(0)]
     reader.close()
+
+
+@pytest.mark.parametrize("operation", ["encode", "decode"])
+def test_python_codec_errors_cross_native_boundary(tmp_path, operation):
+    class FailingEncoder(JsonEncoder):
+        def encode(self, frame):
+            raise ValueError("user codec failed")
+
+    class FailingDecoder(JsonDecoder):
+        def decode(self, sample):
+            raise ValueError("user codec failed")
+
+    registry = DatasetCodecRegistry()
+    registry.register_encoder("failing", FailingEncoder, ["urn:ietf:rfc:8259"])
+    registry.register_decoder("failing", FailingDecoder, ["urn:ietf:rfc:8259"])
+    path = str(tmp_path / "callback-error.mp4")
+    spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    if operation == "encode":
+        writer = Dataset.create(path, CreateOptions(spec, codec_registry=registry, column_options={"value": ColumnCreateOptions(encoder="failing")}))
+        with pytest.raises(RuntimeError, match="user codec failed"):
+            writer.append({"value": 7}, time=Fraction(0))
+        with pytest.raises(RuntimeError):
+            writer.close()
+    else:
+        with Dataset.create(path, CreateOptions(spec)) as writer:
+            writer.append({"value": 7}, time=Fraction(0))
+        with Dataset.open(path, OpenOptions(codec_registry=registry, column_options={"value": ColumnOpenOptions(decoder="failing")})) as reader:
+            with pytest.raises(RuntimeError, match="user codec failed"):
+                reader[Fraction(0)]

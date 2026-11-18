@@ -32,7 +32,7 @@ class DatasetTextViewer:
             import rich.table
             import rich.text
 
-        try: num_rows = self._dataset.timeline.count()
+        try: num_rows = self._dataset.index.count()
         except MPUnsupportedOperationError:
             num_rows = "?"
         num_columns = len(self._dataset.spec["columns"])
@@ -48,7 +48,7 @@ class DatasetTextViewer:
 
         rendered_table.add_column(no_wrap=True)
         for feature_key in feature_keys:
-            rendered_table.add_column(rich.text.Text(feature_key), no_wrap=False)
+            rendered_table.add_column(rich.text.Text(str(feature_key)), no_wrap=False)
 
         _display_rows = 0
         _display_max_rows = 10
@@ -144,25 +144,25 @@ class DatasetColumnTextViewer:
 class DatasetIndexTextViewer:
     def __init__(
         self,
-        data_timeline: DatasetIndex,
+        data_index: DatasetIndex,
     ):
-        self._data_timeline = data_timeline
+        self._data_index = data_index
 
     def __rich__(self):
         with check_imports(["rich"]):
             import rich.table
             import rich.text
 
-        try: num_rows = self._data_timeline.count()
+        try: num_rows = self._data_index.count()
         except MPUnsupportedOperationError:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
-            title=str(self._data_timeline.name),
+            title=str(self._data_index.name),
             title_justify="left",
             caption="\n".join((
                 f"Shape: {num_rows} rows",
-                f"Range: {self._data_timeline.range.math_repr()}"
+                f"Range: {self._data_index.range.math_repr()}"
             )),
             caption_justify="left",
             show_header=False,
@@ -173,7 +173,7 @@ class DatasetIndexTextViewer:
         _display_rows = 0
         _display_max_rows = 10
 
-        for timestamp in self._data_timeline:
+        for timestamp in self._data_index:
             rendered_table.add_row(
                 rich.text.Text(str(timestamp)),
             )

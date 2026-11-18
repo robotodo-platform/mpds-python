@@ -53,3 +53,41 @@ def test_tensor_metadata(array):
     text = repr(tensor)
     dimensions = 'x'.join(str(size) for size in array.shape) or '()'
     assert text == f'<Tensor {dimensions} {array.dtype.name}>'
+
+
+def test_tensor_reinitialization_retains_exported_storage():
+    original = np.arange(4, dtype=np.int16)
+    replacement = np.arange(6, dtype=np.int16)
+    tensor = Tensor(original)
+    exported = np.asarray(tensor)
+    tensor.__init__(replacement)
+    np.testing.assert_array_equal(exported, original)
+    assert np.shares_memory(np.asarray(tensor), replacement)
+    with pytest.raises(TypeError):
+        tensor.__init__(object())
+    assert np.shares_memory(np.asarray(tensor), replacement)
+    del tensor, original, replacement
+    gc.collect()
+    np.testing.assert_array_equal(exported, np.arange(4, dtype=np.int16))
+
+
+@pytest.mark.parametrize('dtype', [np.bool_, np.uint64, np.float16, np.complex128])
+def test_tensor_dtype_and_values_follow_numpy(dtype):
+    values = np.asarray([0, 1, 2], dtype=dtype)
+    tensor = Tensor(values)
+    assert tensor.dtype == values.dtype
+    assert tensor.shape == values.shape
+    np.testing.assert_array_equal(np.asarray(tensor), values)
+
+
+def test_dlpack_rejects_unsupported_copy_and_transfer():
+    tensor = Tensor(np.arange(3, dtype=np.int32))
+    with pytest.raises(BufferError):
+        tensor.__dlpack__(copy=True)
+    with pytest.raises(BufferError):
+        tensor.__dlpack__(max_version=(0, 8))
+    with pytest.raises(BufferError):
+        tensor.__dlpack__(dl_device=(2, 0))
+    with pytest.raises(ValueError):
+        tensor.__dlpack__(stream=1)
+    np.testing.assert_array_equal(np.from_dlpack(tensor), [0, 1, 2])

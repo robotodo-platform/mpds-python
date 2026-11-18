@@ -59,7 +59,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
     def _selection_bounds(self):
         ranges = tuple(self.__mpdataset_get_coord_range__().values())
         if not ranges:
-            raise KeyError("dataset contains no coordinates")
+            return None
         return min(item.begin for item in ranges), max(item.end for item in ranges)
 
     @property
@@ -71,7 +71,8 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         return self.__mpdataset_spec__
 
     @cached_property
-    def timeline(self):
+    def index(self) -> "DatasetIndex[Coord, Key, Value]":
+        self.__mpdataset_get_coord_range__()
         return DatasetIndex(
             dataset=self,
             name=self.name,
@@ -84,7 +85,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         """
 
         try:
-            num_rows = self.timeline.count()
+            num_rows = self.index.count()
         except MPUnsupportedOperationError:
             num_rows = NA
         num_columns = len(self.spec["columns"])
@@ -226,10 +227,16 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                         # TODO implement
                         raise NotImplementedError("Step is not implemented for time slicing, yet", _slice)
 
-                    # TODO
+                    bounds = (
+                        self._selection_bounds()
+                        if _slice.start is None or _slice.stop is None
+                        else (_slice.start, _slice.stop)
+                    )
+                    if bounds is None:
+                        return []
                     return Interval(
-                        begin=_slice.start if _slice.start is not None else self._selection_bounds()[0],
-                        end=_slice.stop if _slice.stop is not None else self._selection_bounds()[1],
+                        begin=_slice.start if _slice.start is not None else bounds[0],
+                        end=_slice.stop if _slice.stop is not None else bounds[1],
                         inclusive=(True, _slice.stop is None),
                     )
 
@@ -299,7 +306,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                     raise KeyError(_time)
                 return result
 
-    def interpolate(self, method: InterpolatorSpec | Mapping[Key, InterpolatorSpec]):
+    def interpolate(self, method: InterpolatorSpec | Mapping[Key, InterpolatorSpec]) -> Self:
         r"""
         Create a view of this dataset with interpolation applied to the data.
 
@@ -373,9 +380,19 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                         value=value,
                     )
 
-        return self.__mpdataset_view__(
-            transform=_interpolation_transform,
-        )
+        def _ordered_interpolation_transform(
+            selection: Selection[Coord, Key] | None,
+            datum_stream: Iterable[DatasetSample[Coord, Key, Value]],
+        ) -> Iterable[DatasetSample[Coord, Key, Value]]:
+            result = _interpolation_transform(selection, datum_stream)
+            if selection is None or selection.coords is None or isinstance(selection.coords, Interval):
+                return result
+            return sorted(
+                (datum for datum in result if selection.contains(datum.coord, [datum.key])),
+                key=lambda datum: datum.coord,
+            )
+
+        return self.__mpdataset_view__(transform=_ordered_interpolation_transform)
 
     def to_dict(self):
         r"""
@@ -505,7 +522,8 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         return self._name
 
     @cached_property
-    def timeline(self):
+    def index(self) -> "DatasetIndex[Coord, Key, Value]":
+        self._dataset.__mpdataset_get_coord_range__(self._selection)
         return DatasetIndex(
             dataset=self._dataset,
             selection=self._selection,

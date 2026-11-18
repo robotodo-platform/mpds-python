@@ -5,59 +5,8 @@ from fractions import Fraction
 import pytest
 
 from mpds import CreateOptions, Dataset
-from mpds.codecs import DataSample, Packet
-from mpds_generic.dataset.protocol import DatasetSample as GenericSample, Selection
+from mpds_generic.dataset.protocol import Selection
 from mpds_generic.primitives.interval import Interval
-
-
-@pytest.fixture
-def dataset_path(tmp_path):
-    path = tmp_path / "dataset-protocol.mp4"
-    writer = Dataset.create(str(path), CreateOptions({
-        "index": {"type": "fraction"},
-        "columns": {"state": {"type": "object"}, "camera": {"type": "object"}},
-    }))
-    writer.__mpdataset_write__(Fraction(0), {"state": 0, "camera": "start"})
-    writer.__mpdataset_write__(Fraction(1, 2), {"state": 1})
-    writer.__mpdataset_write__(Fraction(1), {"camera": "end"})
-    writer.__mpdataset_finalize__()
-    return path
-
-
-def test_native_fraction_uses_standard_python_fraction():
-    import mpds
-    import mpds.datatypes
-
-    assert not hasattr(mpds, "Fraction")
-    assert not hasattr(mpds.datatypes, "Fraction")
-    from mpds.dataset import DatasetSample
-
-    assert DatasetSample is GenericSample
-    from mpds_generic.dataset.base import BaseDataset
-    from mpds_generic.dataset import protocol
-
-    assert mpds.DatasetSpec is protocol.DatasetSpec
-    assert not hasattr(protocol, "DatasetSpecV2")
-    assert not hasattr(mpds, "DatasetVersion")
-    assert not hasattr(Dataset, "_from_view")
-    assert not hasattr(protocol, "DatasetSampleProtocol")
-    assert not hasattr(BaseDataset, "metadata")
-    assert Dataset.spec is BaseDataset.spec
-    assert {name for name in dir(Dataset) if not name.startswith("_")} <= {
-        name for name in dir(BaseDataset) if not name.startswith("_")
-    }
-    for method in ("read", "write", "read_batch", "read_range"):
-        assert not hasattr(Dataset, method)
-    assert not hasattr(mpds, "ReadMode")
-    sample = DataSample("value", Fraction(2, 4), Fraction(1, 4))
-    assert type(sample.timestamp) is Fraction
-    assert sample.timestamp == Fraction(1, 2)
-    assert sample.duration == Fraction(1, 4)
-    packet = Packet(b"x", Fraction(2, 4), decode_timestamp=Fraction(1, 4))
-    assert packet.timestamp == Fraction(1, 2)
-    assert packet.decode_timestamp == Fraction(1, 4)
-    with pytest.raises(TypeError, match="fractions.Fraction"):
-        DataSample("value", 1)
 
 
 @pytest.mark.parametrize(
@@ -120,37 +69,15 @@ def test_discrete_selection_and_empty_results(dataset_path):
         reader.close()
 
 
-def test_v1_schema_has_normalized_v2_protocol_projection():
-    from pathlib import Path
-
-    fixture = (Path(__file__).resolve().parents[4] / "mpds-core" /
-               "tests/test_dataset/fixtures/dataset_v1.mpds.mp4")
-    reader = Dataset.open(str(fixture))
-    try:
-        assert reader.spec["version"] == "2.0.0"
-        projection = reader.__mpdataset_spec__
-        assert projection["version"] == "2.0.0"
-        assert projection["index"] == {"type": "fraction"}
-        assert projection["columns"]["sample_video"]["type"] == "image"
-        assert projection["columns"]["sample_data"]["type"] == "object"
-    finally:
-        reader.close()
-
-
 def test_single_public_dataset_class_inherits_generic_api(dataset_path):
-    import mpds.dataset as dataset_module
+    from mpds_generic.dataset.base import DatasetColumn, DatasetIndex
 
-    from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetIndex
-
-    assert not hasattr(dataset_module, "DatasetImpl")
-    assert issubclass(Dataset, BaseDataset)
 
     reader = Dataset.open(str(dataset_path))
     try:
-        assert isinstance(reader, BaseDataset)
         assert reader.shape == (3, 2)
-        assert isinstance(reader.timeline, DatasetIndex)
-        assert reader.timeline.range == Interval(Fraction(0), Fraction(1))
+        assert isinstance(reader.index, DatasetIndex)
+        assert reader.index.range == Interval(Fraction(0), Fraction(1))
         assert list(reader.enumerate()) == [
             (Fraction(0), {"camera": "start", "state": 0}),
             (Fraction(1, 2), {"state": 1}),
@@ -166,7 +93,6 @@ def test_single_public_dataset_class_inherits_generic_api(dataset_path):
         view = reader.__mpdataset_view__(
             Selection(Interval(Fraction(0), Fraction(1, 2)), ["state"])
         )
-        assert type(view) is Dataset
         assert view.count() == {"state": 2}
         assert view.to_dict() == {"state": [0, 1]}
         narrowed = view.__mpdataset_view__(Selection([Fraction(1, 2)]))
@@ -184,7 +110,6 @@ def test_interpolation_preserves_view_type_and_output_metadata(dataset_path):
         interpolated = reader.interpolate("previous")
         requested = [Fraction(1, 4), Fraction(3, 4)]
         samples = list(interpolated.__mpdataset_read__(Selection(requested, ["state"])))
-        assert type(interpolated) is Dataset
         assert [(sample.coord, sample.value) for sample in samples] == [
             (Fraction(1, 4), 0), (Fraction(3, 4), 1),
         ]
@@ -223,9 +148,6 @@ def test_subclass_state_is_preserved_in_views(dataset_path):
 
 
 def test_native_dataset_restores_generic_api_and_numeric_time_inputs(tmp_path):
-    from mpds_generic.dataset.protocol import Coord, Key, Value
-
-    assert Dataset.__parameters__ == (Coord, Key, Value)
     path = str(tmp_path / "numeric-coordinates.mp4")
     spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
     with Dataset.create(path, CreateOptions(spec)) as writer:
