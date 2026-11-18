@@ -28,7 +28,6 @@ def test_tensor_viewer_retains_owner_and_summary():
     del tensor
     content = viewer._repr_html_()
     assert '[   0    1    2 ... 9997 9998 9999]' in content
-    assert '<pre' not in content
     assert repr(viewer) == summary
     assert '9999' not in repr(viewer)
     assert 'device=' not in repr(viewer)
@@ -46,4 +45,3 @@ def test_tensor_expanded_content_uses_numpy_display_options(array):
         rendered = tensor._repr_html_()
     assert f'<summary>{html.escape(repr(tensor))}</summary>' in rendered
     assert content in rendered
-    assert '<pre' not in rendered

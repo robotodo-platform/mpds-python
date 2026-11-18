@@ -18,4 +18,4 @@ class TensorViewer:
 
     def _repr_html_(self) -> str:
         content = np.array2string(np.asarray(self._tensor))
-        return f'<div style="white-space: pre-wrap; font-family: monospace;">{html.escape(content)}</div>'
+        return f'<pre>{html.escape(content)}</pre>'
