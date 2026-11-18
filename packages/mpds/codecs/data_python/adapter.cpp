@@ -1,5 +1,5 @@
 #include "adapter.hpp"
-#include "../../python.hpp"
+#include "../../_bindings/python.hpp"
 
 #include <stdexcept>
 #include <utility>

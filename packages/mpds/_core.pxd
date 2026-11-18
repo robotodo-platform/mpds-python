@@ -58,6 +58,12 @@ cdef extern from "mpds/datatypes/common.hpp" namespace "mpds":
         ImageType "mpds::DataType::Image"
 
 
+cdef extern from "<span>" namespace "std":
+    cdef cppclass TensorShape "std::span<const std::int64_t>":
+        size_t size() const
+        const int64_t& operator[](size_t) const
+
+
 cdef extern from "mpds/datatypes/tensor.hpp" namespace "mpds":
     cdef cppclass Tensor "mpds::Tensor":
         @staticmethod
@@ -68,6 +74,8 @@ cdef extern from "mpds/datatypes/tensor.hpp" namespace "mpds":
         shared_ptr[const Tensor] cast(shared_ptr[const Image]) except +
         DLManagedTensorVersioned* to_dlpack() except +
         shared_ptr[const Tensor] to_cpu() except +
+        TensorShape shape() const
+        DLDataType dtype() const
         const DLTensor& view() const
 
 
@@ -210,7 +218,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
     cdef cppclass DatasetSample "mpds::DatasetSample":
         DatasetSample() except +
         Fraction timestamp
-        string column
+        string key
         Value value
 
     cdef cppclass DatasetIterator "mpds::Dataset::AsyncIterator":
@@ -279,7 +287,7 @@ cdef extern from "mpds/codecs/common.hpp" namespace "mpds::codecs":
         Fraction timestamp
         optional[Fraction] duration
 
-cdef extern from "python.hpp" namespace "mpds::python":
+cdef extern from "_bindings/python.hpp" namespace "mpds::python":
     shared_ptr[const Tensor] adopt_dlpack(DLManagedTensorVersioned*) except +
     vector[string] row_keys(const Row&) except +
     optional[DataType] column_type(const DatasetSpec&, const string&) except +

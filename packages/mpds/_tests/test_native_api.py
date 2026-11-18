@@ -6,26 +6,47 @@ from fractions import Fraction
 import pytest
 
 from mpds import (
-    ColumnCreateOptions, ColumnOpenOptions, CreateOptions, Dataset,
-    DatasetCodecRegistry, DatasetSample, Device, DeviceType,
+    ColumnCreateOptions,
+    ColumnOpenOptions,
+    CreateOptions,
+    Dataset,
     OpenOptions,
 )
+from mpds.codecs import DatasetCodecRegistry
+from mpds_generic.dataset.protocol import DatasetSample
+from mpds.device import Device, DeviceType
 from mpds.codecs.common import DataSample
 from mpds.codecs.data_json import JsonDecoder, JsonEncoder
 from mpds_generic.dataset.protocol import Selection
 
 
 def test_public_modules_follow_api_boundaries():
-    from mpds.codecs import DataSample as CodecDataSample
-    from mpds.datatypes import DataType, Tensor
+    import mpds
+    import mpds.datatypes as datatypes
     from mpds.dataset import Dataset as DatasetModule
+    from mpds.device import Device as DeviceModule, DeviceType as DeviceTypeModule
 
-    from mpds import Dataset, DataSample as RootDataSample, Tensor as RootTensor
+    assert set(mpds.__all__) == {
+        "Dataset", "DatasetSpec", "CreateOptions", "OpenOptions",
+        "ColumnCreateOptions", "ColumnOpenOptions",
+    }
+    from mpds.datatypes.image import Image, ImageFormat, TensorImage
+    from mpds.datatypes.tensor import Tensor
 
-    assert DatasetModule is Dataset
-    assert CodecDataSample is RootDataSample is DataSample
-    assert Tensor is RootTensor
-    assert DataType.Tensor.name == "Tensor"
+    assert Image.__module__ == "mpds.datatypes.image"
+    assert Tensor.__module__ == "mpds.datatypes.tensor"
+    assert DatasetModule is mpds.Dataset
+    assert DeviceModule is Device
+    assert DeviceTypeModule is DeviceType
+    assert not hasattr(datatypes, "Device")
+    assert not hasattr(datatypes, "DeviceType")
+    for name in (
+        "Image", "Tensor", "TensorImage", "DataType", "ImageFormat",
+        "Device", "DeviceType", "DatasetSample", "DatasetCodecRegistry",
+        "CodecState", "DataConfig", "DataSample", "EncodedDataSample",
+        "Packet", "PacketType", "PythonDataEncoder", "PythonDataDecoder",
+    ):
+        assert not hasattr(mpds, name), name
 
 
 def test_plugin_options_are_forwarded_to_native_registry(tmp_path):
@@ -112,18 +133,19 @@ def test_protocol_arguments_and_native_iterator_lifetime(tmp_path):
         reader.__mpdataset_get_coord_range__(Selection([None]))
     expected = {"value": {"label": "retained"}}
     assert reader[Fraction(3, 25)] == expected
-    assert [(sample.column, sample.value) for sample in
+    assert [(sample.key, sample.value) for sample in
             reader.__mpdataset_read__(Selection([Fraction(3, 25)], ["value"]))] == [
                 ("value", expected["value"]),
             ]
     assert list(reader.__mpdataset_read__(Selection([Fraction(3, 25)], []))) == []
     assert list(reader.__mpdataset_read__(Selection([]))) == []
-    iterator = reader.__mpdataset_read__(Selection(columns=["value"]))
+    iterator = reader.__mpdataset_read__(Selection(keys=["value"]))
     del reader
     gc.collect()
     sample = next(iterator)
     assert isinstance(sample, DatasetSample)
-    assert sample.column == "value"
+    assert sample.key == "value"
+    assert not hasattr(sample, "column")
     assert (sample.coord.numerator, sample.coord.denominator) == (3, 25)
     assert not hasattr(sample, "timestamp")
     assert sample.value == expected["value"]
@@ -132,11 +154,3 @@ def test_protocol_arguments_and_native_iterator_lifetime(tmp_path):
     del iterator
     gc.collect()
     assert sample.value == expected["value"]
-
-
-def test_version_conversion_uses_native_unsigned_width():
-    from mpds import DatasetVersion
-
-    version = DatasetVersion.parse("4294967295.0.0")
-    assert version.major == 2**32 - 1
-    assert str(version) == "4294967295.0.0"

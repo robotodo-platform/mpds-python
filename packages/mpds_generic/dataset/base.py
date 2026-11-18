@@ -5,7 +5,7 @@ from functools import cached_property
 from typing import Callable
 
 from mpds_generic.dataset.protocol import (
-    Coord, Key, Value, DatasetProtocol, DatasetSample, DatasetSampleProtocol,
+    Coord, Key, Value, DatasetProtocol, DatasetSample, DatasetSpec,
     Selection,
 )
 from typing import Any, Generic, IO, TypeAlias
@@ -22,26 +22,30 @@ from mpds_generic.display import ViewableMixin
 from mpds_generic.interpolators.default import InterpolatorSpec, resolve_interpolator, BaseInterpolator
 
 
-Transform = Callable[[Selection | None, Iterable], Iterable]
+Transform: TypeAlias = Callable[
+    [Selection[Coord, Key] | None, Iterable[DatasetSample[Coord, Key, Value]]],
+    Iterable[DatasetSample[Coord, Key, Value]],
+]
 
-class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
+class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
     @classmethod
     @abc.abstractmethod
-    def create(cls, resource, spec):
+    def create(cls, resource: Any, spec: DatasetSpec[Key]) -> Self:
         """Create an implementation-backed dataset."""
 
     @classmethod
     @abc.abstractmethod
-    def open(cls, resource):
+    def open(cls, resource: Any) -> Self:
         """Open an implementation-backed dataset."""
 
     @abc.abstractmethod
-    def __mpdataset_view__(self, selection=None, transform=None):
+    def __mpdataset_view__(self, selection: Selection[Coord, Key] | None = None,
+                           transform: Transform[Coord, Key, Value] | None = None) -> Self:
         """Create a lazy view of this dataset."""
 
     def _read_selection(self, selection=None, include_value=True):
         for sample in self.__mpdataset_read__(selection):
-            yield sample if include_value else DatasetSample(sample.coord, sample.column, NA)
+            yield sample if include_value else DatasetSample(sample.coord, sample.key, NA)
 
     def __enter__(self):
         return self
@@ -63,7 +67,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
         return self.__mpdataset_name__
 
     @property
-    def metadata(self):
+    def spec(self) -> DatasetSpec[Key]:
         return self.__mpdataset_spec__
 
     @cached_property
@@ -83,7 +87,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
             num_rows = self.timeline.count()
         except MPUnsupportedOperationError:
             num_rows = NA
-        num_columns = len(self.metadata["columns"])
+        num_columns = len(self.spec["columns"])
         return (num_rows, num_columns)
 
     def append(
@@ -145,7 +149,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
                 yield previous, row
                 row = {}
             previous = datum.coord
-            row[datum.column] = datum.value
+            row[datum.key] = datum.value
         if previous is not missing:
             yield previous, row
 
@@ -173,7 +177,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
         ...
 
     @overload
-    def __getitem__(self, subscript: tuple[_CoordRangeLike, Key]) -> "DatasetColumn[Coord, Value]":
+    def __getitem__(self, subscript: tuple[_CoordRangeLike, Key]) -> "DatasetColumn[Coord, Key, Value]":
         ...
 
     @overload
@@ -244,7 +248,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
                 return self.__mpdataset_view__(
                     selection=Selection(
                         coords=_resolve_coord_selection(_time_interval_or_slice),
-                        columns=_feature_keys,
+                        keys=_feature_keys,
                     ),
                 )
 
@@ -253,18 +257,18 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
                     dataset=self,
                     selection=Selection(
                         coords=_resolve_coord_selection(_time_interval_or_slice),
-                        columns=[_feature_key],
+                        keys=[_feature_key],
                     ),
                     name=_feature_key,
                 )
 
             case _time, list() as _feature_keys:
                 result = {
-                    _datum.column: _datum.value
+                    _datum.key: _datum.value
                     for _datum in self._read_selection(
                         selection=Selection(
                             coords=[_time],
-                            columns=_feature_keys,
+                            keys=_feature_keys,
                         ),
                     )
                 }
@@ -276,7 +280,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
                 for _datum in self._read_selection(
                     selection=Selection(
                         coords=[_time],
-                        columns=[_feature_key],
+                        keys=[_feature_key],
                     ),
                 ):
                     return _datum.value
@@ -284,7 +288,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
 
             case _time:
                 result = {
-                    _datum.column: _datum.value
+                    _datum.key: _datum.value
                     for _datum in self._read_selection(
                         selection=Selection(
                             coords=[_time],
@@ -324,9 +328,9 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
             return resolve_interpolator(spec)(requested_coords)
 
         def _interpolation_transform(
-            selection: Selection[Coord] | None,
-            datum_stream: Iterable[DatasetSampleProtocol[Coord, Value]],
-        ) -> Iterable[DatasetSampleProtocol[Coord, Value]]:
+            selection: Selection[Coord, Key] | None,
+            datum_stream: Iterable[DatasetSample[Coord, Key, Value]],
+        ) -> Iterable[DatasetSample[Coord, Key, Value]]:
             if selection is None:
                 yield from datum_stream
                 return
@@ -341,10 +345,10 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
             interpolators: dict[Key, BaseInterpolator | None] = dict()
 
             for datum in datum_stream:
-                if datum.column not in interpolators:
-                    interpolators[datum.column] = _create_interpolator(datum.column, requested_coords)
+                if datum.key not in interpolators:
+                    interpolators[datum.key] = _create_interpolator(datum.key, requested_coords)
 
-                interpolator = interpolators[datum.column]
+                interpolator = interpolators[datum.key]
                 if interpolator is None:
                     yield datum
                     continue
@@ -353,7 +357,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
                 for coord, value in interpolator.drain():
                     yield DatasetSample(
                         coord=coord,
-                        column=datum.column,
+                        key=datum.key,
                         value=value,
                     )
 
@@ -365,7 +369,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
                 for coord, value in interpolator.drain():
                     yield DatasetSample(
                         coord=coord,
-                        column=key,
+                        key=key,
                         value=value,
                     )
 
@@ -391,9 +395,9 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
         result_by_feature: dict[Key, list[Value]] = dict()
 
         for datum in self.__mpdataset_read__():
-            if datum.column not in result_by_feature:
-                result_by_feature[datum.column] = []
-            result_by_feature[datum.column].append(datum.value)
+            if datum.key not in result_by_feature:
+                result_by_feature[datum.key] = []
+            result_by_feature[datum.key].append(datum.value)
 
         return result_by_feature
 
@@ -456,7 +460,7 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
 
         return (
             pandas.DataFrame.from_records(
-                ((datum.coord, datum.column, datum.value) for datum in self.__mpdataset_read__()),
+                ((datum.coord, datum.key, datum.value) for datum in self.__mpdataset_read__()),
                 columns=["timestamp", "feature_key", "feature_data"],
             )
             .pivot(
@@ -485,11 +489,11 @@ class BaseDataset(DatasetProtocol[Coord, Value], ViewableMixin, abc.ABC):
         return DatasetViewer(self, **viewer_kwds)
 
 
-class DatasetColumn(Generic[Coord, Value], ViewableMixin):
+class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
     def __init__(
         self,
-        dataset: BaseDataset[Coord, Value],
-        selection: Selection[Coord] | None = None,
+        dataset: BaseDataset[Coord, Key, Value],
+        selection: Selection[Coord, Key] | None = None,
         name: Any | None = None,
     ):
         self._dataset = dataset
@@ -610,11 +614,11 @@ class DatasetColumn(Generic[Coord, Value], ViewableMixin):
         from mpds_generic.dataset.viewers.default import DatasetColumnViewer
 
         return DatasetColumnViewer(self, **viewer_kwds)
-class DatasetIndex(Generic[Coord, Value], ViewableMixin):
+class DatasetIndex(Generic[Coord, Key, Value], ViewableMixin):
     def __init__(
         self,
-        dataset: BaseDataset[Coord, Value],
-        selection: Selection[Coord] | None = None,
+        dataset: BaseDataset[Coord, Key, Value],
+        selection: Selection[Coord, Key] | None = None,
         name: Any | None = None,
     ):
         self._dataset = dataset

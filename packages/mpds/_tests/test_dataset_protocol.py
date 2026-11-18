@@ -4,7 +4,8 @@ from fractions import Fraction
 
 import pytest
 
-from mpds import CreateOptions, DataSample, Dataset, Packet
+from mpds import CreateOptions, Dataset
+from mpds.codecs import DataSample, Packet
 from mpds_generic.dataset.protocol import DatasetSample as GenericSample, Selection
 from mpds_generic.primitives.interval import Interval
 
@@ -29,8 +30,23 @@ def test_native_fraction_uses_standard_python_fraction():
 
     assert not hasattr(mpds, "Fraction")
     assert not hasattr(mpds.datatypes, "Fraction")
-    assert mpds.DatasetSample is GenericSample
-    for method in ("read", "write", "read_batch"):
+    from mpds.dataset import DatasetSample
+
+    assert DatasetSample is GenericSample
+    from mpds_generic.dataset.base import BaseDataset
+    from mpds_generic.dataset import protocol
+
+    assert mpds.DatasetSpec is protocol.DatasetSpec
+    assert not hasattr(protocol, "DatasetSpecV2")
+    assert not hasattr(mpds, "DatasetVersion")
+    assert not hasattr(Dataset, "_from_view")
+    assert not hasattr(protocol, "DatasetSampleProtocol")
+    assert not hasattr(BaseDataset, "metadata")
+    assert Dataset.spec is BaseDataset.spec
+    assert {name for name in dir(Dataset) if not name.startswith("_")} <= {
+        name for name in dir(BaseDataset) if not name.startswith("_")
+    }
+    for method in ("read", "write", "read_batch", "read_range"):
         assert not hasattr(Dataset, method)
     assert not hasattr(mpds, "ReadMode")
     sample = DataSample("value", Fraction(2, 4), Fraction(1, 4))
@@ -60,7 +76,7 @@ def test_interval_selection_crosses_native_boundary(dataset_path, inclusive, exp
     try:
         interval = Interval(Fraction(0), Fraction(1), inclusive=inclusive)
         samples = list(reader.__mpdataset_read__(Selection(interval)))
-        assert [(sample.coord, sample.column) for sample in samples] == expected
+        assert [(sample.coord, sample.key) for sample in samples] == expected
         assert all(isinstance(sample.coord, Fraction) for sample in samples)
         counts = reader.__mpdataset_count__(Selection(interval))
         assert counts == {
@@ -94,9 +110,9 @@ def test_discrete_selection_and_empty_results(dataset_path):
         assert reader.__mpdataset_count__(Selection([])) == {"state": 0, "camera": 0}
         assert reader.__mpdataset_get_coord_range__(Selection([])) == {}
         assert list(reader.__mpdataset_read__(Selection([]))) == []
-        assert reader.__mpdataset_count__(Selection(columns=[])) == {}
-        assert reader.__mpdataset_get_coord_range__(Selection(columns=[])) == {}
-        assert list(reader.__mpdataset_read__(Selection(columns=[]))) == []
+        assert reader.__mpdataset_count__(Selection(keys=[])) == {}
+        assert reader.__mpdataset_get_coord_range__(Selection(keys=[])) == {}
+        assert list(reader.__mpdataset_read__(Selection(keys=[]))) == []
         assert list(reader.__mpdataset_read__(Selection(Interval(
             Fraction(0), Fraction(0), (False, False)
         )))) == []
@@ -111,7 +127,7 @@ def test_v1_schema_has_normalized_v2_protocol_projection():
                "tests/test_dataset/fixtures/dataset_v1.mpds.mp4")
     reader = Dataset.open(str(fixture))
     try:
-        assert reader.spec.version.major == 1
+        assert reader.spec["version"] == "2.0.0"
         projection = reader.__mpdataset_spec__
         assert projection["version"] == "2.0.0"
         assert projection["index"] == {"type": "fraction"}
@@ -178,3 +194,53 @@ def test_interpolation_preserves_view_type_and_output_metadata(dataset_path):
         ) == {"state": Interval(Fraction(1, 4), Fraction(3, 4))}
     finally:
         reader.close()
+
+
+def test_factories_and_views_use_initializer(dataset_path):
+    initialized = []
+
+    class CustomDataset(Dataset):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            initialized.append(self)
+            self.initialized = True
+
+    with CustomDataset.create(str(dataset_path.with_name("subclass.mp4")), CreateOptions({
+        "index": {"type": "fraction"},
+        "columns": {"state": {"type": "object"}},
+    })) as writer:
+        assert initialized == [writer]
+        writer.append({"state": 0}, time=Fraction(0))
+    initialized.clear()
+
+    with CustomDataset.open(str(dataset_path)) as reader:
+        view = reader[Interval(Fraction(0), Fraction(1)), ["state"]]
+        nested = view[[Fraction(1, 2)]]
+        assert initialized == [reader, view, nested]
+        assert nested.initialized
+        assert nested.spec["columns"] == {"state": {"type": "object"}}
+        assert nested.to_list() == [{"state": 1}]
+        nested.close()
+        view.close()
+        assert reader[Fraction(0), "state"] == 0
+
+
+def test_native_dataset_restores_generic_api_and_numeric_time_inputs(tmp_path):
+    from mpds_generic.dataset.protocol import Coord, Key, Value
+
+    assert Dataset.__parameters__ == (Coord, Key, Value)
+    path = str(tmp_path / "numeric-coordinates.mp4")
+    spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    with Dataset.create(path, CreateOptions(spec)) as writer:
+        for coord, value in [(0, "start"), (0.25, "middle"), (1, "end")]:
+            writer.append({"value": value}, time=coord)
+
+    with Dataset.open(path) as reader:
+        assert reader[0, "value"] == "start"
+        assert reader[0.25, "value"] == "middle"
+        assert reader[1.0, "value"] == "end"
+        selected = reader.__mpdataset_read__(Selection(Interval(0, 0.5), ["value"]))
+        assert [(sample.key, sample.value) for sample in selected] == [
+            ("value", "start"), ("value", "middle"),
+        ]
+        assert reader[[0, 0.25]].count() == {"value": 2}

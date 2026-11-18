@@ -8,11 +8,13 @@ from setuptools import Extension, setup
 from setuptools.command.build_ext import build_ext
 
 
-prefix = os.environ.get("CONDA_PREFIX")
-if not prefix:
-    raise RuntimeError("Build mpds in the Pixi environment")
+include_subdir = Path("Library/include" if os.name == "nt" else "include")
+prefixes = [sys.prefix]
+prefix = next((Path(path) for path in prefixes
+               if path and (Path(path) / include_subdir / "mpds/dataset.hpp").is_file()), None)
+if prefix is None:
+    raise RuntimeError("Build mpds in an environment containing mpds-core")
 
-prefix = Path(prefix)
 origin = "@loader_path" if sys.platform == "darwin" else "$ORIGIN"
 if os.name == "nt":
     library_dir = prefix / "Library/lib"
@@ -33,11 +35,11 @@ def native_extension(name, source, extra_sources=()):
     return Extension(
         name,
         sources=[str(source), *extra_sources],
-        depends=["packages/mpds/python.hpp"] + (
+        depends=["packages/mpds/_bindings/python.hpp"] + (
             ["packages/mpds/codecs/data_python/adapter.hpp"] if extra_sources else []
         ),
         language="c++",
-        include_dirs=[str(prefix / "include"), "packages/mpds", "packages/mpds/codecs"],
+        include_dirs=[str(prefix / include_subdir), "packages/mpds", "packages/mpds/codecs"],
         library_dirs=[str(library_dir)],
         libraries=["mpds_core"],
         extra_compile_args=compile_args,
@@ -52,7 +54,7 @@ class BuildExt(build_ext):
             raise FileNotFoundError(native_library)
         destinations = {
             Path(self.get_ext_fullpath(name)).parent
-            for name in ("mpds.datatypes", "mpds.dataset", "mpds.codecs._native")
+            for name in ("mpds.datatypes.image", "mpds.datatypes.tensor", "mpds.device", "mpds.dataset", "mpds.codecs._native")
         }
         if os.name != "nt":
             destinations = {Path(self.get_ext_fullpath("mpds.dataset")).parent}
@@ -66,8 +68,10 @@ setup(
     options={"egg_info": {"egg_base": "build"}},
     ext_modules=cythonize(
         [
-            native_extension("mpds.datatypes", "packages/mpds/datatypes.pyx"),
-            native_extension("mpds.dataset", "packages/mpds/dataset.pyx"),
+            native_extension("mpds.device", "packages/mpds/device.pyx"),
+            native_extension("mpds.datatypes.tensor", "packages/mpds/datatypes/tensor.py"),
+            native_extension("mpds.datatypes.image", "packages/mpds/datatypes/image.py"),
+            native_extension("mpds.dataset", "packages/mpds/dataset.py"),
             native_extension(
                 "mpds.codecs._native",
                 "packages/mpds/codecs/_native.pyx",
@@ -75,6 +79,7 @@ setup(
             ),
         ],
         build_dir="build/cython",
+        include_path=["packages"],
         compiler_directives={"language_level": 3},
     ),
 )

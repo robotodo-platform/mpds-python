@@ -152,9 +152,9 @@ inline Value python_value(PyObject* value) {
 // takes ownership of that reference.
 inline PyObject* to_python_value(const Value& value) {
     if (const auto* tensor = std::get_if<std::shared_ptr<const Tensor>>(&value))
-        return wrap_native(tensor, "mpds.Tensor", "mpds.datatypes", "Tensor").release();
+        return wrap_native(tensor, "mpds.Tensor", "mpds.datatypes.tensor", "Tensor").release();
     if (const auto* image = std::get_if<std::shared_ptr<const Image>>(&value))
-        return wrap_native(image, "mpds.Image", "mpds.datatypes", "Image").release();
+        return wrap_native(image, "mpds.Image", "mpds.datatypes.image", "Image").release();
     const auto* opaque = std::get_if<std::any>(&value);
     const auto* handle = opaque ? std::any_cast<PythonHandle>(opaque) : nullptr;
     if (!handle || !*handle)

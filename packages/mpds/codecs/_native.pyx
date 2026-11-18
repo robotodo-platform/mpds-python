@@ -13,8 +13,8 @@ from libcpp.vector cimport vector
 from cython.operator cimport dereference as deref
 
 from mpds cimport _core as core
-from mpds.datatypes cimport _fraction, _python_fraction
-from mpds.datatypes import DataType
+from mpds._bindings.fraction cimport _fraction, _python_fraction
+from mpds.datatypes.tensor import DataType
 
 
 cdef extern from "data_python/adapter.hpp" namespace "mpds::python":

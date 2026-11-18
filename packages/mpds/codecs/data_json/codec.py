@@ -57,7 +57,7 @@ class JsonDecoder(PythonDataDecoder):
         ))
 
 def register_codecs(registry) -> None:
-    from mpds.datatypes import DataType
+    from mpds.datatypes.tensor import DataType
 
     registry.register_encoder("json", JsonEncoder, [JSON_CODEC_URI])
     registry.register_decoder("json", JsonDecoder, [JSON_CODEC_URI])

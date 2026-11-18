@@ -5,7 +5,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from mpds import CodecState, DataSample
+from mpds.codecs import CodecState, DataSample
 from mpds.codecs.data_json import JsonDecoder, JsonEncoder
 from mpds.codecs.data_numpy import NumpyDecoder, NumpyEncoder
 

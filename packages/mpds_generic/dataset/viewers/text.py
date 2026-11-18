@@ -35,9 +35,9 @@ class DatasetTextViewer:
         try: num_rows = self._dataset.timeline.count()
         except MPUnsupportedOperationError:
             num_rows = "?"
-        num_columns = len(self._dataset.metadata["columns"])
+        num_columns = len(self._dataset.spec["columns"])
 
-        feature_keys = self._dataset.metadata["columns"].keys()
+        feature_keys = self._dataset.spec["columns"].keys()
 
         rendered_table = rich.table.Table(
             title=rich.text.Text(str(self._dataset.name)),

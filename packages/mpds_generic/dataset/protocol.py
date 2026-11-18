@@ -11,22 +11,22 @@ from mpds_generic.primitives.interval import Interval
 
 
 Coord = TypeVar("Coord")
+Key = TypeVar("Key")
 Value = TypeVar("Value")
-Key: TypeAlias = str
 
 CoordSelection: TypeAlias = Interval[Coord] | Sequence[Coord] | None
 
 
 @dataclass(frozen=True, slots=True)
-class Selection(Generic[Coord]):
-    """Coordinate and column constraints for a dataset selection."""
+class Selection(Generic[Coord, Key]):
+    """Coordinate and key constraints for a dataset selection."""
 
     coords: CoordSelection[Coord] = None
-    columns: Sequence[str] | None = None
+    keys: Sequence[Key] | None = None
 
-    def contains(self, coord: Coord, columns: Sequence[str] | None = None) -> bool:
-        if columns is not None and self.columns is not None:
-            if any(column not in self.columns for column in columns):
+    def contains(self, coord: Coord, keys: Sequence[Key] | None = None) -> bool:
+        if keys is not None and self.keys is not None:
+            if any(key not in self.keys for key in keys):
                 return False
         if self.coords is None:
             return True
@@ -50,10 +50,10 @@ class Selection(Generic[Coord]):
         return not self.coords or max(self.coords) <= coord
 
 
-def compose_selections(*selections: Selection | None) -> Selection:
+def compose_selections(*selections: Selection[Coord, Key] | None) -> Selection[Coord, Key]:
     """Intersect selections without materializing samples."""
-    coords = None
-    columns = None
+    coords: CoordSelection[Coord] = None
+    keys: Sequence[Key] | None = None
     for selection in selections:
         if selection is None:
             continue
@@ -69,13 +69,12 @@ def compose_selections(*selections: Selection | None) -> Selection:
                 coords = [coord for coord in coords if other.contains(coord)]
             else:
                 coords = sorted(set(coords).intersection(other))
-        if selection.columns is not None:
-            if columns is None:
-                columns = tuple(selection.columns)
+        if selection.keys is not None:
+            if keys is None:
+                keys = tuple(selection.keys)
             else:
-                columns = tuple(column for column in columns
-                                if column in selection.columns)
-    return Selection(coords, columns)
+                keys = tuple(key for key in keys if key in selection.keys)
+    return Selection(coords, keys)
 
 
 ScalarType: TypeAlias = Literal[
@@ -108,56 +107,45 @@ class _ImageSpec(_SpecFields):
 _ValueSpec: TypeAlias = _ScalarSpec | _TensorSpec | _ImageSpec
 
 
-class DatasetSpecV2(TypedDict):
+class DatasetSpec(TypedDict, Generic[Key]):
     version: NotRequired[str]
     index: _ValueSpec
-    columns: dict[str, _ValueSpec]
+    columns: dict[Key, _ValueSpec]
     user_data: NotRequired[Any]
 
 
-class DatasetSampleProtocol(Protocol[Coord, Value]):
-    @property
-    def coord(self) -> Coord: ...
-
-    @property
-    def column(self) -> Key: ...
-
-    @property
-    def value(self) -> Value: ...
-
-
 @dataclass(frozen=True, slots=True)
-class DatasetSample(Generic[Coord, Value]):
+class DatasetSample(Generic[Coord, Key, Value]):
     """Concrete sample shared by native datasets and generic transformations."""
 
     coord: Coord
-    column: Key
+    key: Key
     value: Value
 
 
-class DatasetProtocol(Protocol[Coord, Value]):
+class DatasetProtocol(Protocol[Coord, Key, Value]):
     @property
-    def __mpdataset_spec__(self) -> DatasetSpecV2: ...
+    def __mpdataset_spec__(self) -> DatasetSpec[Key]: ...
 
     def __mpdataset_count__(
         self,
-        selection: Selection[Coord] | None = None,
-    ) -> Mapping[str, int]: ...
+        selection: Selection[Coord, Key] | None = None,
+    ) -> Mapping[Key, int]: ...
 
     def __mpdataset_get_coord_range__(
         self,
-        selection: Selection[Coord] | None = None,
-    ) -> Mapping[str, Interval[Coord]]: ...
+        selection: Selection[Coord, Key] | None = None,
+    ) -> Mapping[Key, Interval[Coord]]: ...
 
     def __mpdataset_read__(
         self,
-        selection: Selection[Coord] | None = None,
-    ) -> Iterable[DatasetSampleProtocol[Coord, Value]]: ...
+        selection: Selection[Coord, Key] | None = None,
+    ) -> Iterable[DatasetSample[Coord, Key, Value]]: ...
 
     def __mpdataset_write__(
         self,
         coord: Coord,
-        values: Mapping[str, Value],
+        values: Mapping[Key, Value],
     ) -> None: ...
 
     def __mpdataset_finalize__(self) -> None: ...

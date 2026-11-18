@@ -41,8 +41,8 @@ class DatasetHTMLViewer:
         except MPUnsupportedOperationError:
             num_rows = "?"
 
-        num_columns = len(self._dataset.metadata["columns"])
-        feature_keys = tuple(self._dataset.metadata["columns"].keys())
+        num_columns = len(self._dataset.spec["columns"])
+        feature_keys = tuple(self._dataset.spec["columns"].keys())
 
         display_rows = 0
         display_max_rows = 10

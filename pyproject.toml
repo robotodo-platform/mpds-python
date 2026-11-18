@@ -23,6 +23,7 @@ dependencies = [
 gst = [
     "mpds-gst",
 ]
+display = ["pillow"]
 test = ["pytest>=8"]
 lint = [
     "ruff",
@@ -33,7 +34,8 @@ where = ["packages"]
 namespaces = true
 
 [tool.setuptools.package-data]
-mpds = ["*.pxd", "*.hpp", "codecs/*.pxd", "codecs/data_python/*.hpp"]
+"mpds.datatypes" = ["*.pxd"]
+mpds = ["*.pxd", "_bindings/*.hpp", "_bindings/*.pxd", "codecs/*.pxd", "codecs/data_python/*.hpp"]
 
 [tool.setuptools_scm]
 version_scheme = "guess-next-dev"
@@ -55,19 +57,3 @@ target-version = "py310"
 quote-style = "double"
 indent-style = "space"
 docstring-code-format = true
-
-[tool.pixi.workspace]
-name = "mpds-python"
-channels = ["conda-forge"]
-platforms = ["linux-64", "linux-aarch64", "osx-arm64", "win-64"]
-preview = ["pixi-build"]
-
-[tool.pixi.dependencies]
-python = ">=3.10,<3.15"
-mpds-core = { path = "../mpds-core" }
-pip = "*"
-pytest = ">=8"
-
-[tool.pixi.tasks]
-build = "python -m pip install --force-reinstall --no-deps ."
-test = { cmd = "python -m pytest -q packages/mpds/_tests", depends-on = ["build"] }

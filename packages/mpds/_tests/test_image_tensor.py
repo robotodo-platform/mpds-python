@@ -3,7 +3,8 @@ import gc
 import numpy as np
 import pytest
 
-from mpds import Image, ImageFormat, Tensor, TensorImage
+from mpds.datatypes.image import Image, ImageFormat, TensorImage
+from mpds.datatypes.tensor import Tensor
 
 
 def test_tensor_numpy_interop():

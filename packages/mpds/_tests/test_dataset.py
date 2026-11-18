@@ -9,14 +9,11 @@ from mpds import (
     OpenOptions,
     ColumnCreateOptions,
     ColumnOpenOptions,
-    DatasetCodecRegistry,
     DatasetSpec,
-    DatasetVersion,
-    Image,
-    ImageFormat,
-    Tensor,
-    TensorImage,
 )
+from mpds.codecs import DatasetCodecRegistry
+from mpds.datatypes.image import Image, ImageFormat, TensorImage
+from mpds.datatypes.tensor import Tensor
 from mpds.codecs.data_json import JsonDecoder, JsonEncoder
 
 
@@ -49,13 +46,6 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
         "columns": {name: {"type": "object", "user_data": {"label": "étiquette"}}},
         "user_data": {"session": "数据", "tags": [None, True, 3.5]},
     })
-    serialized = spec.serialize()
-    assert isinstance(serialized, str)
-    assert name in serialized
-    assert spec.version == DatasetVersion(2, 0, 0)
-    assert spec.to_dict()["columns"][name]["type"] == "object"
-    assert DatasetVersion.parse("2.0.0") == spec.version
-
     writer = Dataset.create(path, CreateOptions(spec))
     writer.__mpdataset_write__(Fraction(0), {name: {"étiquette": "好的"}})
     writer.close()
@@ -66,8 +56,8 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
         retained_spec = reader.spec
     finally:
         reader.close()
-    assert retained_spec.version == spec.version
-    assert retained_spec.to_dict() == spec.to_dict()
+    assert retained_spec["version"] == "2.0.0"
+    assert retained_spec == {"version": "2.0.0", **spec}
 
 
 def test_dataset_create_accepts_schema_dictionary(tmp_path):
@@ -84,7 +74,7 @@ def test_dataset_create_accepts_schema_dictionary(tmp_path):
     reader = Dataset.open(path)
     try:
         assert reader[Fraction(0)]["value"] == {"label": "ok"}
-        assert reader.spec.to_dict() == {"version": "2.0.0", **schema}
+        assert reader.spec == {"version": "2.0.0", **schema}
     finally:
         reader.close()
 
