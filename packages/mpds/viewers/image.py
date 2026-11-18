@@ -42,5 +42,5 @@ class ImageViewer:
         except ModuleNotFoundError as error:
             if error.name != "PIL":
                 raise
-            return f"<pre>{html.escape(repr(self))}</pre>"
+            return html.escape(repr(self))
         return f'<img src="data:image/png;base64,{encoded}" />'

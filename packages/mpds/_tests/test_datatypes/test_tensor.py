@@ -51,5 +51,5 @@ def test_tensor_metadata(array):
     assert tensor.shape == array.shape
     assert tensor.dtype == array.dtype
     text = repr(tensor)
-    assert f'shape={array.shape}' in text
-    assert f'dtype={array.dtype.name}' in text
+    dimensions = 'x'.join(str(size) for size in array.shape) or '()'
+    assert text == f'<Tensor {dimensions} {array.dtype.name}>'

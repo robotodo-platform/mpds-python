@@ -123,7 +123,8 @@ class Tensor:
 
     def __repr__(self) -> str:
         self._require_initialized()
-        return f"<{type(self).__qualname__} shape={self.shape} dtype={self.dtype.name}>"
+        dimensions = "x".join(str(size) for size in self.shape) or "()"
+        return f"<{type(self).__qualname__} {dimensions} {self.dtype.name}>"
 
     def show(self) -> TensorViewer:
         return TensorViewer(self)

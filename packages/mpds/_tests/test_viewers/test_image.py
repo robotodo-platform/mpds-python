@@ -42,5 +42,6 @@ def test_image_metadata_and_missing_optional_pillow(monkeypatch):
     image = Image.cast(np.zeros((2, 3, 3), dtype=np.uint8))
     monkeypatch.setitem(sys.modules, 'PIL', None)
     assert '<summary>' in image._repr_html_()
+    assert '<pre' not in image._repr_html_()
     with pytest.raises(ModuleNotFoundError):
         image.to_pil()
