@@ -12,7 +12,7 @@ from mpds.datatypes.image import Image
 
 
 GOLDEN = (
-    Path(__file__).resolve().parents[4]
+    Path(__file__).resolve().parents[5]
     / "mpds-core"
     / "tests"
     / "test_dataset"
@@ -45,13 +45,3 @@ def test_core_golden_fixture_opens_through_python_binding(version):
         assert reader.spec["version"] == "2.0.0"
     finally:
         reader.close()
-
-
-def test_av1_variable_rate_timestamps():
-    with Dataset.open(str(GOLDEN / "dataset_av1_vfr.mpds.mp4")) as reader:
-        assert reader.timeline.to_list() == [
-            Fraction(0), Fraction(3, 40), Fraction(1, 10),
-            Fraction(7, 40), Fraction(1, 5), Fraction(11, 40),
-        ]
-        assert reader.shape == (6, 1)
-        assert np.asarray(reader[Fraction(3, 40), "camera"]).shape == (128, 160, 3)

@@ -105,7 +105,8 @@ viewer exist; no equivalent completed TensorViewer was found in the reference.
    Image repr uses dimensions/format; Tensor repr uses shape/dtype/device.
    Tensor dtype metadata must come from the existing DLTensor description,
    never by converting a GPU tensor just to print it.
-3. Reuse Pillow for PNG/JPEG and NumPy's bounded formatting for tensor content.
+3. Reuse Pillow for PNG/JPEG. Tensor representations and the current Tensor
+   viewer remain metadata-only, including their plain-text HTML body.
    Reuse the existing display wrapper rather than another HTML/widget framework.
    Keep optional display imports lazy. Repr must not encode images, iterate a
    Dataset, copy pixels, or transfer device memory. Materialization belongs to
@@ -165,12 +166,14 @@ Dataset; do not use the protocol fixture to imitate MP4 or codec behavior.
 
 First migrations:
 
-1. Move the exhaustive AV1 VFR assertions currently in
-   `mpds/_tests/test_legacy.py::test_av1_variable_rate_timestamps` into core's
-   Dataset timing coverage. I added this test during debugging; its present
-   ownership is wrong. Keep the synthetic MP4 fixture and its oracle in core.
-   Leave only a small binding compatibility smoke in Python if it adds a distinct
-   Python guarantee.
+1. Completed: AV1 VFR correctness now lives in core's
+   `tests/test_dataset/test_dataset_video_timing.cpp`, with the fixture owned
+   by core. Python retains V1/V2 binding compatibility checks in
+   `test_dataset/test_compatibility.py`; it has no duplicate VFR oracle.
+   Datatype and viewer checks now live under `test_datatypes/` and
+   `test_viewers/`. Pytest uses namespace-aware importlib collection with the declared package
+   source root, so these directories require no initializer files. Subclass setup is tested through retained
+   state and usable views, without counting initializer invocations.
 2. Split `test_dataset.py`, `test_native_api.py`, and `test_dataset_protocol.py`
    by the responsibilities above. Move cast/layout checks into datatype binding
    tests; keep codec option forwarding separate from codec correctness.

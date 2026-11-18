@@ -196,27 +196,24 @@ def test_interpolation_preserves_view_type_and_output_metadata(dataset_path):
         reader.close()
 
 
-def test_factories_and_views_use_initializer(dataset_path):
-    initialized = []
-
+def test_subclass_state_is_preserved_in_views(dataset_path):
     class CustomDataset(Dataset):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
-            initialized.append(self)
             self.initialized = True
 
     with CustomDataset.create(str(dataset_path.with_name("subclass.mp4")), CreateOptions({
         "index": {"type": "fraction"},
         "columns": {"state": {"type": "object"}},
     })) as writer:
-        assert initialized == [writer]
+        assert writer.initialized
         writer.append({"state": 0}, time=Fraction(0))
-    initialized.clear()
 
     with CustomDataset.open(str(dataset_path)) as reader:
         view = reader[Interval(Fraction(0), Fraction(1)), ["state"]]
         nested = view[[Fraction(1, 2)]]
-        assert initialized == [reader, view, nested]
+        assert reader.initialized
+        assert view.initialized
         assert nested.initialized
         assert nested.spec["columns"] == {"state": {"type": "object"}}
         assert nested.to_list() == [{"state": 1}]

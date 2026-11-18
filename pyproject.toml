@@ -44,9 +44,11 @@ local_scheme = "no-local-version"
 [tool.pytest.ini_options]
 minversion = "6"
 testpaths = ["packages"]
+pythonpath = ["packages"]
+consider_namespace_packages = true
 # NOTE pytest-cov should not be enabled by default as it conflicts with debugging
 # NOTE add --log-cli-level=WARNING --capture=tee-sys to see stdout
-addopts = "--import-mode=prepend -ra"
+addopts = "--import-mode=importlib -ra"
 
 [tool.ruff]
 line-length = 80
