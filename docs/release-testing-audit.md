@@ -97,6 +97,53 @@ percentage target. Ordinary coverage does not measure the compiled Cython
 bodies or native C++; those have their own behavior tests. Untested utility
 branches alone are not a reason to add cases that merely reproduce code.
 
+## v1a0 focused follow-up — 19 November 2026
+
+Keep the milestone lanes separate. **Orin P0 is native `mpds-core` H.264
+NVENC correctness**; **local P0 is `mpds-python` CPU decoding correctness
+and v0 functionality/performance parity**. A Python wrapper test is not a
+replacement for the core-owned hardware codec test.
+
+- **Orin:** H.264 V4L2 B=0 CFR and nonzero-origin VFR Dataset MP4
+  round-trips pass on Jetson Linux R36.5.0. Native codec timestamp
+  reconstruction now discovers compatible GStreamer timestampers by caps,
+  not H.264 or NVIDIA names. A 20-frame H.264 B=2 round-trip and a
+  20-frame H.265 B=2 codec round-trip pass with the matching timestampers.
+  An 18-frame H.264 B=2 stream still loses the last frame at upstream EOS,
+  and VFR+B-frame DTS precision remains unresolved. These are **not**
+  part of the validated B=0 v1a0 path. See the
+  [core Orin R36.5 report](../../mpds-core/docs/_internal/reports/jetson-orin-r36-timestamp-eos-2026-11-19.md).
+- **AV1 (additional check):** Orin native MPDS encoding retained all 18
+  exact nonzero-origin VFR PTS; FFmpeg independently decoded all 18
+  frames with the expected ordered pixel markers. Local core AV1
+  Dataset VFR timing passes with the optional bundled `dav1ddec`
+  plugin. No AV1 timestamper was used or required in these tests.
+- **Local Python decoding:** The current bindings and rebuilt core
+  passed V1/V2 H.264 compatibility fixtures (24 frames and 11 data
+  samples each), including exact timestamps, frame identity, reversed
+  access and reopened sessions, plus six AV1 VFR samples.
+- **Full source test lane:** The latest run passed **134 tests**;
+  one pandas-dependent test could not import pandas because
+  `python-dateutil` is missing from the active test environment.
+  An independent rerun with the existing `python-dateutil` package
+  temporarily available from the core SDK passed **135/135 tests**.
+  The Python test environment itself still needs to declare/provision
+  its missing dependency before a self-contained green lane is claimed.
+- **CPU parity:** The measured v0 baseline is PyPI `mpds==0.3.1a1`.
+  The previous matched CPU run recorded 205.757 ms versus 208.869 ms
+  for fully materialized episode reads, but 5.558 versus 4.724 ms for
+  fresh materialized point reads and 3.978 versus 3.324 ms for
+  one-frame CPU encoding (candidate versus v0). Thus **all CPU
+  performance parity is not yet established**; the optional comparison
+  during this hardware/AV1 investigation is not a new benchmark.
+
+The broader release gates below remain separate from these focused
+runtime results. In particular, unresolved source typing, index
+generality, wheel/platform CI and dependency provenance must be
+completed or explicitly scoped out of the v1a0 support claim before
+publishing. AV1 encode and NVIDIA B-frame enhancements do not expand
+the P0 milestone automatically.
+
 ## Open release gates
 
 | Priority / owner | Finding | Required acceptance |

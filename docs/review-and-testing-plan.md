@@ -1,5 +1,9 @@
 # Quick review and cleanup plan
 
+- audit and propose fix for nonstandard, reinventing the wheel, and unmaintainable code/hacks - particularly the gstreamer impl in mpds-core.
+- cleanup init to export user facing classes ONLY. SEE TODOS/PACKAGES/MPDS/__INIT__.PY!!!!
+- formulate a concrete, ORGANIZED testing plan with clear boundaries btwn mpds-core and mpds-python. (SEE TESTS UNDER TODOS/PACKAGES/ FOR WHAT IT SHOULD LOOK LIKE)
+
 ## Scope and completed cleanup
 
 The only behavior change in this review is the root namespace cleanup.
