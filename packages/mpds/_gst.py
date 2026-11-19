@@ -16,8 +16,9 @@ def _load_runtime(package_paths: Iterable[str]) -> None:
             continue
         runtime = json.loads(manifest.read_text())
         library_dir = manifest.parent
-        library = library_dir / runtime["library"]
         if os.name == "nt":
             _dll_directories.append(os.add_dll_directory(str(library_dir)))
-        _libraries.append(ctypes.CDLL(str(library), mode=getattr(ctypes, "RTLD_GLOBAL", 0)))
+        for name in runtime.get("libraries", [runtime["library"]]):
+            _libraries.append(ctypes.CDLL(str(library_dir / name),
+                                          mode=getattr(ctypes, "RTLD_GLOBAL", 0)))
         return

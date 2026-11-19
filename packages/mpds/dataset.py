@@ -324,10 +324,27 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             return self._read_range_native(selection)
         return self._read_discrete(coords, columns)
 
+    def _read_point_native(self, coord: Coord,
+                           columns: Sequence[Key] | None) -> list[DatasetSample[Coord, Key, Value]]:
+        native: cython.pointer[core.Dataset] = _native_dataset(self)
+        timestamp: core.Fraction = _fraction(Fraction(coord))
+        selected: optional[vector[string]] = optional[vector[string]]()
+        if columns is not None:
+            selected = optional[vector[string]](cython.cast(vector[string], columns))
+        row: core.Row
+        with cython.nogil:
+            row = native.read(timestamp, selected, core.Exact).get()
+        result = []
+        python_coord = _python_fraction(timestamp)
+        name: string
+        for name in core.row_keys(row):
+            result.append(DatasetSample(python_coord, name, core.to_python_value(row.at(name))))
+        return result
+
     def _read_discrete(self, coords: Sequence[Coord],
                        columns: Sequence[Key] | None) -> Iterator[DatasetSample[Coord, Key, Value]]:
         for coord in _ordered_coords(coords):
-            yield from self._read_range_native(Selection(Interval(coord, coord), columns))
+            yield from self._read_point_native(coord, columns)
 
     def _count_native(self, selection: Selection[Coord, Key] | None) -> dict[Key, int]:
         native: cython.pointer[core.Dataset] = _native_dataset(self)

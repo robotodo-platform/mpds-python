@@ -106,7 +106,7 @@ inline PyRef wrap_native(const void* value, const char* capsule_name,
 
 struct DLPackOwner {
     DLManagedTensorVersioned handle{};
-    std::shared_ptr<DLManagedTensorVersioned> source;
+    std::shared_ptr<void> source;
 };
 
 inline std::shared_ptr<const Tensor> adopt_dlpack(DLManagedTensorVersioned* handle) {
@@ -123,6 +123,41 @@ inline std::shared_ptr<const Tensor> adopt_dlpack(DLManagedTensorVersioned* hand
         delete static_cast<DLPackOwner*>(value->manager_ctx);
     };
     return Tensor::from_dlpack(&owner.release()->handle);
+}
+
+// Legacy producers (including NumPy 1.x) own the same DLTensor metadata,
+// but use a different managed-handle layout and deleter.
+inline std::shared_ptr<const Tensor> adopt_legacy_dlpack(DLManagedTensor* handle) {
+    auto source = std::shared_ptr<DLManagedTensor>(handle, [](auto* value) {
+        GIL gil;
+        if (value && value->deleter)
+            value->deleter(value);
+    });
+    auto owner = std::make_unique<DLPackOwner>();
+    owner->source = std::move(source);
+    owner->handle.version = {DLPACK_MAJOR_VERSION, DLPACK_MINOR_VERSION};
+    owner->handle.dl_tensor = handle->dl_tensor;
+    owner->handle.manager_ctx = owner.get();
+    owner->handle.deleter = [](DLManagedTensorVersioned* value) {
+        delete static_cast<DLPackOwner*>(value->manager_ctx);
+    };
+    return Tensor::from_dlpack(&owner.release()->handle);
+}
+
+inline DLManagedTensor* export_legacy_dlpack(const Tensor& tensor) {
+    struct Export {
+        DLManagedTensor handle{};
+        std::unique_ptr<DLManagedTensorVersioned, void (*)(DLManagedTensorVersioned*)> source;
+        explicit Export(DLManagedTensorVersioned* value)
+            : source(value, [](auto* p) { p->deleter(p); }) {}
+    };
+    auto owner = std::make_unique<Export>(tensor.to_dlpack());
+    owner->handle.dl_tensor = owner->source->dl_tensor;
+    owner->handle.manager_ctx = owner.get();
+    owner->handle.deleter = [](DLManagedTensor* value) {
+        delete static_cast<Export*>(value->manager_ctx);
+    };
+    return &owner.release()->handle;
 }
 
 inline std::vector<std::string> row_keys(const Row& row) {

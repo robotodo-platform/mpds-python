@@ -39,10 +39,15 @@ class DataType(IntEnum):
 @cython.exceptval(check=False)
 def _dlpack_capsule_destructor(capsule: object) -> cython.void:
     handle: cython.pointer[core.DLManagedTensorVersioned]
+    legacy: cython.pointer[core.DLManagedTensor]
     if PyCapsule_IsValid(capsule, "dltensor_versioned"):
         handle = cython.cast(cython.pointer[core.DLManagedTensorVersioned], PyCapsule_GetPointer(
             capsule, "dltensor_versioned"))
         handle.deleter(handle)
+    elif PyCapsule_IsValid(capsule, "dltensor"):
+        legacy = cython.cast(cython.pointer[core.DLManagedTensor], PyCapsule_GetPointer(
+            capsule, "dltensor"))
+        legacy.deleter(legacy)
 
 
 @cython.cclass
@@ -66,9 +71,23 @@ class Tensor:
             raise NotImplementedError("CUDA tensor import needs a stream-aware native bridge")
         if device_type != core.kDLCPU:
             raise ValueError("unsupported tensor device")
-        capsule = source.__dlpack__(max_version=(1, 0))
+        try:
+            capsule = source.__dlpack__(max_version=(1, 0))
+        except TypeError as error:
+            # Older producers predate max_version. Retry only a rejected
+            # keyword, preserving other producer errors and avoiding a copy.
+            if "unexpected keyword argument 'max_version'" not in str(error):
+                raise
+            capsule = source.__dlpack__()
+        if PyCapsule_IsValid(capsule, "dltensor"):
+            legacy = cython.cast(cython.pointer[core.DLManagedTensor], PyCapsule_GetPointer(
+                capsule, "dltensor"))
+            PyCapsule_SetName(capsule, "used_dltensor")
+            replacement = core.adopt_legacy_dlpack(legacy)
+            self._value = replacement
+            return
         if not PyCapsule_IsValid(capsule, "dltensor_versioned"):
-            raise TypeError("DLPack producer must support versioned capsules")
+            raise TypeError("DLPack producer returned an invalid capsule")
         handle = cython.cast(cython.pointer[core.DLManagedTensorVersioned], PyCapsule_GetPointer(
             capsule, "dltensor_versioned"))
         PyCapsule_SetName(capsule, "used_dltensor_versioned")
@@ -161,8 +180,6 @@ class Tensor:
         device: tuple
         self._require_initialized()
         device = self.__dlpack_device__()
-        if max_version is not None and tuple(max_version) < (1, 0):
-            raise BufferError("DLPack 1.0 is required")
         if copy is True:
             raise BufferError("DLPack copying is not supported")
         if dl_device is not None and tuple(dl_device) != device:
@@ -171,6 +188,13 @@ class Tensor:
             raise ValueError("a consumer stream requires CUDA synchronization")
         if device[0] == core.kDLCUDA:
             raise NotImplementedError("CUDA DLPack export needs a stream-aware native bridge")
+        if max_version is None or tuple(max_version) < (1, 0):
+            legacy = core.export_legacy_dlpack(self._value.get()[0])
+            try:
+                return PyCapsule_New(legacy, "dltensor", _dlpack_capsule_destructor)
+            except:
+                legacy.deleter(legacy)
+                raise
         handle = self._value.get().to_dlpack()
         try:
             return PyCapsule_New(handle, "dltensor_versioned", _dlpack_capsule_destructor)

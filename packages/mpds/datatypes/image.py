@@ -79,9 +79,9 @@ class Image:
 
     @property
     def shape(self) -> tuple[int, ...]:
-        if self.format == ImageFormat.GRAY8:
-            return (self.height, self.width)
-        return (self.height, self.width, 3)
+        if self.format == ImageFormat.RGB24:
+            return (self.height, self.width, 3)
+        return (self.height, self.width)
 
     @property
     def dtype(self) -> "np.dtype[Any]":

@@ -84,10 +84,66 @@ def test_dlpack_rejects_unsupported_copy_and_transfer():
     tensor = Tensor(np.arange(3, dtype=np.int32))
     with pytest.raises(BufferError):
         tensor.__dlpack__(copy=True)
-    with pytest.raises(BufferError):
-        tensor.__dlpack__(max_version=(0, 8))
+    assert tensor.__dlpack__(max_version=(0, 8)) is not None
     with pytest.raises(BufferError):
         tensor.__dlpack__(dl_device=(2, 0))
     with pytest.raises(ValueError):
         tensor.__dlpack__(stream=1)
     np.testing.assert_array_equal(np.from_dlpack(tensor), [0, 1, 2])
+
+
+def test_legacy_dlpack_producer_retains_strided_storage():
+    class LegacyProducer:
+        def __init__(self, array):
+            self.array = array
+
+        def __dlpack_device__(self):
+            return self.array.__dlpack_device__()
+
+        def __dlpack__(self, stream=None):
+            return self.array.__dlpack__(stream=stream)
+
+    array = np.arange(24, dtype=np.int16).reshape(4, 6)[:, ::2]
+    tensor = Tensor(LegacyProducer(array))
+    view = np.asarray(tensor)
+    assert np.shares_memory(view, array)
+    assert view.strides == array.strides
+    del tensor, array
+    gc.collect()
+    np.testing.assert_array_equal(view, np.arange(24, dtype=np.int16).reshape(4, 6)[:, ::2])
+
+
+def test_dlpack_producer_type_error_is_not_retried():
+    class BrokenProducer:
+        calls = 0
+
+        def __dlpack_device__(self):
+            return (1, 0)
+
+        def __dlpack__(self, **kwargs):
+            self.calls += 1
+            raise TypeError("producer failed")
+
+    producer = BrokenProducer()
+    with pytest.raises(TypeError, match="producer failed"):
+        Tensor(producer)
+    assert producer.calls == 1
+
+
+def test_legacy_dlpack_consumer_retains_owner():
+    class LegacyExport:
+        def __init__(self, tensor):
+            self.tensor = tensor
+
+        def __dlpack__(self):
+            return self.tensor.__dlpack__()
+
+        def __dlpack_device__(self):
+            return self.tensor.__dlpack_device__()
+
+    tensor = Tensor(np.arange(10, dtype=np.float32))
+    view = np.from_dlpack(LegacyExport(tensor))
+    assert np.shares_memory(view, np.asarray(tensor))
+    del tensor
+    gc.collect()
+    np.testing.assert_array_equal(view, np.arange(10, dtype=np.float32))

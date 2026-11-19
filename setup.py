@@ -48,6 +48,20 @@ def native_extension(name, source, extra_sources=()):
 
 
 class BuildExt(build_ext):
+    def build_extensions(self):
+        if os.name != "nt":
+            # Python SDKs can inject their own library directory into LDSHARED.
+            # The wheel must resolve its bundled core through the relative
+            # paths above, even on a machine with that build SDK installed.
+            build_rpath = f"-Wl,-rpath,{library_dir}"
+            for name in ("linker_so", "linker_so_cxx"):
+                command = getattr(self.compiler, name, None)
+                if command is not None:
+                    setattr(self.compiler, name, [
+                        argument for argument in command if argument != build_rpath
+                    ])
+        super().build_extensions()
+
     def run(self):
         super().run()
         if not native_library.is_file():

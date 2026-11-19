@@ -33,6 +33,9 @@ cdef extern from "dlpack/dlpack.h":
         int64_t* strides
         uint64_t byte_offset
 
+    ctypedef struct DLManagedTensor:
+        void (*deleter)(DLManagedTensor*)
+
     ctypedef struct DLManagedTensorVersioned:
         void (*deleter)(DLManagedTensorVersioned*)
 
@@ -288,6 +291,8 @@ cdef extern from "mpds/codecs/common.hpp" namespace "mpds::codecs":
         optional[Fraction] duration
 
 cdef extern from "_bindings/python.hpp" namespace "mpds::python":
+    DLManagedTensor* export_legacy_dlpack(const Tensor&) except +
+    shared_ptr[const Tensor] adopt_legacy_dlpack(DLManagedTensor*) except +
     shared_ptr[const Tensor] adopt_dlpack(DLManagedTensorVersioned*) except +
     vector[string] row_keys(const Row&) except +
     optional[DataType] column_type(const DatasetSpec&, const string&) except +
