@@ -136,6 +136,23 @@ replacement for the core-owned hardware codec test.
   one-frame CPU encoding (candidate versus v0). Thus **all CPU
   performance parity is not yet established**; the optional comparison
   during this hardware/AV1 investigation is not a new benchmark.
+- **CPU decoding optimization, subsequent Release retest:** Restored
+  pre-conversion preroll filtering and parallel independent video-column
+  reads in `mpds-core`. On the same three-camera episode, fully
+  materialized fresh AV1 point reads now take **2.62 ms** versus
+  **4.54 ms** for v0 and **5.33 ms** for the prior candidate. The
+  equivalent H.264 episode takes **2.60 ms** versus **10.81 ms**
+  for v0. Full-episode AV1 is **193.2 ms** versus **204.6 ms** for v0;
+  H.264 is **207.4 ms** versus **265.2 ms**. All comparisons used
+  controlled one-thread-per-decoder settings. The new three-camera
+  reads use approximately **2.2 CPU cores**; this is not a global
+  decoder CPU limit. Python tests passed **135/135**, and **72/72**
+  selected RGB images matched the preceding native build byte-for-byte.
+  One existing native-image encoder timing test still fails with the
+  unchanged old and new native libraries in the tested environment;
+  do not count it as passing. CPU decode performance parity for this
+  episode is now achieved, but CPU encoding and release packaging
+  gates remain separate.
 
 The broader release gates below remain separate from these focused
 runtime results. In particular, unresolved source typing, index
