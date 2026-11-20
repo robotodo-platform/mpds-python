@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Warmed CPU-only encode benchmark with independent file validation."""
 import argparse
 import ctypes

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Warmed Orin NVENC dataset benchmark; no published-v0 hardware comparison."""
 import argparse
 from fractions import Fraction

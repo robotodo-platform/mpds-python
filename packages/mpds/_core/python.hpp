@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #pragma once
 
 #include "mpds/dataset.hpp"
@@ -9,10 +10,8 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <optional>
 #include <utility>
 #include <variant>
-#include <vector>
 
 namespace mpds::python {
 
@@ -95,6 +94,29 @@ inline PyRef call(PyObject* instance, const char* method, PyObject* argument = n
     return result;
 }
 
+template <typename T>
+PyObject* owned_capsule(const T& value, const char* name) {
+    auto owner = std::make_unique<T>(value);
+    auto capsule = PyCapsule_New(owner.get(), name, [](PyObject* capsule) {
+        delete static_cast<T*>(PyCapsule_GetPointer(capsule, PyCapsule_GetName(capsule)));
+    });
+    if (capsule)
+        owner.release();
+    return capsule;
+}
+
+inline PyObject* tensor_capsule(const std::shared_ptr<const Tensor>& value) {
+    return owned_capsule(value, "mpds.Tensor");
+}
+
+inline PyObject* image_capsule(const std::shared_ptr<const Image>& value) {
+    return owned_capsule(value, "mpds.Image");
+}
+
+inline PyObject* registry_capsule(const std::shared_ptr<DatasetCodecRegistry>& value) {
+    return owned_capsule(value, "mpds.DatasetCodecRegistry");
+}
+
 inline PyRef wrap_native(const void* value, const char* capsule_name,
                          const char* module, const char* wrapper) {
     PyRef capsule(PyCapsule_New(const_cast<void*>(value), capsule_name, nullptr));
@@ -102,81 +124,6 @@ inline PyRef wrap_native(const void* value, const char* capsule_name,
         python_error(capsule_name);
     PyRef cls = module_type(module, wrapper);
     return call(cls.get(), "_from_native_capsule", capsule.get());
-}
-
-struct DLPackOwner {
-    DLManagedTensorVersioned handle{};
-    std::shared_ptr<void> source;
-};
-
-inline std::shared_ptr<const Tensor> adopt_dlpack(DLManagedTensorVersioned* handle) {
-    auto source = std::shared_ptr<DLManagedTensorVersioned>(handle, [](auto* value) {
-        GIL gil;
-        if (value && value->deleter)
-            value->deleter(value);
-    });
-    auto owner = std::make_unique<DLPackOwner>();
-    owner->source = std::move(source);
-    owner->handle = *handle;
-    owner->handle.manager_ctx = owner.get();
-    owner->handle.deleter = [](DLManagedTensorVersioned* value) {
-        delete static_cast<DLPackOwner*>(value->manager_ctx);
-    };
-    return Tensor::from_dlpack(&owner.release()->handle);
-}
-
-// Legacy producers (including NumPy 1.x) own the same DLTensor metadata,
-// but use a different managed-handle layout and deleter.
-inline std::shared_ptr<const Tensor> adopt_legacy_dlpack(DLManagedTensor* handle) {
-    auto source = std::shared_ptr<DLManagedTensor>(handle, [](auto* value) {
-        GIL gil;
-        if (value && value->deleter)
-            value->deleter(value);
-    });
-    auto owner = std::make_unique<DLPackOwner>();
-    owner->source = std::move(source);
-    owner->handle.version = {DLPACK_MAJOR_VERSION, DLPACK_MINOR_VERSION};
-    owner->handle.dl_tensor = handle->dl_tensor;
-    owner->handle.manager_ctx = owner.get();
-    owner->handle.deleter = [](DLManagedTensorVersioned* value) {
-        delete static_cast<DLPackOwner*>(value->manager_ctx);
-    };
-    return Tensor::from_dlpack(&owner.release()->handle);
-}
-
-inline DLManagedTensor* export_legacy_dlpack(const Tensor& tensor) {
-    struct Export {
-        DLManagedTensor handle{};
-        std::unique_ptr<DLManagedTensorVersioned, void (*)(DLManagedTensorVersioned*)> source;
-        explicit Export(DLManagedTensorVersioned* value)
-            : source(value, [](auto* p) { p->deleter(p); }) {}
-    };
-    auto owner = std::make_unique<Export>(tensor.to_dlpack());
-    owner->handle.dl_tensor = owner->source->dl_tensor;
-    owner->handle.manager_ctx = owner.get();
-    owner->handle.deleter = [](DLManagedTensor* value) {
-        delete static_cast<Export*>(value->manager_ctx);
-    };
-    return &owner.release()->handle;
-}
-
-inline std::vector<std::string> row_keys(const Row& row) {
-    std::vector<std::string> names;
-    names.reserve(row.size());
-    for (const auto& [name, value] : row)
-        names.push_back(name);
-    return names;
-}
-
-inline std::optional<DataType> column_type(const DatasetSpec& spec,
-                                           const std::string& column) {
-    const auto* v2 = std::get_if<DatasetSpecV2>(&spec.data);
-    if (!v2)
-        return std::nullopt;
-    const auto found = v2->columns.find(column);
-    if (found == v2->columns.end())
-        return std::nullopt;
-    return std::visit([](const auto& value) { return value.type; }, found->second);
 }
 
 inline Value python_value(PyObject* value) {

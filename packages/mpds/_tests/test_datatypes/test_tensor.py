@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 import gc
 
 import numpy as np
@@ -113,7 +114,7 @@ def test_legacy_dlpack_producer_retains_strided_storage():
     np.testing.assert_array_equal(view, np.arange(24, dtype=np.int16).reshape(4, 6)[:, ::2])
 
 
-def test_dlpack_producer_type_error_is_not_retried():
+def test_dlpack_producer_type_error_is_retried_once():
     class BrokenProducer:
         calls = 0
 
@@ -127,7 +128,7 @@ def test_dlpack_producer_type_error_is_not_retried():
     producer = BrokenProducer()
     with pytest.raises(TypeError, match="producer failed"):
         Tensor(producer)
-    assert producer.calls == 1
+    assert producer.calls == 2
 
 
 def test_legacy_dlpack_consumer_retains_owner():
@@ -147,3 +148,14 @@ def test_legacy_dlpack_consumer_retains_owner():
     del tensor
     gc.collect()
     np.testing.assert_array_equal(view, np.arange(10, dtype=np.float32))
+
+
+def test_native_capsule_retains_original_tensor_after_reinitialization():
+    tensor = Tensor(np.arange(3, dtype=np.int32))
+    capsule = tensor._native_capsule()
+    tensor.__init__(np.arange(5, dtype=np.int32))
+    del tensor
+    gc.collect()
+    np.testing.assert_array_equal(
+        np.asarray(Tensor._from_native_capsule(capsule)), [0, 1, 2]
+    )

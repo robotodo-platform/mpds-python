@@ -10,8 +10,9 @@ covered below.
 
 Editable installs (`pip install -e .`) and explicit `build_ext --inplace` builds
 place compiled extensions beside the Python/Cython sources. On Linux these are
-`packages/mpds/{dataset,datatypes,device}.cpython-*.so` and
-`packages/mpds/codecs/_native.cpython-*.so`. The custom `BuildExt` in `setup.py`
+`packages/mpds/{dataset,device}.cpython-*.so`,
+`packages/mpds/datatypes/{image,tensor}.cpython-*.so` and
+`packages/mpds/codecs/common.cpython-*.so`. The custom `BuildExt` in `setup.py`
 also copies `libmpds_core.so` into `packages/mpds/` so the extensions can resolve
 their native dependency. macOS uses extension `.so` files and
 `libmpds_core.dylib`; Windows uses `.pyd` extensions and `mpds_core.dll` (also
@@ -60,3 +61,14 @@ wheel in a fresh environment and check imports outside the checkout without
 libraries; an import satisfied by editable source-tree binaries does not verify
 the distribution.
 
+
+## Optional runtime providers
+
+Before importing compiled extensions, MPDS activates providers registered in
+`mpds.runtime.v1`. The companion registers `gstreamer = mpds_gst:load` and
+owns `mpds_gst/lib`, including for editable installs. Providers must not import
+MPDS from their activation hook and must make repeated activation harmless.
+With no provider installed, normal system-library resolution applies.
+
+Native runtimes cannot be safely switched after loading; restart Python after
+upgrading or repairing the runtime.

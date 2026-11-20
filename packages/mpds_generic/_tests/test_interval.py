@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Coordinate interval selection behavior."""
 
 from fractions import Fraction

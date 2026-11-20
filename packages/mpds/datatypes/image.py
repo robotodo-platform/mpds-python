@@ -1,21 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
 # cython: language_level=3, cpp_locals=True, c_string_type=unicode, c_string_encoding=utf8
 
-from enum import IntEnum
 from typing import Any, TYPE_CHECKING
 
+import enum
+
 import cython
+import cython.cimports.mpds._core.datatypes.image as core_image
 import numpy
 import numpy.typing
 
 from cython.cimports.cpython.pycapsule import (
-    PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule_New, PyCapsule_SetName,
+    PyCapsule_GetPointer,
 )
 from cython.cimports.libcpp.memory import shared_ptr, make_shared
-from cython.cimports.mpds import _core
-from cython.cimports.mpds.datatypes.tensor import Tensor
+import cython.cimports.mpds._core.datatypes.tensor as core_tensor
+from mpds.datatypes.tensor import Tensor
 
 from mpds._utils.imports import check_imports
-from mpds.options import set_options
 from mpds.viewers.image import ImageViewer
 from mpds_generic.display import ViewableMixin
 
@@ -23,19 +25,25 @@ if TYPE_CHECKING:
     from PIL.Image import Image as PILImage
 
 
-class ImageFormat(IntEnum):
-    GRAY8 = _core.Gray
-    RGB24 = _core.Rgb
-    YUV420P = _core.Yuv
-    NV12 = _core.Nv12
+class ImageFormat(enum.IntEnum):
+    GRAY8 = cython.cast(cython.int, core_image.ImageFormat_GRAY8)
+    RGB24 = cython.cast(cython.int, core_image.ImageFormat_RGB24)
+    YUV420P = cython.cast(cython.int, core_image.ImageFormat_YUV420P)
+    NV12 = cython.cast(cython.int, core_image.ImageFormat_NV12)
     L = GRAY8
     RGB = RGB24
 
 
 @cython.cclass
 class Image:
+    _value: shared_ptr[core_image.ConstImage]
+
+    def _native_capsule(self):
+        self._require_initialized()
+        return core_image.image_capsule(self._value)
+
     def __cinit__(self):
-        self._value = shared_ptr[_core.ConstImage]()
+        self._value = shared_ptr[core_image.ConstImage]()
 
     def __init__(self) -> None:
         if type(self) is Image:
@@ -47,16 +55,20 @@ class Image:
             raise RuntimeError("Image is not initialized")
 
     @staticmethod
-    def cast(source: object) -> Image:
+    def cast(source: object) -> "Image":
         if isinstance(source, Image):
             cython.cast(Image, source)._require_initialized()
             return source
-        tensor: Tensor = Tensor.cast(source)
-        return Image._from_cpp(_core.Image.cast(tensor._value))
+        native_tensor: shared_ptr[core_tensor.ConstTensor] = (
+            core_tensor.tensor_from_capsule(
+                Tensor.cast(source)._native_capsule()
+            )
+        )
+        return Image._from_cpp(core_image.Image.cast(native_tensor))
 
     @staticmethod
     @cython.cfunc
-    def _from_cpp(source: shared_ptr[_core.ConstImage]) -> Image:
+    def _from_cpp(source: shared_ptr[core_image.ConstImage]) -> "Image":
         image: Image = Image.__new__(Image)
         image._value = source
         return image
@@ -64,7 +76,11 @@ class Image:
     @staticmethod
     def _from_native_capsule(capsule):
         ptr: cython.p_void = PyCapsule_GetPointer(capsule, "mpds.Image")
-        return Image._from_cpp(cython.cast(cython.pointer[shared_ptr[_core.ConstImage]], ptr)[0])
+        return Image._from_cpp(
+            cython.cast(cython.pointer[shared_ptr[core_image.ConstImage]], ptr)[
+                0
+            ]
+        )
 
     @property
     def width(self) -> int:
@@ -77,9 +93,10 @@ class Image:
         return self._value.get().height()
 
     @property
+    @cython.annotation_typing(False)
     def format(self) -> ImageFormat:
         self._require_initialized()
-        return ImageFormat(self._value.get().format())
+        return ImageFormat(cython.cast(cython.int, self._value.get().format()))
 
     @property
     def shape(self) -> tuple[int, ...]:
@@ -114,29 +131,43 @@ class Image:
         return PIL.Image.fromarray(numpy.asarray(self), mode=mode)
 
     def _repr_html_(self) -> str:
-        return ViewableMixin._repr_html_(
-            self, display_details=set_options.current().get("display_details", False)
-        )
+        return ViewableMixin._repr_html_(self)
 
     def tensor(self) -> Tensor:
         self._require_initialized()
-        return Tensor._from_cpp(self._value.get().tensor())
+        return Tensor._from_native_capsule(
+            core_tensor.tensor_capsule(self._value.get().tensor())
+        )
 
-    def __array__(self, dtype: numpy.typing.DTypeLike | None = None, copy: bool | None = None) -> numpy.typing.NDArray[Any]:
+    def __array__(
+        self,
+        dtype: numpy.typing.DTypeLike | None = None,
+        copy: bool | None = None,
+    ) -> numpy.typing.NDArray[Any]:
         return self.tensor().__array__(dtype=dtype, copy=copy)
 
 
 @cython.cclass
 class TensorImage(Image):
-    def __init__(self, source: object, format: ImageFormat | None = None) -> None:
-        tensor: Tensor = Tensor.cast(source)
+    @cython.annotation_typing(False)
+    @cython.locals(
+        native_tensor=shared_ptr[core_tensor.ConstTensor],
+        selected_format=cython.int,
+    )
+    def __init__(
+        self, source: object, format: ImageFormat | None = None
+    ) -> None:
+        native_tensor: shared_ptr[core_tensor.ConstTensor] = (
+            core_tensor.tensor_from_capsule(
+                Tensor.cast(source)._native_capsule()
+            )
+        )
         selected_format: cython.int
         if format is None:
-            self._value = make_shared[_core.TensorImage](tensor._value)
+            self._value = make_shared[core_image.TensorImage](native_tensor)
         else:
             selected_format = int(ImageFormat(format))
-            self._value = make_shared[_core.TensorImage](
-                tensor._value, cython.cast(_core.ImageFormat, selected_format)
+            self._value = make_shared[core_image.TensorImage](
+                native_tensor,
+                cython.cast(core_image.ImageFormat, selected_format),
             )
-
-

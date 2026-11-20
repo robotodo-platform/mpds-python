@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Serial CPU encoder comparison with warmups and alternating package order."""
 import argparse
 import json

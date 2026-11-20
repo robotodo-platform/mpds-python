@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 import os
 from pathlib import Path
 import shutil
@@ -10,8 +11,14 @@ from setuptools.command.build_ext import build_ext
 
 include_subdir = Path("Library/include" if os.name == "nt" else "include")
 prefixes = [sys.prefix]
-prefix = next((Path(path) for path in prefixes
-               if path and (Path(path) / include_subdir / "mpds/dataset.hpp").is_file()), None)
+prefix = next(
+    (
+        Path(path)
+        for path in prefixes
+        if path and (Path(path) / include_subdir / "mpds/dataset.hpp").is_file()
+    ),
+    None,
+)
 if prefix is None:
     raise RuntimeError("Build mpds in an environment containing mpds-core")
 
@@ -22,24 +29,35 @@ if os.name == "nt":
     compile_args = ["/std:c++20"]
 else:
     library_dir = prefix / "lib"
-    native_library = library_dir / ("libmpds_core.dylib" if sys.platform == "darwin" else "libmpds_core.so")
+    native_library = library_dir / (
+        "libmpds_core.dylib" if sys.platform == "darwin" else "libmpds_core.so"
+    )
     compile_args = ["-std=c++20"]
 
 
 def native_extension(name, source, extra_sources=()):
     nested = name.count(".") > 1
     relative = f"{origin}/.." if nested else origin
-    link_args = [] if os.name == "nt" else [
-        f"-Wl,-rpath,{relative}", f"-Wl,-rpath,{relative}/lib"
-    ]
+    link_args = (
+        []
+        if os.name == "nt"
+        else [f"-Wl,-rpath,{relative}", f"-Wl,-rpath,{relative}/lib"]
+    )
     return Extension(
         name,
         sources=[str(source), *extra_sources],
-        depends=["packages/mpds/_bindings/python.hpp"] + (
-            ["packages/mpds/codecs/data_python/adapter.hpp"] if extra_sources else []
+        depends=["packages/mpds/_core/python.hpp"]
+        + (
+            ["packages/mpds/codecs/data_python/adapter.hpp"]
+            if extra_sources
+            else []
         ),
         language="c++",
-        include_dirs=[str(prefix / include_subdir), "packages/mpds", "packages/mpds/codecs"],
+        include_dirs=[
+            str(prefix / include_subdir),
+            "packages/mpds",
+            "packages/mpds/codecs",
+        ],
         library_dirs=[str(library_dir)],
         libraries=["mpds_core"],
         extra_compile_args=compile_args,
@@ -57,9 +75,15 @@ class BuildExt(build_ext):
             for name in ("linker_so", "linker_so_cxx"):
                 command = getattr(self.compiler, name, None)
                 if command is not None:
-                    setattr(self.compiler, name, [
-                        argument for argument in command if argument != build_rpath
-                    ])
+                    setattr(
+                        self.compiler,
+                        name,
+                        [
+                            argument
+                            for argument in command
+                            if argument != build_rpath
+                        ],
+                    )
         super().build_extensions()
 
     def run(self):
@@ -68,7 +92,13 @@ class BuildExt(build_ext):
             raise FileNotFoundError(native_library)
         destinations = {
             Path(self.get_ext_fullpath(name)).parent
-            for name in ("mpds.datatypes.image", "mpds.datatypes.tensor", "mpds.device", "mpds.dataset", "mpds.codecs._native")
+            for name in (
+                "mpds.datatypes.image",
+                "mpds.datatypes.tensor",
+                "mpds.device",
+                "mpds.dataset",
+                "mpds.codecs.common",
+            )
         }
         if os.name != "nt":
             destinations = {Path(self.get_ext_fullpath("mpds.dataset")).parent}
@@ -82,13 +112,17 @@ setup(
     options={"egg_info": {"egg_base": "build"}},
     ext_modules=cythonize(
         [
-            native_extension("mpds.device", "packages/mpds/device.pyx"),
-            native_extension("mpds.datatypes.tensor", "packages/mpds/datatypes/tensor.py"),
-            native_extension("mpds.datatypes.image", "packages/mpds/datatypes/image.py"),
+            native_extension("mpds.device", "packages/mpds/device.py"),
+            native_extension(
+                "mpds.datatypes.tensor", "packages/mpds/datatypes/tensor.py"
+            ),
+            native_extension(
+                "mpds.datatypes.image", "packages/mpds/datatypes/image.py"
+            ),
             native_extension("mpds.dataset", "packages/mpds/dataset.py"),
             native_extension(
-                "mpds.codecs._native",
-                "packages/mpds/codecs/_native.pyx",
+                "mpds.codecs.common",
+                "packages/mpds/codecs/common.py",
                 ["packages/mpds/codecs/data_python/adapter.cpp"],
             ),
         ],

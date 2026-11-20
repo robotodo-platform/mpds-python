@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Python argument and lifetime safety, owned by the binding."""
 
 import asyncio
@@ -12,8 +13,8 @@ from mpds import (
     Dataset,
     OpenOptions,
 )
-from mpds.codecs import DatasetCodecRegistry
-from mpds.codecs.data_json import JsonDecoder, JsonEncoder
+from mpds.codecs.common import DatasetCodecRegistry
+from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
 
 
 def test_sync_codec_flush_from_running_event_loop(tmp_path):

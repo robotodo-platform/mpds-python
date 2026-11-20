@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from mpds_generic.primitives.interval import Interval
 
 

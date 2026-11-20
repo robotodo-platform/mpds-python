@@ -11,7 +11,7 @@ or `DatasetView` class.
 The generic module defines the `DatasetSpec` TypedDict for V2 schemas, also
 exported from `mpds`. Schemas are ordinary dictionaries; versions are strings.
 The legacy `todos/` sources remain archived references.
-`mpds.codecs` owns codec records, the registry and Python codec implementations.
+`mpds.codecs.common` defines codec records, the registry and Python codec base classes.
 All three use `mpds-core` as the native engine.
 The Python Dataset supports image tracks, JSON object columns (using Python's
 `json`), and NumPy array columns (using `numpy.save`/`numpy.load`).
@@ -54,8 +54,10 @@ python -m pip install -e . ../mpds-python-gst
 ```
 
 The companion runtime stages its libraries during the pip build. Editable
-bindings discover the companion's `mpds/lib` directory and load GStreamer
+bindings discover its `mpds.runtime.v1` entry point and activate `mpds_gst`
 before loading the native extensions, without `GST_*` environment overrides.
+The companion owns its libraries under `mpds_gst/lib`; it no longer extends
+the `mpds` package.
 
 The build compiles the native extension in an isolated Python build environment
 and runs tests against the installed `mpds` package. Build files stay under
@@ -135,7 +137,7 @@ Python array representations to native Tensor storage, retains plugin-owned
 objects, and wraps results.
 
 Registrations live with their codec modules: `register_codecs(registry)` in
-`mpds.codecs.data_json` and `mpds.codecs.data_numpy`. Core's native codec modules
+`mpds.codecs.data_json.codec` and `mpds.codecs.data_numpy.codec`. Core's native codec modules
 own their corresponding native registrations. `_bindings/python.hpp` contains the
 CPython ownership and DLPack glue required by the bindings; `codecs/data_python`
 contains the Python codec adapter.
@@ -150,7 +152,7 @@ Image and Tensor presentation is available from `mpds.datatypes.image` and
 `mpds.datatypes.tensor`. Repr shows
 metadata only; Tensor repr does not read or print values. `tensor.show()` returns
 a metadata-only viewer. Notebook representations retain the summary/details
-wrapper; `mpds.options.mp_set_options(display_details=True)` expands it. `image.show()` displays the image in notebooks;
+wrapper. `image.show()` displays the image in notebooks;
 `image.to_pil()` converts it for Pillow. Image encoding uses the optional
 `display` extra (`pip install 'mpds[display]'`). Tensor shape and dtype metadata
 are provided by the native Tensor contract without materializing its data.

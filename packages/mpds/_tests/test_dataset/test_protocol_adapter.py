@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Python-facing DatasetProtocol selection and native Fraction conversions."""
 
 from fractions import Fraction

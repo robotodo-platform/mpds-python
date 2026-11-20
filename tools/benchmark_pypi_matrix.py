@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run warmed, alternating PyPI/candidate benchmarks serially."""
 import argparse
 import json

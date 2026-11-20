@@ -1,18 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
 """MPDS Python API backed by mpds-core."""
 
-from pkgutil import extend_path as _extend_path
 
-from ._gst import _load_runtime
+def _load_runtimes() -> None:
+    from importlib.metadata import entry_points
 
-__path__ = _extend_path(__path__, __name__)
-_load_runtime(__path__)
+    for provider in entry_points(group="mpds.runtime.v1"):
+        provider.load()()
 
-from .dataset import (
-    ColumnCreateOptions, ColumnOpenOptions, CreateOptions, Dataset,
-    DatasetSpec, OpenOptions,
+
+_load_runtimes()
+
+
+from mpds.dataset import (
+    ColumnCreateOptions,
+    ColumnOpenOptions,
+    CreateOptions,
+    Dataset,
+    DatasetSpec,
+    OpenOptions,
 )
 
+from mpds.datatypes.image import Image
+from mpds.datatypes.tensor import Tensor
+
 __all__ = [
-    "Dataset", "DatasetSpec", "CreateOptions", "OpenOptions",
-    "ColumnCreateOptions", "ColumnOpenOptions",
+    "Dataset",
+    "Image",
+    "Tensor",
+    "DatasetSpec",
+    "CreateOptions",
+    "OpenOptions",
+    "ColumnCreateOptions",
+    "ColumnOpenOptions",
 ]

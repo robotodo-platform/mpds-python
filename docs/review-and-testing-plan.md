@@ -13,7 +13,7 @@ narrow root API in `todos/packages/mpds/__init__.py`.
 
 Import images from `mpds.datatypes.image`, tensors from `mpds.datatypes.tensor`,
 and devices from `mpds.device`,
-codec extension contracts from `mpds.codecs`, and generic sample/selection types
+codec extension contracts from `mpds.codecs.common`, and generic sample/selection types
 from `mpds_generic.dataset.protocol`. These classes remain available; their
 implementations and typing were not removed. Existing tests use these module
 boundaries. Runtime initialization is unchanged in this small cleanup.
@@ -74,9 +74,8 @@ parameter declarations alone do not express the complete Python contract.
 
 | Files | Keep this responsibility | Required cleanup |
 | --- | --- | --- |
-| `_core.pxd` | Private declarations matching actual C++ headers. | Audit signatures and ownership against core; no Python behavior or fabricated native APIs. |
-| `datatypes/{image,tensor}.pxd`, `device.pxd`, `codecs/_native.pxd` | Shared Cython layouts and internal cross-module access. | Keep synchronized with implementations. Do not present them as Python typing or automatically promise a public Cython SDK. |
-| `datatypes/{image,tensor}.py` (pure Cython mode), `device.pyx`, `codecs/_native.pyx` | Native ownership, ABI calls, and Python/native conversion. | Type all public constructors, properties, functions, return values, and nullable arguments. Keep those annotations in the implementation; do not duplicate signatures in stubs. Keep private fields/capsules private. |
+| `_core/**/*.pxd` | Private declarations matching actual C++ headers. | Audit signatures and ownership against core; no Python behavior or fabricated native APIs. |
+| `datatypes/{image,tensor}.py` (pure Cython mode), `device.py`, `codecs/common.py` | Native ownership, ABI calls, and Python/native conversion. | Type all public constructors, properties, functions, return values, and nullable arguments. Keep those annotations in the implementation; do not duplicate signatures in stubs. Keep private fields/capsules private. |
 | `dataset.py` | Existing pure-Python-mode Cython adapter and normal initializer path. | Retain this pattern; do not rename it to `.pyx` or add another facade merely for uniformity. Preserve its annotated public generic API without a parallel interface file. |
 | `codecs/*.py`, `mpds_generic/**/*.py`, proposed viewers | Python behavior and presentation. | Annotate public signatures and containers in source; use standard NumPy typing. Do not create a second maintained typing interface. |
 

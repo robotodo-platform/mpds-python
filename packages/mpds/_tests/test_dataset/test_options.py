@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Native option and result conversion; core owns Dataset algorithms."""
 
 from fractions import Fraction
@@ -11,10 +12,10 @@ from mpds import (
     Dataset,
     OpenOptions,
 )
-from mpds.codecs import DatasetCodecRegistry
+from mpds.codecs.common import DatasetCodecRegistry
 from mpds.device import Device, DeviceType
 from mpds.codecs.common import DataSample
-from mpds.codecs.data_json import JsonDecoder, JsonEncoder
+from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
 
 
 def test_plugin_options_are_forwarded_to_native_registry(tmp_path):
@@ -99,3 +100,20 @@ def test_dataset_default_device_is_forwarded(tmp_path):
     with pytest.raises(ValueError):
         Dataset.create(tmp_path / "cuda-python-codec.mpds.mp4", spec,
                        default_device=Device(DeviceType.CUDA))
+
+
+@pytest.mark.parametrize("value", [Fraction(1001, 30000), "1001/30000", 0, -3])
+def test_time_base_preserves_exact_inputs(value):
+    options = ColumnCreateOptions(time_base=value)
+    assert options.time_base == Fraction(value)
+    assert isinstance(options.time_base, Fraction)
+
+
+def test_time_base_float_policy_and_native_width():
+    with pytest.warns(RuntimeWarning, match="float time_base"):
+        options = ColumnCreateOptions(time_base=0.1)
+    assert options.time_base == Fraction(1, 10)
+    with pytest.raises(OverflowError):
+        ColumnCreateOptions(time_base=Fraction(1 << 64))
+    with pytest.raises(OverflowError):
+        ColumnCreateOptions(time_base=Fraction(1, 1 << 64))

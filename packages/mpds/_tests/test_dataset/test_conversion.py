@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fractions import Fraction
 
 import numpy as np
@@ -10,10 +11,10 @@ from mpds import (
     ColumnOpenOptions,
     DatasetSpec,
 )
-from mpds.codecs import DatasetCodecRegistry
+from mpds.codecs.common import DatasetCodecRegistry
 from mpds.datatypes.image import Image, ImageFormat, TensorImage
 from mpds.datatypes.tensor import Tensor
-from mpds.codecs.data_json import JsonDecoder, JsonEncoder
+from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
 
 
 def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):

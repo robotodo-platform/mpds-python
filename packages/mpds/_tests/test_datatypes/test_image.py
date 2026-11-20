@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 import gc
 
 import numpy as np
@@ -67,3 +68,10 @@ def test_image_and_tensor_casts():
         Image.cast(np.zeros(4, dtype=np.uint8))
     with pytest.raises(TypeError, match="DLPack"):
         Tensor.cast(object())
+
+
+def test_image_format_enum_aliases_and_invalid_values():
+    assert ImageFormat.L is ImageFormat.GRAY8
+    assert ImageFormat.RGB is ImageFormat.RGB24
+    with pytest.raises(ValueError):
+        ImageFormat(999)

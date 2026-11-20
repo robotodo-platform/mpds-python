@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Python argument and lifetime safety, owned by the binding."""
 
 import gc

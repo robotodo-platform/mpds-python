@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Worker for an isolated current/PyPI MPDS comparison (see benchmark report)."""
 import argparse
 import cProfile

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Observable Python-owned codec protocol roundtrips, independent of Dataset."""
 
 from fractions import Fraction
@@ -5,9 +6,9 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from mpds.codecs import CodecState, DataSample
-from mpds.codecs.data_json import JsonDecoder, JsonEncoder
-from mpds.codecs.data_numpy import NumpyDecoder, NumpyEncoder
+from mpds.codecs.common import CodecState, DataSample
+from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
+from mpds.codecs.data_numpy.codec import NumpyDecoder, NumpyEncoder
 
 
 @pytest.mark.parametrize(
@@ -87,7 +88,7 @@ def test_codec_stream_and_reset_preserve_values(encoder_type, decoder_type, valu
     (NumpyEncoder, NumpyDecoder, np.arange(3)),
 ])
 def test_codec_rejects_invalid_state_and_recovers_from_bad_payload(encoder_type, decoder_type, value):
-    from mpds.codecs import EncodedDataSample, Packet
+    from mpds.codecs.common import EncodedDataSample, Packet
 
     encoder, decoder = encoder_type(), decoder_type()
     frame = DataSample(value, Fraction(0))
@@ -118,8 +119,8 @@ def test_codec_rejects_invalid_state_and_recovers_from_bad_payload(encoder_type,
 
 def test_numpy_codec_rejects_pickled_objects():
     import io
-    from mpds.codecs import DataConfig, EncodedDataSample, Packet
-    from mpds.codecs.data_numpy import NUMPY_CODEC_URI
+    from mpds.codecs.common import DataConfig, EncodedDataSample, Packet
+    from mpds.codecs.data_numpy.codec import NUMPY_CODEC_URI
 
     values = np.array([{"unsafe": "object"}], dtype=object)
     encoder = NumpyEncoder()
