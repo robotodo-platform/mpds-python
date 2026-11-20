@@ -23,6 +23,20 @@ def test_image_numpy_interop():
         TensorImage(pixels, ImageFormat.NV12)
 
 
+@pytest.mark.parametrize("shape", [(3, 4), (3, 4, 3)])
+def test_image_to_pil_preserves_pixels_and_lifetime(shape):
+    pytest.importorskip("PIL.Image")
+    pixels = np.arange(np.prod(shape), dtype=np.uint8).reshape(shape)
+    image = Image.cast(pixels)
+    converted = image.to_pil()
+    del image, pixels
+    gc.collect()
+    np.testing.assert_array_equal(
+        np.asarray(converted),
+        np.arange(np.prod(shape), dtype=np.uint8).reshape(shape),
+    )
+
+
 def test_image_cast_retains_tensor_storage():
     pixels = np.arange(12, dtype=np.uint8).reshape(2, 2, 3)
     tensor = Tensor(pixels)
