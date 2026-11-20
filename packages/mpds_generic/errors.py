@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
-class MPInvalidStateError(Exception):
+class InvalidStateError(Exception):
     pass
 
 
-class MPInvalidOrderError(Exception):
+class InvalidOrderError(Exception):
     pass
 
 
-class MPUnsupportedOperationError(Exception):
+class UnsupportedOperationError(Exception):
     pass

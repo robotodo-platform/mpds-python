@@ -5,7 +5,7 @@ import contextvars
 from typing_extensions import TypedDict, Unpack
 
 
-class MPOptions(TypedDict, total=False):
+class Options(TypedDict, total=False):
     debug: bool
 
     display_details: bool
@@ -14,38 +14,38 @@ class MPOptions(TypedDict, total=False):
 
 
 
-class mp_set_options(contextlib.ContextDecorator):
-    _current = contextvars.ContextVar[MPOptions](
+class set_options(contextlib.ContextDecorator):
+    _current = contextvars.ContextVar[Options](
         "_current",
-        default=MPOptions(),
+        default=Options(),
     )
 
     def __init__(
         self,
-        options: MPOptions | None = None,
-        **options_kwds: Unpack[MPOptions],
+        options: Options | None = None,
+        **options_kwds: Unpack[Options],
     ) -> None:
-        self._overrides = MPOptions({
+        self._overrides = Options({
             **(options or {}),
             **options_kwds,
         })
 
         current = self._current.get()
         self._token = self._current.set(
-            MPOptions({
+            Options({
                 **current,
                 **self._overrides,
             })
         )
 
     @classmethod
-    def current(cls) -> MPOptions:
+    def current(cls) -> Options:
         return cls._current.get()
 
-    def _recreate_cm(self) -> "mp_set_options":
+    def _recreate_cm(self) -> "set_options":
         return type(self)(self._overrides)
 
-    def __enter__(self) -> "mp_set_options":
+    def __enter__(self) -> "set_options":
         return self
 
     def __exit__(self, *_: object) -> None:

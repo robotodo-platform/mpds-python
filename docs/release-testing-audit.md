@@ -19,8 +19,8 @@ release signoff: the open release gates below remain unresolved.
 | Python presentation | Metadata summary, truncated NumPy content, image encoding/fallback, escaping, optional imports and display options | `packages/mpds/_tests/test_viewers/`, generic Dataset viewer test |
 | Companion runtime | Extracted-wheel library/plugin discovery and AV1 decode with stock CLI tools | `mpds-python-gst/tools/test_wheel.py`, `tools/probe.py` |
 
-Python uses the core-owned V1/V2 fixtures for a small binding smoke test only.
-It does not own a second storage, media timing, or pixel-correctness oracle.
+Python tests generate their inputs locally and do not use core-owned V1/V2 fixtures.
+Core owns file-format compatibility and the storage, media timing, and pixel-correctness oracle.
 The duplicate companion plugin-discovery test was removed from Python;
 the extracted-wheel CLI check is authoritative for that runtime.
 
@@ -153,6 +153,17 @@ replacement for the core-owned hardware codec test.
   do not count it as passing. CPU decode performance parity for this
   episode is now achieved, but CPU encoding and release packaging
   gates remain separate.
+- **Implementation correction, uncommitted:** The 2.62/2.60 ms point
+  times above came from per-read `std::async` workers, since rejected.
+  Generic `utils::when_all()` now starts *all* selected column
+  coroutines without introducing threads. The backend's direct
+  GStreamer decoder runs `gst_pad_push()` synchronously, so the revised
+  Release measurements are **5.17 ms AV1** and **5.34 ms H.264** per
+  three-camera point read, at about one core. Full-episode results
+  remain **197.8 ms AV1** and **206.3 ms H.264**. These supersede the
+  claimed threaded speedup; AV1 fresh point-read latency versus v0
+  remains open as a backend performance concern, not a reason to
+  add scheduling logic to Dataset.
 
 The broader release gates below remain separate from these focused
 runtime results. In particular, unresolved source typing, index
@@ -167,7 +178,7 @@ the P0 milestone automatically.
 | --- | --- | --- |
 | Blocker: core, then binding | Native storage still uses `Timestamp = Fraction`, string-keyed `Row`, and a spec validator requiring Fraction indexes. Python generics do not restore arbitrary native coordinate/key support. `CreateOptions` rejects a string index. | Restore the previously requested native coordinate/key behavior in core, then test the binding with representative non-Fraction coordinates and non-string keys. Do not narrow TypeVars or add tests that bless the restriction. |
 | Blocker: Python typing | `_native.pyx` and `device.pyx` still lack Python-facing annotations on many constructors/properties/methods; BaseDataset is incompletely annotated. The source typing probe also finds comparison bounds, overload/alias issues and missing dependency typing. Compiled-module discovery remains a separate tooling limitation. | Finish source annotations and resolve the checker findings using the single implementation sources. No duplicate stubs, marker files, blanket ignores or claims that runtime generic tests prove static typing. |
-| Blocker: CI/distribution | `.github/workflows/test.yml` installs the package without provisioning mpds-core and without checking out the sibling golden-fixture owner. Its macOS/Windows and Python 3.10 lanes were not reproduced locally. | Provision the native SDK and core fixture checkout using the standard build environment; execute each advertised platform/Python lane against built artifacts. Do not skip missing prerequisites to obtain a green job. |
+| Blocker: CI/distribution | `.github/workflows/test.yml` installs the package without provisioning mpds-core. Its macOS/Windows and Python 3.10 lanes were not reproduced locally. | Provision the native SDK using the standard build environment; execute each advertised platform/Python lane against built artifacts. Do not skip missing prerequisites to obtain a green job. |
 | Gate: distribution | Local source installs require the SDK and Cargo; this does not prove that released wheels work without the build environment. The companion wheel remains large and includes transitive display libraries. | Verify dependency provenance/closure and regular/editable installs per supported platform, with and without the optional runtime. Build/stage capability dependencies rather than deleting libraries from an existing dependency chain. |
 | Gate: core media | Explicit CPU factory checks still use NVIDIA classification; nonzero devices and non-NVIDIA hardware remain unverified. Native error conversion still discards GStreamer source/debug details. The custom source-event transport remains substantial maintenance surface. | Use actual registry/device capabilities for selection, preserve native diagnostic context, and test observable device constraints where that hardware exists. Evaluate a standard appsrc replacement separately; do not undertake a large media refactor solely to raise test coverage before release. |
 

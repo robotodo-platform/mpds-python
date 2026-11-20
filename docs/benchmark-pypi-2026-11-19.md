@@ -78,6 +78,19 @@ remains roughly one core. The initial comparison table below is
 retained as historical pre-fix evidence; these newer numbers supersede
 its AV1 point-read regression.
 
+**Correction — current uncommitted coroutine-only Dataset:** The
+2.62/2.60 ms point-read results above used `std::async` threads launched
+per Dataset read. That implementation was rejected. Dataset now starts
+all selected column reads with the generic core `utils::when_all()`
+coroutine primitive. On the same Release fixtures, point reads take
+**5.17 ms AV1** and **5.34 ms H.264**, at approximately **100% process
+CPU**. Full-episode reads take **197.8 ms AV1** and **206.3 ms H.264**.
+The GStreamer direct decoder calls `gst_pad_push()` synchronously; it
+does not use the GStreamer queue or pump used for encoding, so
+coroutine fan-out does not itself yield multicore CPU execution.
+Those execution-policy choices belong to the backend, not Dataset.
+Do not present the old threaded results as performance of this revision.
+
 - **Scalar RGB conversion:** matched full-quality native sampling found approximately 34% of stacks in scalar I420→RGB conversion and 38% in dav1d decoding (836 samples; inclusive estimates). The SDK video library lacked ORC. The companion now builds the same unpatched upstream GStreamer 1.28.9 video library with ORC enabled, plus ORC 0.4.44, from checksum-pinned official archives. A controlled diagnostic batch dropped from approximately 311 ms to 196 ms while preserving eager schema RGB. Final acceptance tables use independently rerun batches.
 - **Throwaway codec initialization:** factory selection formerly instantiated a candidate decoder, transitioned it READY→NULL, destroyed it, and then created the actual pipeline. Selection now uses registry ranks, caps and device eligibility, loading the chosen plugin feature without constructing a probe element. Ranked matching stops at the first usable candidate instead of allocating complete matching lists. No pipeline/decoder cache was added across dataset handles.
 - **Fresh pipeline work:** compatible encoded streams skip redundant parsers; encoders that accept the original input avoid a redundant converter; H.264/H.265 parsers remain when the encoder cannot directly emit required MP4 packet caps. The backend's own known-deferred scheduler skips a redundant validation dispatch; custom schedulers retain validation. GStreamer's default task pool reuses threads; it is not one new OS thread per dispatch.

@@ -32,11 +32,11 @@ def test_plugin_options_are_forwarded_to_native_registry(tmp_path):
     registry.register_encoder("tagged", TaggedEncoder, ["urn:ietf:rfc:8259"])
     registry.register_decoder("tagged", JsonDecoder, ["urn:ietf:rfc:8259"])
     setting = ColumnCreateOptions(
-        encoder="tagged", encoder_options={"tag": "plugin-owned"}, timescale=1000,
+        encoder="tagged", encoder_options={"tag": "plugin-owned"}, time_base=Fraction(1, 1000),
     )
     assert setting.encoder == "tagged"
     assert setting.encoder_options == {"tag": "plugin-owned"}
-    assert setting.timescale == 1000
+    assert setting.time_base == Fraction(1, 1000)
     assert setting.device is None
     path = str(tmp_path / "options.mp4")
     writer = Dataset.create(path, CreateOptions(
@@ -58,12 +58,12 @@ def test_plugin_options_are_forwarded_to_native_registry(tmp_path):
 
 
 def test_native_option_fields_preserve_missing_and_empty():
-    create = ColumnCreateOptions(encoder="", encoder_options={}, timescale=0)
+    create = ColumnCreateOptions(encoder="", encoder_options={}, time_base=0)
     assert create.encoder == ""
     assert create.encoder_options == {}
-    assert create.timescale == 0
+    assert create.time_base == 0
     assert ColumnCreateOptions().encoder is None
-    assert ColumnCreateOptions().timescale is None
+    assert ColumnCreateOptions().time_base is None
     open_options = ColumnOpenOptions(decoder="", decoder_options={})
     assert open_options.decoder == ""
     assert open_options.decoder_options == {}
@@ -71,9 +71,31 @@ def test_native_option_fields_preserve_missing_and_empty():
     selected = Device(DeviceType.CUDA, 2)
     device = ColumnOpenOptions(device=selected).device
     assert (device.type, device.index) == (DeviceType.CUDA, 2)
+    default = Device(DeviceType.CPU)
+    create_options = CreateOptions(
+        {"index": {"type": "fraction"}, "columns": {}},
+        default_device=default,
+    )
+    assert create_options.default_device.type == DeviceType.CPU
+    assert CreateOptions({"index": {"type": "fraction"}, "columns": {}}).default_device is None
+    open_default = OpenOptions(default_device=Device(DeviceType.AUTO))
+    assert open_default.default_device.type == DeviceType.AUTO
+    assert OpenOptions().default_device is None
     with pytest.raises(TypeError):
         CreateOptions({"index": {"type": "fraction"}, "columns": {}}, column_options={"x": "json"})
     with pytest.raises(TypeError):
         OpenOptions(column_options={"x": "json"})
-    with pytest.raises(OverflowError):
-        ColumnCreateOptions(timescale=2**32)
+
+
+def test_dataset_default_device_is_forwarded(tmp_path):
+    spec = {"index": {"type": "fraction"}, "columns": {
+        "value": {"type": "object"},
+    }}
+    path = tmp_path / "default-device.mpds.mp4"
+    with Dataset.create(path, spec, default_device=Device(DeviceType.CPU)) as writer:
+        writer.append({"value": {"x": 1}}, time=Fraction(0))
+    with Dataset.open(path, default_device=Device(DeviceType.CPU)) as reader:
+        assert reader[Fraction(0)]["value"] == {"x": 1}
+    with pytest.raises(ValueError):
+        Dataset.create(tmp_path / "cuda-python-codec.mpds.mp4", spec,
+                       default_device=Device(DeviceType.CUDA))

@@ -12,36 +12,36 @@ from libcpp.string cimport string
 from libcpp.vector cimport vector
 from cython.operator cimport dereference as deref
 
-from mpds cimport _core as core
+from mpds cimport _core
 from mpds._bindings.fraction cimport _fraction, _python_fraction
 from mpds.datatypes.tensor import DataType
 
 
 cdef extern from "data_python/adapter.hpp" namespace "mpds::python":
     void register_encoder "mpds::python::register_encoder"(
-        shared_ptr[core.DatasetCodecRegistry], const string&,
+        shared_ptr[_core.DatasetCodecRegistry], const string&,
         const vector[string]&, PyObject*) except +
     void register_decoder "mpds::python::register_decoder"(
-        shared_ptr[core.DatasetCodecRegistry], const string&,
+        shared_ptr[_core.DatasetCodecRegistry], const string&,
         const vector[string]&, PyObject*) except +
 
 
 class PacketType(IntEnum):
-    Key = core.PacketKey
-    Delta = core.PacketDelta
+    Key = _core.PacketKey
+    Delta = _core.PacketDelta
 
 
 class CodecState(IntEnum):
-    Unconfigured = core.CodecUnconfigured
-    Configured = core.CodecConfigured
-    Closed = core.CodecClosed
+    Unconfigured = _core.CodecUnconfigured
+    Configured = _core.CodecConfigured
+    Closed = _core.CodecClosed
 
 
 cdef class DataConfig:
-    cdef core.DataConfig _value
+    cdef _core.DataConfig _value
 
     def __cinit__(self):
-        self._value = core.DataConfig()
+        self._value = _core.DataConfig()
 
     def __init__(self, str codec_uri, bytes codec_privdata=b""):
         cdef string raw = codec_privdata
@@ -71,31 +71,33 @@ cdef class DataConfig:
         )
 
     @staticmethod
-    cdef DataConfig _from_cpp(const core.DataConfig& native):
+    cdef DataConfig _from_cpp(const _core.DataConfig& native):
         cdef DataConfig result = DataConfig.__new__(DataConfig)
         result._value = native
         return result
 
 
 cdef class Packet:
-    cdef core.Packet _value
+    cdef _core.Packet _value
 
     def __cinit__(self):
-        self._value = core.Packet()
+        self._value = _core.Packet()
 
     def __init__(self, bytes data, timestamp,
                  duration=None, type=PacketType.Key,
-                 decode_timestamp=None):
+                 decode_timestamp=None, decode_duration=None):
         cdef string raw = data
         self._value.data.assign(
             <const uint8_t*>raw.data(), <const uint8_t*>raw.data() + raw.size()
         )
         self._value.timestamp = _fraction(timestamp)
-        self._value.type = <core.PacketType><int>PacketType(type)
+        self._value.type = <_core.PacketType><int>PacketType(type)
         if duration is not None:
             self._value.duration = _fraction(duration)
         if decode_timestamp is not None:
             self._value.decode_timestamp = _fraction(decode_timestamp)
+        if decode_duration is not None:
+            self._value.decode_duration = _fraction(decode_duration)
 
     @property
     def data(self):
@@ -121,7 +123,7 @@ cdef class Packet:
     def duration(self):
         if not self._value.duration.has_value():
             return None
-        cdef core.Fraction t = self._value.duration.value()
+        cdef _core.Fraction t = self._value.duration.value()
         return _python_fraction(t)
 
     @duration.setter
@@ -137,13 +139,13 @@ cdef class Packet:
 
     @type.setter
     def type(self, type):
-        self._value.type = <core.PacketType><int>PacketType(type)
+        self._value.type = <_core.PacketType><int>PacketType(type)
 
     @property
     def decode_timestamp(self):
         if not self._value.decode_timestamp.has_value():
             return None
-        cdef core.Fraction t = self._value.decode_timestamp.value()
+        cdef _core.Fraction t = self._value.decode_timestamp.value()
         return _python_fraction(t)
 
     @decode_timestamp.setter
@@ -153,18 +155,32 @@ cdef class Packet:
         else:
             self._value.decode_timestamp = _fraction(timestamp)
 
+    @property
+    def decode_duration(self):
+        if not self._value.decode_duration.has_value():
+            return None
+        cdef _core.Fraction t = self._value.decode_duration.value()
+        return _python_fraction(t)
+
+    @decode_duration.setter
+    def decode_duration(self, duration):
+        if duration is None:
+            self._value.decode_duration.reset()
+        else:
+            self._value.decode_duration = _fraction(duration)
+
     @staticmethod
-    cdef Packet _from_cpp(const core.Packet& native):
+    cdef Packet _from_cpp(const _core.Packet& native):
         cdef Packet result = Packet.__new__(Packet)
         result._value = native
         return result
 
 
 cdef class EncodedDataSample:
-    cdef core.EncodedDataSample _value
+    cdef _core.EncodedDataSample _value
 
     def __cinit__(self):
-        self._value = core.EncodedDataSample()
+        self._value = _core.EncodedDataSample()
 
     def __init__(self, DataConfig config=None, Packet packet=None):
         if config is not None:
@@ -205,29 +221,29 @@ cdef class EncodedDataSample:
     def _from_native_capsule(capsule):
         cdef void* ptr = PyCapsule_GetPointer(capsule, "mpds.EncodedDataSample")
         cdef EncodedDataSample result = EncodedDataSample.__new__(EncodedDataSample)
-        result._value = (<core.EncodedDataSample*>ptr)[0]
+        result._value = (<_core.EncodedDataSample*>ptr)[0]
         return result
 
 
 cdef class DataSample:
-    cdef core.DataSample _value
+    cdef _core.DataSample _value
 
     def __cinit__(self):
-        self._value = core.DataSample()
+        self._value = _core.DataSample()
 
     def __init__(self, value, timestamp, duration=None):
-        self._value.value = core.python_value(<PyObject*>value)
+        self._value.value = _core.python_value(<PyObject*>value)
         self._value.timestamp = _fraction(timestamp)
         if duration is not None:
             self._value.duration = _fraction(duration)
 
     @property
     def value(self):
-        return core.to_python_value(self._value.value)
+        return _core.to_python_value(self._value.value)
 
     @value.setter
     def value(self, value):
-        self._value.value = core.python_value(<PyObject*>value)
+        self._value.value = _core.python_value(<PyObject*>value)
 
     @property
     def timestamp(self):
@@ -241,7 +257,7 @@ cdef class DataSample:
     def duration(self):
         if not self._value.duration.has_value():
             return None
-        cdef core.Fraction t = self._value.duration.value()
+        cdef _core.Fraction t = self._value.duration.value()
         return _python_fraction(t)
 
     @duration.setter
@@ -258,17 +274,17 @@ cdef class DataSample:
     def _from_native_capsule(capsule):
         cdef void* ptr = PyCapsule_GetPointer(capsule, "mpds.DataSample")
         cdef DataSample result = DataSample.__new__(DataSample)
-        result._value = (<core.DataSample*>ptr)[0]
+        result._value = (<_core.DataSample*>ptr)[0]
         return result
 
 
 cdef class DatasetCodecRegistry:
-    cdef shared_ptr[core.DatasetCodecRegistry] _registry
+    cdef shared_ptr[_core.DatasetCodecRegistry] _registry
 
     def __cinit__(self):
-        self._registry = make_shared[core.DatasetCodecRegistry](False)
-        core.register_data_arraycodec(deref(self._registry))
-        core.register_av_gstreamer(deref(self._registry))
+        self._registry = make_shared[_core.DatasetCodecRegistry](False)
+        _core.register_data_arraycodec(deref(self._registry))
+        _core.register_av_gstreamer(deref(self._registry))
         from mpds.codecs.data_json import register_codecs as register_json_codecs
         from mpds.codecs.data_numpy import register_codecs as register_numpy_codecs
         register_json_codecs(self)
@@ -288,14 +304,14 @@ cdef class DatasetCodecRegistry:
 
     def register_default_encoder(self, category, str selector):
         self._registry.get().register_default_encoder(
-            <core.DataType><int>DataType(category), selector)
+            <_core.DataType><int>DataType(category), selector)
 
     def register_default_decoder(self, category, str selector):
         self._registry.get().register_default_decoder(
-            <core.DataType><int>DataType(category), selector)
+            <_core.DataType><int>DataType(category), selector)
 
 
-cdef shared_ptr[core.DatasetCodecRegistry] _codec_registry(object registry) except *:
+cdef shared_ptr[_core.DatasetCodecRegistry] _codec_registry(object registry) except *:
     if registry is None:
         registry = DatasetCodecRegistry()
     cdef DatasetCodecRegistry native = registry

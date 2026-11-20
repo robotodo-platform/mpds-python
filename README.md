@@ -34,10 +34,9 @@ CPU array/DLPack protocols, and Python Dataset adapter behavior. Advanced
 CUDA/DLPack interoperability is outside M1. Do not add Python tests that
 merely repeat native correctness tests through `Dataset`.
 
-The V1/V2 golden datasets and expected-data manifest are owned by
-`../mpds-core/tests/test_dataset/fixtures/`. Python tests use those exact files
-directly; do not copy or regenerate them here. See the core
-[`test ownership decision`](../mpds-core/docs/_internal/testing-boundary.md).
+V1/V2 file compatibility and golden datasets are tested in `mpds-core`.
+Python tests create their own temporary inputs and never depend on fixtures
+or paths in a sibling repository.
 
 ## Development
 
@@ -68,36 +67,48 @@ Pixi maintains `pixi.lock` as part of the project for reproducible environments.
 
 ```python
 from fractions import Fraction
-from mpds import Dataset, DatasetSpec, CreateOptions
+import numpy as np
+from mpds import Dataset
 
-spec = DatasetSpec({
-    "version": "2.0.0",
+spec = {
     "index": {"type": "fraction"},
-    "columns": {"annotations": {"type": "object"}},
-})
+    "columns": {
+        "camera": {"type": "image", "shape": [64, 64, 3], "format": "rgb24"},
+        "imu": {"type": "tensor", "shape": [3], "dtype": "float32"},
+    },
+}
 
-dataset = Dataset.create("example.mp4", CreateOptions(spec))
-dataset.append({"annotations": {"label": "car"}}, time=Fraction(0))
-dataset.close()
+with Dataset.create("example.mpds.mp4", spec, column_options={
+    "camera": {"encoder": "gstreamer:x264enc", "time_base": Fraction(1, 30)},
+    "imu": {"time_base": Fraction(1, 100)},
+}) as dataset:
+    dataset.append({"camera": np.zeros((64, 64, 3), dtype=np.uint8)}, time=Fraction(1, 30))
+    dataset.append({"imu": np.array([0.1, 0.2, 0.3], dtype=np.float32)}, time=Fraction(1, 100))
 
-dataset = Dataset.open("example.mp4")
-print(dataset.spec)
-print(dataset[Fraction(0)])
-dataset.close()
+with Dataset.open("example.mpds.mp4") as dataset:
+    print(dataset.spec)
+    print(dataset[Fraction(1, 30), "camera"])
+    print(dataset[Fraction(1, 100), "imu"])
 ```
 
-The binding mirrors native option types: `CreateOptions`, `OpenOptions`,
+The schema version defaults to `2.0.0`. `time_base` is the timestamp unit in
+seconds per column. The camera uses 1/30 second and the IMU uses 1/100 second;
+the MP4 timescales are derived internally. Input timestamps must lie exactly
+on the declared time-base grid; the default is `Fraction(1, 1_000_000)`.
+Plain dictionaries are sufficient for schemas and per-column creation options.
+
+The optional typed wrappers mirror native option types: `CreateOptions`, `OpenOptions`,
 `ColumnCreateOptions`, `ColumnOpenOptions`, `Device` and `DeviceType`.
 Device types live in `mpds.device`.
 For example, choose an encoder with
-`CreateOptions(spec, column_options={"camera": ColumnCreateOptions(encoder="gstreamer:x264enc")})`.
+`column_options={"camera": {"encoder": "gstreamer:x264enc"}}`.
 Empty GStreamer selectors use GStreamer's factory ranks and compatible caps,
 including frame dimensions and stream profiles. With no encoding format
 specified, the ranked factory determines the format within MPDS's supported MP4
 formats. Explicit factory selections remain authoritative.
 `codec_registry=` supplies a plugin registry; its JSON/NumPy defaults remain
-plugin policy. The former `spec=`, `codecs=`, `encoders=` and `decoders=` factory
-shortcuts are replaced by these native options.
+plugin policy. Existing `CreateOptions` instances are also accepted for native
+option interop.
 
 The protocol exposes `__mpdataset_read__`, `__mpdataset_write__` and the remaining
 index and lifecycle hooks. Dataset exposes the public API inherited from

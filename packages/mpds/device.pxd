@@ -1,6 +1,6 @@
-from mpds cimport _core as core
+from mpds cimport _core
 
 
 cdef class Device:
-    cdef core.Device _value
+    cdef _core.Device _value
 

@@ -172,6 +172,7 @@ cdef extern from "mpds/device.hpp" namespace "mpds":
         CPU "mpds::DeviceType::CPU"
         CUDA "mpds::DeviceType::CUDA"
         WebGPU "mpds::DeviceType::WebGPU"
+        Auto "mpds::DeviceType::Auto"
 
     cdef cppclass Device "mpds::Device":
         Device() noexcept
@@ -195,7 +196,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         optional[string] encoder
         cppmap[string, string] encoder_options
         optional[Device] device
-        optional[uint32_t] timescale
+        optional[Fraction] time_base
 
     cdef cppclass ColumnOpenOptions "mpds::ColumnOpenOptions":
         ColumnOpenOptions() noexcept
@@ -208,11 +209,13 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         DatasetSpec spec
         cppmap[string, ColumnCreateOptions] column_options
         shared_ptr[const DatasetCodecRegistry] codec_registry
+        optional[Device] default_device
 
     cdef cppclass OpenOptions "mpds::OpenOptions":
         OpenOptions() noexcept nogil
         cppmap[string, ColumnOpenOptions] column_options
         shared_ptr[const DatasetCodecRegistry] codec_registry
+        optional[Device] default_device
 
     cdef enum ReadMode "mpds::ReadMode":
         Exact "mpds::ReadMode::Exact"
@@ -266,6 +269,7 @@ cdef extern from "mpds/container/common.hpp" namespace "mpds":
         optional[Fraction] duration
         PacketType type
         optional[Fraction] decode_timestamp
+        optional[Fraction] decode_duration
 
 
 cdef extern from "mpds/codecs/common.hpp" namespace "mpds::codecs":

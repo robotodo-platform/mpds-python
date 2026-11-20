@@ -2,7 +2,7 @@
 
 from mpds_generic._utils.imports import check_imports
 from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetIndex
-from mpds_generic.errors import MPUnsupportedOperationError
+from mpds_generic.errors import UnsupportedOperationError
 
 
 
@@ -33,7 +33,7 @@ class DatasetTextViewer:
             import rich.text
 
         try: num_rows = self._dataset.index.count()
-        except MPUnsupportedOperationError:
+        except UnsupportedOperationError:
             num_rows = "?"
         num_columns = len(self._dataset.spec["columns"])
 
@@ -100,7 +100,7 @@ class DatasetColumnTextViewer:
             import rich.text
 
         try: num_rows = self._data_sequence.count()
-        except MPUnsupportedOperationError:
+        except UnsupportedOperationError:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
@@ -154,7 +154,7 @@ class DatasetIndexTextViewer:
             import rich.text
 
         try: num_rows = self._data_index.count()
-        except MPUnsupportedOperationError:
+        except UnsupportedOperationError:
             num_rows = "?"
 
         rendered_table = rich.table.Table(

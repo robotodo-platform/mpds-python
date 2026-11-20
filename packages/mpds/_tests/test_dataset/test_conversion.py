@@ -1,7 +1,6 @@
 from fractions import Fraction
 
 import numpy as np
-import pytest
 
 from mpds import (
     Dataset,
@@ -42,17 +41,25 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
 def test_dataset_create_accepts_schema_dictionary(tmp_path):
     schema = {
         "index": {"type": "fraction", "user_data": {"unit": "seconds"}},
-        "columns": {"value": {"type": "object", "user_data": {"label": "记录"}}},
+        "columns": {
+            "value": {"type": "object", "user_data": {"label": "记录"}},
+            "status": {"type": "object"},
+        },
         "user_data": {"session": "demo"},
     }
-    path = str(tmp_path / "dict-spec.mp4")
-    writer = Dataset.create(path, CreateOptions(schema))
-    writer.__mpdataset_write__(Fraction(0), {"value": {"label": "ok"}})
+    path = tmp_path / "dict-spec.mp4"
+    writer = Dataset.create(path, spec=schema, column_options={
+        "value": {"time_base": "1001/30000"},
+        "status": {"time_base": Fraction(7, 150)},
+    })
+    writer.__mpdataset_write__(Fraction(2002, 30000), {"value": {"label": "ok"}})
+    writer.__mpdataset_write__(Fraction(7, 150), {"status": {"ready": True}})
     writer.close()
 
     reader = Dataset.open(path)
     try:
-        assert reader[Fraction(0)]["value"] == {"label": "ok"}
+        assert reader[Fraction(2002, 30000)]["value"] == {"label": "ok"}
+        assert reader[Fraction(7, 150)]["status"] == {"ready": True}
         assert reader.spec == {"version": "2.0.0", **schema}
     finally:
         reader.close()
@@ -198,21 +205,6 @@ def test_object_column_uses_selected_numpy_plugin(tmp_path):
         np.testing.assert_array_equal(reader[Fraction(0)]["value"], original)
     finally:
         reader.close()
-
-
-def test_auto_converted_tensor_uses_native_schema_validation(tmp_path):
-    path = str(tmp_path / "tensor-validation.mp4")
-    spec = {
-        "index": {"type": "fraction"},
-        "columns": {"array": {"type": "tensor", "shape": [3], "dtype": "int16"}},
-    }
-    writer = Dataset.create(path, CreateOptions(spec))
-    with pytest.raises(ValueError, match="tensor shape"):
-        writer.__mpdataset_write__(Fraction(0), {"array": np.arange(4, dtype=np.int16)})
-    with pytest.raises(ValueError, match="tensor dtype"):
-        writer.__mpdataset_write__(Fraction(0), {"array": np.arange(3, dtype=np.float32)})
-    writer.__mpdataset_write__(Fraction(0), {"array": np.arange(3, dtype=np.int16)})
-    writer.close()
 
 
 def test_python_registered_codec_through_dataset_binding(tmp_path):

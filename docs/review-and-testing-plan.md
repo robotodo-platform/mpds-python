@@ -154,7 +154,6 @@ packages/mpds/_tests/
   test_dataset/test_conversion.py
   test_dataset/test_protocol_adapter.py
   test_dataset/test_lifetime.py
-  test_dataset/test_compatibility.py
   test_datatypes/test_image.py
   test_datatypes/test_tensor.py
   test_codecs/test_json.py
@@ -172,8 +171,8 @@ First migrations:
 
 1. Completed: AV1 VFR correctness now lives in core's
    `tests/test_dataset/test_dataset_video_timing.cpp`, with the fixture owned
-   by core. Python retains V1/V2 binding compatibility checks in
-   `test_dataset/test_compatibility.py`; it has no duplicate VFR oracle.
+   by core. V1/V2 file-format compatibility is core-owned, with no sibling
+   fixture dependency in the Python suite.
    Datatype and viewer checks now live under `test_datatypes/` and
    `test_viewers/`. Pytest uses namespace-aware importlib collection with the declared package
    source root, so these directories require no initializer files. Subclass setup is tested through retained

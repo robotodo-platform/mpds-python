@@ -2,14 +2,15 @@
 """Typed Cython binding for the native MPDS Dataset."""
 
 import json
+import os
+import warnings
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from fractions import Fraction
-from typing import Any
+from typing import Any, BinaryIO, TypedDict
 from typing_extensions import Self
 
 import cython
 from cython.cimports.cpython.ref import PyObject
-from cython.cimports.libc.stdint import uint32_t
 from cython.cimports.libc.stddef import size_t
 from cython.cimports.libcpp.map import map as cppmap
 from cython.cimports.libcpp.memory import make_unique, unique_ptr
@@ -18,7 +19,7 @@ from cython.cimports.libcpp.string import string
 from cython.cimports.libcpp.utility import pair
 from cython.cimports.libcpp.vector import vector
 
-from cython.cimports.mpds import _core as core
+from cython.cimports.mpds import _core
 from cython.cimports.mpds.datatypes.image import Image
 from cython.cimports.mpds.datatypes.tensor import Tensor
 from cython.cimports.mpds._bindings.fraction import _fraction, _python_fraction
@@ -35,20 +36,24 @@ from mpds_generic.dataset.protocol import (
 
 @cython.cclass
 class ColumnCreateOptions:
-    _value: core.ColumnCreateOptions
+    _value: _core.ColumnCreateOptions
 
     def __init__(self, *, encoder: str | None = None,
                  encoder_options: Mapping[str, str] | None = None,
-                 device: Device | None = None, timescale: int | None = None) -> None:
-        self._value = core.ColumnCreateOptions()
+                 device: Device | None = None,
+                 time_base: Fraction | int | float | str | None = None) -> None:
+        self._value = _core.ColumnCreateOptions()
         if encoder is not None:
             self._value.encoder = optional[string](cython.cast(string, encoder))
         if encoder_options is not None:
             self._value.encoder_options = encoder_options
         if device is not None:
-            self._value.device = optional[core.Device](device._value)
-        if timescale is not None:
-            self._value.timescale = optional[uint32_t](cython.cast(uint32_t, timescale))
+            self._value.device = optional[_core.Device](device._value)
+        if time_base is not None:
+            if isinstance(time_base, float):
+                warnings.warn("float time_base may lose precision; use Fraction or a rational string",
+                              RuntimeWarning, stacklevel=2)
+            self._value.time_base = optional[_core.Fraction](_fraction(Fraction(str(time_base))))
 
     @property
     def encoder(self) -> str | None:
@@ -62,28 +67,37 @@ class ColumnCreateOptions:
     def device(self) -> Device | None:
         if not self._value.device.has_value():
             return None
-        device: core.Device = self._value.device.value()
+        device: _core.Device = self._value.device.value()
         return Device(DeviceType(device.type), device.index)
 
     @property
-    def timescale(self) -> int | None:
-        return self._value.timescale.value() if self._value.timescale.has_value() else None
+    def time_base(self) -> Fraction | None:
+        if not self._value.time_base.has_value():
+            return None
+        return _python_fraction(self._value.time_base.value())
+
+
+class _ColumnCreateSettings(TypedDict, total=False):
+    encoder: str | None
+    encoder_options: Mapping[str, str]
+    device: Device | None
+    time_base: Fraction | int | float | str | None
 
 
 @cython.cclass
 class ColumnOpenOptions:
-    _value: core.ColumnOpenOptions
+    _value: _core.ColumnOpenOptions
 
     def __init__(self, *, decoder: str | None = None,
                  decoder_options: Mapping[str, str] | None = None,
                  device: Device | None = None) -> None:
-        self._value = core.ColumnOpenOptions()
+        self._value = _core.ColumnOpenOptions()
         if decoder is not None:
             self._value.decoder = optional[string](cython.cast(string, decoder))
         if decoder_options is not None:
             self._value.decoder_options = decoder_options
         if device is not None:
-            self._value.device = optional[core.Device](device._value)
+            self._value.device = optional[_core.Device](device._value)
 
     @property
     def decoder(self) -> str | None:
@@ -97,62 +111,85 @@ class ColumnOpenOptions:
     def device(self) -> Device | None:
         if not self._value.device.has_value():
             return None
-        device: core.Device = self._value.device.value()
+        device: _core.Device = self._value.device.value()
         return Device(DeviceType(device.type), device.index)
 
 
 @cython.cclass
 class CreateOptions:
-    _value: core.CreateOptions
+    _value: _core.CreateOptions
 
     def __init__(self, spec: DatasetSpec[Key], *,
-                 column_options: Mapping[Key, ColumnCreateOptions] | None = None,
-                 codec_registry: DatasetCodecRegistry | None = None) -> None:
+                 column_options: Mapping[Key, ColumnCreateOptions | _ColumnCreateSettings] | None = None,
+                 codec_registry: DatasetCodecRegistry | None = None,
+                 default_device: Device | None = None) -> None:
         if not isinstance(spec, dict):
             raise TypeError("spec must be a schema dictionary")
         native_setting: ColumnCreateOptions
-        self._value = core.CreateOptions()
-        self._value.spec = core.DatasetSpec.parse(json.dumps(spec, separators=(",", ":")))
+        self._value = _core.CreateOptions()
+        self._value.spec = _core.DatasetSpec.parse(json.dumps(spec, separators=(",", ":")))
         self._value.codec_registry = _codec_registry(codec_registry)
+        if default_device is not None:
+            self._value.default_device = optional[_core.Device](default_device._value)
         if column_options is not None:
             for name, setting in column_options.items():
-                native_setting = setting
+                native_setting = (
+                    ColumnCreateOptions(**setting)
+                    if isinstance(setting, Mapping) else setting
+                )
                 self._value.column_options[name] = native_setting._value
+
+    @property
+    def default_device(self) -> Device | None:
+        if not self._value.default_device.has_value():
+            return None
+        value: _core.Device = self._value.default_device.value()
+        return Device(DeviceType(value.type), value.index)
 
 
 @cython.cclass
 class OpenOptions:
-    _value: core.OpenOptions
+    _value: _core.OpenOptions
 
     def __init__(self, *,
                  column_options: Mapping[Key, ColumnOpenOptions] | None = None,
-                 codec_registry: DatasetCodecRegistry | None = None) -> None:
+                 codec_registry: DatasetCodecRegistry | None = None,
+                 default_device: Device | None = None) -> None:
         native_setting: ColumnOpenOptions
-        self._value = core.OpenOptions()
+        self._value = _core.OpenOptions()
         self._value.codec_registry = _codec_registry(codec_registry)
+        if default_device is not None:
+            self._value.default_device = optional[_core.Device](default_device._value)
         if column_options is not None:
             for name, setting in column_options.items():
                 native_setting = setting
                 self._value.column_options[name] = native_setting._value
 
+    @property
+    def default_device(self) -> Device | None:
+        if not self._value.default_device.has_value():
+            return None
+        value: _core.Device = self._value.default_device.value()
+        return Device(DeviceType(value.type), value.index)
+
 
 @cython.cfunc
-def _to_native_value(value: object, dtype: core.DataType) -> core.Value:
+def _to_native_value(value: object, dtype: _core.DataType) -> _core.Value:
     image: Image
     tensor: Tensor
-    if dtype == core.ImageType:
+    if dtype == _core.ImageType:
         image = Image.cast(value)
-        return core.Value(image._value)
-    if dtype == core.TensorType:
+        return _core.Value(image._value)
+    if dtype == _core.TensorType:
         tensor = Tensor.cast(value)
-        return core.Value(tensor._value)
-    return core.python_value(cython.cast(cython.pointer[PyObject], value))
+        return _core.Value(tensor._value)
+    return _core.python_value(cython.cast(cython.pointer[PyObject], value))
 
 
 @cython.cclass
 class _NativeSelection:
-    begin: optional[core.Fraction]
-    end: optional[core.Fraction]
+    begin: optional[_core.Fraction]
+    end: optional[_core.Fraction]
     columns: optional[vector[string]]
     include_begin: cython.bint
     include_end: cython.bint
@@ -160,8 +197,8 @@ class _NativeSelection:
     def __init__(self, selection: Selection[Coord, Key] | None) -> None:
         coords = None if selection is None else selection.coords
         columns = None if selection is None else selection.keys
-        self.begin = optional[core.Fraction]()
-        self.end = optional[core.Fraction]()
+        self.begin = optional[_core.Fraction]()
+        self.end = optional[_core.Fraction]()
         self.columns = optional[vector[string]]()
         self.include_begin = True
         self.include_end = True
@@ -169,24 +206,24 @@ class _NativeSelection:
             if not isinstance(coords, Interval):
                 raise TypeError("native range selection requires an Interval")
             if coords.begin is not None:
-                self.begin = optional[core.Fraction](_fraction(Fraction(coords.begin)))
+                self.begin = optional[_core.Fraction](_fraction(Fraction(coords.begin)))
             if coords.end is not None:
-                self.end = optional[core.Fraction](_fraction(Fraction(coords.end)))
+                self.end = optional[_core.Fraction](_fraction(Fraction(coords.end)))
             self.include_begin, self.include_end = coords.inclusive
         if columns is not None:
             self.columns = optional[vector[string]](cython.cast(vector[string], columns))
 
 
 @cython.cfunc
-def _to_native_row(values: dict[Key, Value], spec: cython.pointer[cython.const[core.DatasetSpec]]) -> core.Row:
-    row: core.Row = core.Row()
-    dtype: optional[core.DataType]
+def _to_native_row(values: dict[Key, Value], spec: cython.pointer[cython.const[_core.DatasetSpec]]) -> _core.Row:
+    row: _core.Row = _core.Row()
+    dtype: optional[_core.DataType]
     for name, value in values.items():
-        dtype = core.column_type(spec[0], name)
+        dtype = _core.column_type(spec[0], name)
         if dtype.has_value():
             row[name] = _to_native_value(value, dtype.value())
         else:
-            row[name] = core.python_value(cython.cast(cython.pointer[PyObject], value))
+            row[name] = _core.python_value(cython.cast(cython.pointer[PyObject], value))
     return row
 
 
@@ -200,15 +237,15 @@ def _ordered_coords(coords: Sequence[Coord]) -> list[Coord]:
 
 @cython.cclass
 class _DatasetOwner:
-    _dataset: unique_ptr[core.Dataset]
+    _dataset: unique_ptr[_core.Dataset]
     _readable: cython.bint
 
     def __cinit__(self) -> None:
-        self._dataset = unique_ptr[core.Dataset]()
+        self._dataset = unique_ptr[_core.Dataset]()
 
 
 @cython.cfunc
-def _native_dataset(dataset: object) -> cython.pointer[core.Dataset]:
+def _native_dataset(dataset: object) -> cython.pointer[_core.Dataset]:
     owner: _DatasetOwner = getattr(dataset, "_dataset", None)
     if owner is None or owner._dataset.get() == cython.NULL:
         raise RuntimeError("Dataset is not initialized")
@@ -217,11 +254,11 @@ def _native_dataset(dataset: object) -> cython.pointer[core.Dataset]:
 
 @cython.cclass
 class _DatasetIterator:
-    _iterator: unique_ptr[core.DatasetIterator]
+    _iterator: unique_ptr[_core.DatasetIterator]
     _owner: _DatasetOwner
 
     def __cinit__(self) -> None:
-        self._iterator = unique_ptr[core.DatasetIterator]()
+        self._iterator = unique_ptr[_core.DatasetIterator]()
 
     def __iter__(self) -> Self:
         return self
@@ -229,7 +266,7 @@ class _DatasetIterator:
     def __next__(self) -> DatasetSample[Fraction, str, Any]:
         if self._iterator.get() == cython.NULL:
             raise RuntimeError("Dataset iterator is not initialized")
-        sample: optional[core.DatasetSample]
+        sample: optional[_core.DatasetSample]
         with cython.nogil:
             sample = self._iterator.get().next().get()
         if not sample.has_value():
@@ -237,8 +274,16 @@ class _DatasetIterator:
         return DatasetSample(
             _python_fraction(sample.value().timestamp),
             sample.value().key,
-            core.to_python_value(sample.value().value),
+            _core.to_python_value(sample.value().value),
         )
+
+
+def _resource_path(resource: str | os.PathLike[str] | BinaryIO) -> str:
+    if isinstance(resource, (str, os.PathLike)):
+        return os.fspath(resource)
+    if callable(getattr(resource, "read", None)) or callable(getattr(resource, "write", None)):
+        raise NotImplementedError("Dataset file-like I/O is not implemented")
+    raise TypeError("Dataset resource must be a path or binary file-like object")
 
 
 class Dataset(BaseDataset[Coord, Key, Value]):
@@ -259,7 +304,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
 
     @property
     def __mpdataset_spec__(self) -> DatasetSpec[Key]:
-        spec: core.DatasetSpec
+        spec: _core.DatasetSpec
         if self._source is not None:
             source_spec = self._source.__mpdataset_spec__
             if self._selection is None or self._selection.keys is None:
@@ -274,30 +319,50 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         return json.loads(spec.serialize())
 
     @classmethod
-    def create(cls, path: str, options: CreateOptions) -> Self:
-        native_path: core.Path = core.Path(path)
+    def create(cls, resource: str | os.PathLike[str] | BinaryIO,
+               spec: DatasetSpec[Key] | CreateOptions, *,
+               column_options: Mapping[Key, ColumnCreateOptions | _ColumnCreateSettings] | None = None,
+               codec_registry: DatasetCodecRegistry | None = None,
+               default_device: Device | None = None) -> Self:
+        path = _resource_path(resource)
+        native_options: CreateOptions
+        if isinstance(spec, CreateOptions):
+            if column_options is not None or codec_registry is not None or default_device is not None:
+                raise TypeError("factory options cannot override CreateOptions")
+            native_options = spec
+        else:
+            native_options = CreateOptions(
+                spec, column_options=column_options, codec_registry=codec_registry,
+                default_device=default_device,
+            )
+        native_path: _core.Path = _core.Path(path)
         owner: _DatasetOwner = _DatasetOwner()
         with cython.nogil:
-            owner._dataset = core.Dataset.create(native_path, options._value).get()
+            owner._dataset = _core.Dataset.create(native_path, native_options._value).get()
         return cls(_dataset=owner, _name=path)
 
     @classmethod
-    def open(cls, path: str, options: OpenOptions | None = None) -> Self:
-        native_path: core.Path = core.Path(path)
+    def open(cls, resource: str | os.PathLike[str] | BinaryIO,
+             options: OpenOptions | None = None, *,
+             default_device: Device | None = None) -> Self:
+        path = _resource_path(resource)
+        native_path: _core.Path = _core.Path(path)
         owner: _DatasetOwner = _DatasetOwner()
         if options is None:
-            options = OpenOptions()
+            options = OpenOptions(default_device=default_device)
+        elif default_device is not None:
+            raise TypeError("default_device cannot override OpenOptions")
         with cython.nogil:
-            owner._dataset = core.Dataset.open(native_path, options._value).get()
+            owner._dataset = _core.Dataset.open(native_path, options._value).get()
         owner._readable = True
         return cls(_dataset=owner, _name=path)
 
     def _read_range_native(self, selection: Selection[Coord, Key] | None) -> _DatasetIterator:
-        native: cython.pointer[core.Dataset] = _native_dataset(self)
+        native: cython.pointer[_core.Dataset] = _native_dataset(self)
         selected: _NativeSelection = _NativeSelection(selection)
         result: _DatasetIterator = _DatasetIterator.__new__(_DatasetIterator)
         with cython.nogil:
-            result._iterator = make_unique[core.DatasetIterator](
+            result._iterator = make_unique[_core.DatasetIterator](
                 native.read_range(
                     selected.begin, selected.end, selected.columns,
                     selected.include_begin, selected.include_end,
@@ -326,19 +391,19 @@ class Dataset(BaseDataset[Coord, Key, Value]):
 
     def _read_point_native(self, coord: Coord,
                            columns: Sequence[Key] | None) -> list[DatasetSample[Coord, Key, Value]]:
-        native: cython.pointer[core.Dataset] = _native_dataset(self)
-        timestamp: core.Fraction = _fraction(Fraction(coord))
+        native: cython.pointer[_core.Dataset] = _native_dataset(self)
+        timestamp: _core.Fraction = _fraction(Fraction(coord))
         selected: optional[vector[string]] = optional[vector[string]]()
         if columns is not None:
             selected = optional[vector[string]](cython.cast(vector[string], columns))
-        row: core.Row
+        row: _core.Row
         with cython.nogil:
-            row = native.read(timestamp, selected, core.Exact).get()
+            row = native.read(timestamp, selected, _core.Exact).get()
         result = []
         python_coord = _python_fraction(timestamp)
         name: string
-        for name in core.row_keys(row):
-            result.append(DatasetSample(python_coord, name, core.to_python_value(row.at(name))))
+        for name in _core.row_keys(row):
+            result.append(DatasetSample(python_coord, name, _core.to_python_value(row.at(name))))
         return result
 
     def _read_discrete(self, coords: Sequence[Coord],
@@ -347,7 +412,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             yield from self._read_point_native(coord, columns)
 
     def _count_native(self, selection: Selection[Coord, Key] | None) -> dict[Key, int]:
-        native: cython.pointer[core.Dataset] = _native_dataset(self)
+        native: cython.pointer[_core.Dataset] = _native_dataset(self)
         selected: _NativeSelection = _NativeSelection(selection)
         counts: cppmap[string, size_t]
         entry: pair[string, size_t]
@@ -381,10 +446,10 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         return result
 
     def _coord_range_native(self, selection: Selection[Coord, Key] | None) -> dict[Key, Interval[Coord]]:
-        native: cython.pointer[core.Dataset] = _native_dataset(self)
+        native: cython.pointer[_core.Dataset] = _native_dataset(self)
         selected: _NativeSelection = _NativeSelection(selection)
-        ranges: cppmap[string, pair[core.Fraction, core.Fraction]]
-        entry: pair[string, pair[core.Fraction, core.Fraction]]
+        ranges: cppmap[string, pair[_core.Fraction, _core.Fraction]]
+        entry: pair[string, pair[_core.Fraction, _core.Fraction]]
         with cython.nogil:
             ranges = native.get_coord_range(
                 selected.begin, selected.end,
@@ -440,9 +505,9 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_write__(self, coord: Coord, values: Mapping[Key, Value]) -> None:
         if self._source is not None:
             raise TypeError("cannot write to a dataset view")
-        native: cython.pointer[core.Dataset] = _native_dataset(self)
-        row: core.Row = _to_native_row(dict(values), cython.address(native.spec()))
-        timestamp: core.Fraction = _fraction(Fraction(coord))
+        native: cython.pointer[_core.Dataset] = _native_dataset(self)
+        row: _core.Row = _to_native_row(dict(values), cython.address(native.spec()))
+        timestamp: _core.Fraction = _fraction(Fraction(coord))
         with cython.nogil:
             native.write(timestamp, row).get()
 
@@ -451,6 +516,6 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             self._close_native()
 
     def _close_native(self) -> None:
-        native: cython.pointer[core.Dataset] = _native_dataset(self)
+        native: cython.pointer[_core.Dataset] = _native_dataset(self)
         with cython.nogil:
             native.close().get()

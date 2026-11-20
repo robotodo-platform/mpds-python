@@ -95,7 +95,11 @@ class _ScalarSpec(_SpecFields):
 class _TensorSpec(_SpecFields):
     type: Literal["tensor"]
     shape: NotRequired[list[int]]
-    dtype: NotRequired[ScalarType]
+    dtype: NotRequired[Literal[
+        "bool", "int8", "int16", "int32", "int64",
+        "uint8", "uint16", "uint32", "uint64",
+        "float32", "float64", "fraction", "string", "bytes",
+    ]]
 
 
 class _ImageSpec(_SpecFields):
@@ -107,9 +111,21 @@ class _ImageSpec(_SpecFields):
 _ValueSpec: TypeAlias = _ScalarSpec | _TensorSpec | _ImageSpec
 
 
+class _SimpleIndexSpec(_SpecFields):
+    type: Literal["fraction", "int"]
+
+
+class _TemporalIndexSpec(_SpecFields):
+    type: Literal["datetime", "timedelta"]
+    precision: Literal["s", "ms", "us", "ns"]
+
+
+_IndexSpec: TypeAlias = _SimpleIndexSpec | _TemporalIndexSpec
+
+
 class DatasetSpec(TypedDict, Generic[Key]):
     version: NotRequired[str]
-    index: _ValueSpec
+    index: _IndexSpec
     columns: dict[Key, _ValueSpec]
     user_data: NotRequired[Any]
 

@@ -183,7 +183,9 @@ void register_encoder(std::shared_ptr<DatasetCodecRegistry> registry,
           .factory =
               [held](std::string_view implementation,
                      const ColumnCreateOptions &options) -> codecs::Encoder {
-            if (!implementation.empty() || options.device)
+            if (!implementation.empty() ||
+                (options.device && options.device->type != DeviceType::CPU &&
+                 options.device->type != DeviceType::Auto))
               throw std::invalid_argument(
                   "Python encoder does not support implementation or device");
             return std::make_unique<Encoder>(
@@ -202,7 +204,9 @@ void register_decoder(std::shared_ptr<DatasetCodecRegistry> registry,
           .factory =
               [held](std::string_view implementation,
                      const ColumnOpenOptions &options) -> codecs::Decoder {
-            if (!implementation.empty() || options.device)
+            if (!implementation.empty() ||
+                (options.device && options.device->type != DeviceType::CPU &&
+                 options.device->type != DeviceType::Auto))
               throw std::invalid_argument(
                   "Python decoder does not support implementation or device");
             return std::make_unique<Decoder>(
