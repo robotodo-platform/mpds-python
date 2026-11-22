@@ -1,0 +1,9 @@
+{
+  "jupyter-config-data": {
+    "settingsOverrides": {
+      "@jupyterlab/apputils-extension:themes": {
+        "theme": "JupyterLab Light"
+      }
+    }
+  }
+}

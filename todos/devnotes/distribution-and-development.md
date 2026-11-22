@@ -1,5 +1,15 @@
 # Distribution and development: native build artifacts
 
+## Repository and dependency boundary
+
+`mpds-core`, `mpds-python`, and `mpds-python-gst` are independent
+Git-backed projects. The `../mpds-core` dependency in `pixi.toml` is a
+temporary local development arrangement, **not** a release requirement or
+permanent repository layout. TODO: switch the core dependency to Git-backed
+resolution so building and publishing `mpds-python` does not require adjacent
+source directories. CI and PyPI publishing workflows are removed until the
+cross-project build and packaging process is streamlined.
+
 The regular `pixi run build` task builds in an isolated Python build environment
 and installs the package into the Pixi environment. Cython-generated C++ goes
 under `build/cython/`, with other intermediate build files under `build/`.

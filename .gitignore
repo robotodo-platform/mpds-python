@@ -106,6 +106,8 @@ instance/
 
 # Sphinx documentation
 docs/_build/
+docs/_jupyterlite/_output/
+docs/.jupyterlite.doit.db
 
 # PyBuilder
 .pybuilder/

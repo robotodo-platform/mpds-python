@@ -2,7 +2,7 @@
 requires = [
     "setuptools>=77.0.3", 
     "setuptools-scm",
-    "Cython>=3",
+    "cython>=3",
 ]
 build-backend = "setuptools.build_meta"
 
@@ -11,7 +11,6 @@ name = "mpds"
 description = "Motion-Picture DataSet Python Implementation"
 dynamic = ["version"]
 requires-python = ">=3.10,<3.15"
-readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE.txt"]
 dependencies = [
@@ -28,6 +27,16 @@ display = ["pillow"]
 test = ["pytest>=8", "pillow", "pandas", "rich"]
 lint = [
     "ruff",
+]
+
+[dependency-groups]
+docs = [
+    "sphinx>=8,<10",
+    "sphinx-book-theme>=1.1,<2",
+    "myst-nb>=1.2,<2",
+    "jupyterlite-sphinx>=0.23,<1",
+    "jupyterlite-core>=0.8,<1",
+    "jupyterlite-pyodide-kernel>=0.8,<1",
 ]
 
 [tool.setuptools]
@@ -48,7 +57,6 @@ local_scheme = "no-local-version"
 [tool.pytest.ini_options]
 minversion = "6"
 testpaths = ["packages"]
-pythonpath = ["packages"]
 consider_namespace_packages = true
 # NOTE pytest-cov should not be enabled by default as it conflicts with debugging
 # NOTE add --log-cli-level=WARNING --capture=tee-sys to see stdout
