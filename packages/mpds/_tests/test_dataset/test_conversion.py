@@ -2,6 +2,7 @@
 from fractions import Fraction
 
 import numpy as np
+import pytest
 
 from mpds import (
     Dataset,
@@ -49,7 +50,9 @@ def test_dataset_create_accepts_schema_dictionary(tmp_path):
         "user_data": {"session": "demo"},
     }
     path = tmp_path / "dict-spec.mp4"
-    writer = Dataset.create(path, spec=schema, column_options={
+    with pytest.raises(TypeError, match="unexpected keyword argument"):
+        Dataset.create(path, schema)
+    writer = Dataset.create(path, {"spec": schema}, column_options={
         "value": {"time_base": "1001/30000"},
         "status": {"time_base": Fraction(7, 150)},
     })

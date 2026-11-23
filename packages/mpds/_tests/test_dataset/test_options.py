@@ -46,10 +46,10 @@ def test_plugin_options_are_forwarded_to_native_registry(tmp_path):
     ))
     writer.__mpdataset_write__(Fraction(0), {"value": {"label": "bound"}})
     writer.close()
-    reader = Dataset.open(path, OpenOptions(
-        column_options={"value": ColumnOpenOptions(decoder="tagged")},
-        codec_registry=registry,
-    ))
+    reader = Dataset.open(path, {
+        "column_options": {"value": {"decoder": "tagged"}},
+        "codec_registry": registry,
+    })
     try:
         assert reader[Fraction(0)]["value"] == {
             "label": "bound", "tag": "plugin-owned",
@@ -72,34 +72,35 @@ def test_native_option_fields_preserve_missing_and_empty():
     selected = Device(DeviceType.CUDA, 2)
     device = ColumnOpenOptions(device=selected).device
     assert (device.type, device.index) == (DeviceType.CUDA, 2)
-    default = Device(DeviceType.CPU)
+    selected = Device(DeviceType.CPU)
     create_options = CreateOptions(
         {"index": {"type": "fraction"}, "columns": {}},
-        default_device=default,
+        device=selected,
     )
-    assert create_options.default_device.type == DeviceType.CPU
-    assert CreateOptions({"index": {"type": "fraction"}, "columns": {}}).default_device is None
-    open_default = OpenOptions(default_device=Device(DeviceType.AUTO))
-    assert open_default.default_device.type == DeviceType.AUTO
-    assert OpenOptions().default_device is None
+    assert create_options.device.type == DeviceType.CPU
+    assert CreateOptions({"index": {"type": "fraction"}, "columns": {}}).device is None
+    open_options = OpenOptions(device=Device(DeviceType.AUTO))
+    assert open_options.device.type == DeviceType.AUTO
+    assert OpenOptions().device is None
     with pytest.raises(TypeError):
         CreateOptions({"index": {"type": "fraction"}, "columns": {}}, column_options={"x": "json"})
     with pytest.raises(TypeError):
         OpenOptions(column_options={"x": "json"})
 
 
-def test_dataset_default_device_is_forwarded(tmp_path):
+def test_dataset_device_is_forwarded(tmp_path):
     spec = {"index": {"type": "fraction"}, "columns": {
         "value": {"type": "object"},
     }}
-    path = tmp_path / "default-device.mpds.mp4"
-    with Dataset.create(path, spec, default_device=Device(DeviceType.CPU)) as writer:
+    path = tmp_path / "device.mpds.mp4"
+    with Dataset.create(path, {"spec": spec}, device=Device(DeviceType.CPU)) as writer:
         writer.append({"value": {"x": 1}}, time=Fraction(0))
-    with Dataset.open(path, default_device=Device(DeviceType.CPU)) as reader:
+    with Dataset.open(path, {"device": Device(DeviceType.AUTO)},
+                      device=Device(DeviceType.CPU)) as reader:
         assert reader[Fraction(0)]["value"] == {"x": 1}
     with pytest.raises(ValueError):
-        Dataset.create(tmp_path / "cuda-python-codec.mpds.mp4", spec,
-                       default_device=Device(DeviceType.CUDA))
+        Dataset.create(tmp_path / "cuda-python-codec.mpds.mp4", spec=spec,
+                       device=Device(DeviceType.CUDA))
 
 
 @pytest.mark.parametrize("value", [Fraction(1001, 30000), "1001/30000", 0, -3])

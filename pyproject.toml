@@ -50,6 +50,41 @@ exclude = ["mpds._tests*", "mpds_generic._tests*"]
 [tool.setuptools.package-data]
 mpds = ["_core/*.pxd", "_core/*/*.pxd", "_core/*.hpp", "codecs/data_python/*.hpp"]
 
+[[tool.setuptools.ext-modules]]
+name = "mpds.device"
+sources = ["packages/mpds/device.py"]
+language = "c++"
+include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
+libraries = ["mpds_core"]
+
+[[tool.setuptools.ext-modules]]
+name = "mpds.datatypes.tensor"
+sources = ["packages/mpds/datatypes/tensor.py"]
+language = "c++"
+include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
+libraries = ["mpds_core"]
+
+[[tool.setuptools.ext-modules]]
+name = "mpds.datatypes.image"
+sources = ["packages/mpds/datatypes/image.py"]
+language = "c++"
+include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
+libraries = ["mpds_core"]
+
+[[tool.setuptools.ext-modules]]
+name = "mpds.dataset"
+sources = ["packages/mpds/dataset.py"]
+language = "c++"
+include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
+libraries = ["mpds_core"]
+
+[[tool.setuptools.ext-modules]]
+name = "mpds.codecs.common"
+sources = ["packages/mpds/codecs/common.py", "packages/mpds/codecs/data_python/adapter.cpp"]
+language = "c++"
+include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
+libraries = ["mpds_core"]
+
 [tool.setuptools_scm]
 version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"

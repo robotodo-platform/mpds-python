@@ -159,6 +159,12 @@ class ColumnOpenOptions:
         )
 
 
+class _ColumnOpenSettings(TypedDict, total=False):
+    decoder: str | None
+    decoder_options: Mapping[str, str]
+    device: Device | None
+
+
 @cython.cclass
 class CreateOptions:
     _value: core_dataset.CreateOptions
@@ -172,7 +178,7 @@ class CreateOptions:
         ]
         | None = None,
         codec_registry: DatasetCodecRegistry | None = None,
-        default_device: Device | None = None,
+        device: Device | None = None,
     ) -> None:
         if not isinstance(spec, dict):
             raise TypeError("spec must be a schema dictionary")
@@ -186,8 +192,8 @@ class CreateOptions:
         self._value.codec_registry = core_dataset.registry_from_capsule(
             codec_registry._native_capsule()
         )
-        if default_device is not None:
-            self._value.default_device = _native_device(default_device)
+        if device is not None:
+            self._value.device = _native_device(device)
         if column_options is not None:
             for name, setting in column_options.items():
                 native_setting = (
@@ -198,10 +204,10 @@ class CreateOptions:
                 self._value.column_options[name] = native_setting._value
 
     @property
-    def default_device(self) -> Device | None:
-        if not self._value.default_device.has_value():
+    def device(self) -> Device | None:
+        if not self._value.device.has_value():
             return None
-        value: core_device.Device = self._value.default_device.value()
+        value: core_device.Device = self._value.device.value()
         return Device(
             DeviceType(cython.cast(cython.int, value.type)), value.index
         )
@@ -214,9 +220,9 @@ class OpenOptions:
     def __init__(
         self,
         *,
-        column_options: Mapping[Key, ColumnOpenOptions] | None = None,
+        column_options: Mapping[Key, ColumnOpenOptions | _ColumnOpenSettings] | None = None,
         codec_registry: DatasetCodecRegistry | None = None,
-        default_device: Device | None = None,
+        device: Device | None = None,
     ) -> None:
         native_setting: ColumnOpenOptions
         self._value = core_dataset.OpenOptions()
@@ -225,18 +231,22 @@ class OpenOptions:
         self._value.codec_registry = core_dataset.registry_from_capsule(
             codec_registry._native_capsule()
         )
-        if default_device is not None:
-            self._value.default_device = _native_device(default_device)
+        if device is not None:
+            self._value.device = _native_device(device)
         if column_options is not None:
             for name, setting in column_options.items():
-                native_setting = setting
+                native_setting = (
+                    ColumnOpenOptions(**setting)
+                    if isinstance(setting, Mapping)
+                    else setting
+                )
                 self._value.column_options[name] = native_setting._value
 
     @property
-    def default_device(self) -> Device | None:
-        if not self._value.default_device.has_value():
+    def device(self) -> Device | None:
+        if not self._value.device.has_value():
             return None
-        value: core_device.Device = self._value.default_device.value()
+        value: core_device.Device = self._value.device.value()
         return Device(
             DeviceType(cython.cast(cython.int, value.type)), value.index
         )
@@ -404,32 +414,19 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def create(
         cls,
         resource: str | os.PathLike[str] | BinaryIO,
-        spec: DatasetSpec[Key] | CreateOptions,
-        *,
-        column_options: Mapping[
-            Key, ColumnCreateOptions | _ColumnCreateSettings
-        ]
-        | None = None,
-        codec_registry: DatasetCodecRegistry | None = None,
-        default_device: Device | None = None,
+        options: Mapping[str, Any] | CreateOptions | None = None,
+        **options_kwds: Any,
     ) -> Self:
         path = _resource_path(resource)
         native_options: CreateOptions
-        if isinstance(spec, CreateOptions):
-            if (
-                column_options is not None
-                or codec_registry is not None
-                or default_device is not None
-            ):
-                raise TypeError("factory options cannot override CreateOptions")
-            native_options = spec
+        if isinstance(options, CreateOptions):
+            if options_kwds:
+                raise TypeError("keyword options cannot override CreateOptions")
+            native_options = options
         else:
-            native_options = CreateOptions(
-                spec,
-                column_options=column_options,
-                codec_registry=codec_registry,
-                default_device=default_device,
-            )
+            settings = {} if options is None else dict(options)
+            settings.update(options_kwds)
+            native_options = CreateOptions(**settings)
         native_path: core_dataset.Path = core_dataset.Path(path)
         owner: _DatasetOwner = _DatasetOwner()
         with cython.nogil:
@@ -442,20 +439,24 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def open(
         cls,
         resource: str | os.PathLike[str] | BinaryIO,
-        options: OpenOptions | None = None,
-        *,
-        default_device: Device | None = None,
+        options: Mapping[str, Any] | OpenOptions | None = None,
+        **options_kwds: Any,
     ) -> Self:
         path = _resource_path(resource)
         native_path: core_dataset.Path = core_dataset.Path(path)
         owner: _DatasetOwner = _DatasetOwner()
-        if options is None:
-            options = OpenOptions(default_device=default_device)
-        elif default_device is not None:
-            raise TypeError("default_device cannot override OpenOptions")
+        native_options: OpenOptions
+        if isinstance(options, OpenOptions):
+            if options_kwds:
+                raise TypeError("keyword options cannot override OpenOptions")
+            native_options = options
+        else:
+            settings = {} if options is None else dict(options)
+            settings.update(options_kwds)
+            native_options = OpenOptions(**settings)
         with cython.nogil:
             owner._dataset = core_dataset.Dataset.open(
-                native_path, options._value
+                native_path, native_options._value
             ).get()
         owner._readable = True
         return cls(_dataset=owner, _name=path)

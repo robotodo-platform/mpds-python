@@ -103,12 +103,9 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             A mapping of feature keys to feature data.
 
         :param time:
-            The time of the datum. Can be one of the following:
-
-            - A single timestamp.
-            - :obj:`NA` or unprovided, in which case the timestamp automatically
-            advances to the next timestamp after the last appended datum based on
-            the declared feature time bases in the metadata.
+            The coordinate of the datum. It must be specified explicitly.
+            Implementations may accept values that convert exactly to the
+            declared index type; they must not silently round timestamps.
 
         :raises UnsupportedOperationError:
             If the dataset does not support appending (e.g. a read-only dataset).

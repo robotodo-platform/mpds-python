@@ -99,13 +99,13 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         DatasetSpec spec
         cppmap[string, ColumnCreateOptions] column_options
         shared_ptr[const DatasetCodecRegistry] codec_registry
-        optional[Device] default_device
+        optional[Device] device
 
     cdef cppclass OpenOptions "mpds::OpenOptions":
         OpenOptions() noexcept nogil
         cppmap[string, ColumnOpenOptions] column_options
         shared_ptr[const DatasetCodecRegistry] codec_registry
-        optional[Device] default_device
+        optional[Device] device
 
     cdef enum ReadMode "mpds::ReadMode":
         Exact "mpds::ReadMode::Exact"

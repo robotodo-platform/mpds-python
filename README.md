@@ -30,7 +30,6 @@ python -m pytest
 Prerequisite: the active Pixi environment from Development. Build a source distribution and a wheel for the active Python version and platform in `dist/`:
 
 ```sh
-pip install build
 python -m build
 ```
 
@@ -42,5 +41,19 @@ python -m pytest
 ```
 
 To build for another Python version, repeat in the corresponding Pixi environment (e.g. `pixi shell -e py310`).
+
+The build links against the `mpds-core` library installed by Pixi. The raw
+wheel does not bundle that library; wheel repair handles native dependencies
+for distribution:
+
+- Linux: `auditwheel`
+- macOS: `delocate`
+- Windows: `delvewheel`
+
+For Linux release wheels, CI must build `mpds-core` from its own dependency
+manifest, then builds the Python extensions using a `manylinux_2_28`-compatible
+toolchain. `auditwheel` bundles the core library but excludes GStreamer and
+GLib, which are provided separately by `mpds-gst` or the platform. CI validates
+the installed, repaired wheel against the target ABI.
 
 Portable release wheels and Conda packages are not yet validated for distribution.

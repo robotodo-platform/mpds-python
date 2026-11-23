@@ -11,10 +11,30 @@ python = ">=3.10,<3.15"
 # dependency; neither CI nor releases should require a sibling checkout.
 mpds-core = { path = "../mpds-core" }
 pip = "*"
+python-build = "*"
 cxx-compiler = "*"
+
+[target.linux.dependencies]
+patchelf = "*"
+auditwheel = "*"
+
+[target.unix.activation.env]
+CXXFLAGS = "-std=c++20"
+
+[target.win.activation.env]
+CL = "/std:c++20"
 
 [feature.py310.dependencies]
 python = "3.10.*"
+
+[feature.py311.dependencies]
+python = "3.11.*"
+
+[feature.py312.dependencies]
+python = "3.12.*"
+
+[feature.py313.dependencies]
+python = "3.13.*"
 
 [feature.py314.dependencies]
 python = "3.14.*"
@@ -37,5 +57,8 @@ docs-serve = "python -m http.server 8000 --directory docs/_build/html"
 
 [environments]
 py310 = { features = ["py310"], platforms = ["linux-64", "linux-aarch64"] }
+py311 = { features = ["py311"], platforms = ["linux-64", "linux-aarch64"] }
+py312 = { features = ["py312"], platforms = ["linux-64", "linux-aarch64"] }
+py313 = { features = ["py313"], platforms = ["linux-64", "linux-aarch64"] }
 py314 = { features = ["py314"], platforms = ["linux-64", "linux-aarch64"] }
 docs = { features = ["docs"], no-default-feature = true }
