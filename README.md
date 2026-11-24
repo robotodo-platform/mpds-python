@@ -56,9 +56,10 @@ pixi publish --path . --variant mpds_variant=portable --build-string-prefix port
 The `wheel` Pixi environment resolves the portable core and the local
 `mpds-gst` Conda package before invoking `cibuildwheel`. Pixi builds any
 missing local packages and can reuse existing cached artifacts.
-The wheel build simply extracts `share/mpds-core/portable-runtime.tar.gz` into
-the Python package, compiles the Cython extensions, performs standard
-`auditwheel repair`, and tests the installed package.
+The wheel build stages the runtime files owned by the installed `mpds-core`
+and `mpds-gst` Conda packages from their standard prefix layout, compiles
+the Cython extensions, performs standard `auditwheel repair`, and tests the
+installed package. No separate runtime tarballs are stored or extracted.
 
 On Linux x86-64, with Docker installed and the sibling `mpds-core` checkout
 available for the current Pixi source dependency, run:

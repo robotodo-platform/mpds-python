@@ -62,12 +62,6 @@ manylinux-aarch64-image = "manylinux_2_28"
 repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel}"
 test-command = "env -u LD_LIBRARY_PATH python3 -m pytest --pyargs mpds mpds_generic"
 environment = { CXXFLAGS = "-std=c++20", CPLUS_INCLUDE_PATH = "/pixi/include", LIBRARY_PATH = "/pixi/lib", LD_LIBRARY_PATH = "/pixi/lib" }
-before-build = """
-  test -f /pixi/lib/libmpds_core.so
-  mkdir -p {project}/packages/mpds/_runtime
-  tar -xzf /pixi/share/mpds-core/portable-runtime.tar.gz \
-    -C {project}/packages/mpds/_runtime
-"""
 
 [tool.pytest.ini_options]
 minversion = "6"
