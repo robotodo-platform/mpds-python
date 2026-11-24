@@ -6,7 +6,8 @@ Motion-Picture DataSet Python implementation.
 
 Prerequisites: Pixi. Run commands from the repository root.
 
-Set up and activate the native development environment in `.pixi/envs/default/`:
+Set up and activate the portable development environment in `.pixi/envs/default/`
+on Linux:
 
 ```sh
 pixi install
@@ -25,9 +26,11 @@ Run the tests against the editable installation:
 python -m pytest
 ```
 
-The default Pixi environment uses the standard Conda `mpds-core` build and its
-conda-forge GStreamer dependencies. To develop against the portable core instead,
-use `pixi shell -e portable` before installing the editable package.
+The default Linux Pixi environment selects the portable `mpds-core` Conda
+variant, resolved from the local `../mpds-core` path. That package consumes
+`../mpds-gst` through its own local Conda dependency. Developers can opt into
+conda-forge GStreamer using `pixi shell -e native` instead. The native environment
+remains separate for development; portable wheel building uses `-e wheel`.
 
 ## Packaging
 
@@ -36,11 +39,11 @@ Linux wheels contain the portable `mpds-core` runtime bundle directly inside
 matching plugin scanner, native dependencies and license notices. No separate
 GStreamer wheel is required.
 
-Both `mpds-python` and `mpds-core` Conda packages have default and portable
-build variants. The default uses conda-forge GStreamer; the portable core
-produces a language-independent runtime archive from upstream Cerbero's runtime
-tarball. The Python package selects the matching core variant and pins its
-exact build for Conda runtime compatibility.
+Both `mpds-python` and `mpds-core` Conda packages retain their native and
+portable build variants. Portable is the default development environment for
+`mpds-python` on Linux. The core package exports its bundled runtime from the
+`mpds-gst` Conda dependency. The Python package selects the matching core
+variant and pins its exact build for Conda runtime compatibility.
 
 The Conda package reads Python runtime and build dependencies directly from
 `pyproject.toml`. To build the default or portable Conda package into `dist/`:
@@ -50,8 +53,9 @@ pixi publish --path . --variant mpds_variant=default --target-dir dist
 pixi publish --path . --variant mpds_variant=portable --build-string-prefix portable --target-dir dist
 ```
 
-The `wheel` Pixi environment builds the native core and its dependencies,
-including the private, pinned Cerbero build, before invoking `cibuildwheel`.
+The `wheel` Pixi environment resolves the portable core and the local
+`mpds-gst` Conda package before invoking `cibuildwheel`. Pixi builds any
+missing local packages and can reuse existing cached artifacts.
 The wheel build simply extracts `share/mpds-core/portable-runtime.tar.gz` into
 the Python package, compiles the Cython extensions, performs standard
 `auditwheel repair`, and tests the installed package.
@@ -63,11 +67,11 @@ available for the current Pixi source dependency, run:
 pixi run -e wheel wheel
 ```
 
-The task builds the source distribution and wheel under `dist/`. Pixi's
-lockfile pins its native dependencies; `mpds-core` pins its Cerbero source
-revision in `thirdparty/cerbero/recipe.yaml`. The existing local `mpds-core` source dependency must match the
-committed revision used for the release. Native AArch64 release validation
-remains pending.
+The task builds a fresh sdist under `build/sdist/` and passes that sdist to
+cibuildwheel, which writes the wheel under `dist/`. Pixi's lockfile pins the native packages;
+`../mpds-gst/recipe.yaml` pins the Cerbero source revision. Local source paths
+can later be replaced by published Conda dependencies without changing the
+wheel packaging contract. Native AArch64 release validation remains pending.
 
 `cibuildwheel` runs standard `auditwheel repair`, strict ABI checks, and
 `python3 -m pytest --pyargs mpds mpds_generic` against the **installed wheel**.
