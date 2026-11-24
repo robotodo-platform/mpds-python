@@ -64,7 +64,8 @@ inline PythonHandle retain(PyObject* value) {
     PyErr_Fetch(&type, &value, &traceback);
     PyRef type_ref(type), value_ref(value), traceback_ref(traceback);
     PyRef description(value ? PyObject_Str(value) : nullptr);
-    const char* message = description.get() ? PyUnicode_AsUTF8(description.get()) : nullptr;
+    PyRef encoded(description.get() ? PyUnicode_AsUTF8String(description.get()) : nullptr);
+    const char* message = encoded.get() ? PyBytes_AsString(encoded.get()) : nullptr;
     std::string text = action;
     if (message)
         text += std::string(": ") + message;

@@ -16,7 +16,8 @@ PyRef codec_record(const char *type, std::initializer_list<PyObject *> fields) {
     python_error(type);
   Py_ssize_t index = 0;
   for (auto *field : fields)
-    PyTuple_SET_ITEM(args.get(), index++, Py_NewRef(field));
+    if (PyTuple_SetItem(args.get(), index++, Py_NewRef(field)) < 0)
+      python_error(type);
   PyRef result(PyObject_CallObject(cls.get(), args.get()));
   if (!result.get())
     python_error(type);
@@ -108,9 +109,12 @@ codecs::EncodedDataSample native_encoded_sample(PyObject *sample) {
   auto config = attr(sample, "config");
   if (config.get() != Py_None) {
     auto uri = attr(config.get(), "codec_uri");
+    PyRef encoded(PyUnicode_AsUTF8String(uri.get()));
+    if (!encoded.get())
+      python_error("codec_uri");
+    char *text;
     Py_ssize_t size;
-    auto *text = PyUnicode_AsUTF8AndSize(uri.get(), &size);
-    if (!text)
+    if (PyBytes_AsStringAndSize(encoded.get(), &text, &size) < 0)
       python_error("codec_uri");
     result.config = codecs::DataConfig{
         std::string(text, size), native_bytes(config.get(), "codec_privdata")};
@@ -163,7 +167,11 @@ void flush_python_codec(PyObject *instance) {
   PyRef result = call(instance, "flush");
   if (result.get() == Py_None)
     return;
-  if (PyCoro_CheckExact(result.get()))
+  auto coroutine_type = module_type("types", "CoroutineType");
+  auto is_coroutine = PyObject_IsInstance(result.get(), coroutine_type.get());
+  if (is_coroutine < 0)
+    python_error("flush coroutine");
+  if (is_coroutine)
     call(result.get(), "close"); // Avoid an unawaited-coroutine warning.
   throw std::invalid_argument("Python codec flush() must be synchronous and return None");
 }

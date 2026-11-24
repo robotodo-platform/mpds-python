@@ -293,3 +293,8 @@ Icon
 Network Trash Folder
 Temporary Items
 .apdisk
+
+# Generated Cerbero runtime staged for the wheel build.
+/packages/mpds/_gst/lib/
+/packages/mpds/_gst/libexec/
+/packages/mpds/_gst/licenses/

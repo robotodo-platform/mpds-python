@@ -1,4 +1,5 @@
 # cython: language_level=3, cpp_locals=True, c_string_type=unicode, c_string_encoding=utf8
+# distutils: sources = packages/mpds/codecs/data_python/adapter.cpp
 
 # SPDX-License-Identifier: Apache-2.0
 """Python implementations of the mpds-core data codec interfaces."""

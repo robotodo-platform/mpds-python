@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 name = "mpds"
 description = "Motion-Picture DataSet Python Implementation"
 dynamic = ["version"]
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE.txt"]
 dependencies = [
@@ -20,9 +20,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gst = [
-    "mpds-gst",
-]
 display = ["pillow"]
 test = ["pytest>=8", "pillow", "pandas", "rich"]
 lint = [
@@ -45,49 +42,43 @@ include-package-data = false
 [tool.setuptools.packages.find]
 where = ["packages"]
 namespaces = true
-exclude = ["mpds._tests*", "mpds_generic._tests*"]
 
 [tool.setuptools.package-data]
 mpds = ["_core/*.pxd", "_core/*/*.pxd", "_core/*.hpp", "codecs/data_python/*.hpp"]
-
-[[tool.setuptools.ext-modules]]
-name = "mpds.device"
-sources = ["packages/mpds/device.py"]
-language = "c++"
-include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
-libraries = ["mpds_core"]
-
-[[tool.setuptools.ext-modules]]
-name = "mpds.datatypes.tensor"
-sources = ["packages/mpds/datatypes/tensor.py"]
-language = "c++"
-include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
-libraries = ["mpds_core"]
-
-[[tool.setuptools.ext-modules]]
-name = "mpds.datatypes.image"
-sources = ["packages/mpds/datatypes/image.py"]
-language = "c++"
-include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
-libraries = ["mpds_core"]
-
-[[tool.setuptools.ext-modules]]
-name = "mpds.dataset"
-sources = ["packages/mpds/dataset.py"]
-language = "c++"
-include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
-libraries = ["mpds_core"]
-
-[[tool.setuptools.ext-modules]]
-name = "mpds.codecs.common"
-sources = ["packages/mpds/codecs/common.py", "packages/mpds/codecs/data_python/adapter.cpp"]
-language = "c++"
-include-dirs = ["packages", "packages/mpds", "packages/mpds/codecs"]
-libraries = ["mpds_core"]
+"mpds._gst" = [
+    "CMakeLists.txt",
+    "lib/*",
+    "lib/gstreamer-1.0/*.so",
+    "libexec/gstreamer-1.0/gst-plugin-scanner",
+    "licenses/*/*",
+]
 
 [tool.setuptools_scm]
 version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"
+
+[tool.cibuildwheel]
+build = "cp310-*"
+skip = "*-musllinux_*"
+test-extras = ["test"]
+test-command = "python3 -m pytest --pyargs mpds mpds_generic"
+
+[tool.cibuildwheel.config-settings]
+"--build-option" = "--py-limited-api=cp310"
+
+[tool.cibuildwheel.linux]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel}"
+environment = { CXXFLAGS = "-std=c++20", CPLUS_INCLUDE_PATH = "/pixi/include", LIBRARY_PATH = "/pixi/lib:/pixi/lib64", LD_LIBRARY_PATH = "/pixi/lib:/pixi/lib64" }
+before-build = """
+  test -f /pixi/lib/libmpds_core.so
+  cmake -S {project}/packages/mpds/_gst -B {project}/build/gst-bundle \
+    -DMPDS_GST_SDK=/pixi \
+    -DMPDS_CORE_LIBRARY="/pixi/lib/libmpds_core.so" \
+    -DCMAKE_INSTALL_PREFIX="{project}/packages/mpds/_gst"
+  cmake --install {project}/build/gst-bundle
+"""
 
 [tool.pytest.ini_options]
 minversion = "6"

@@ -5,7 +5,7 @@ platforms = ["linux-64", "linux-aarch64", "osx-arm64", "win-64"]
 preview = ["pixi-build"]
 
 [dependencies]
-python = ">=3.10,<3.15"
+python = ">=3.10,<4"
 # TODO: The sibling-directory path is temporary for local development.
 # mpds-core is an independent Git-backed project. Replace this with a Git
 # dependency; neither CI nor releases should require a sibling checkout.
@@ -15,32 +15,25 @@ python-build = "*"
 cxx-compiler = "*"
 
 [target.linux.dependencies]
+cibuildwheel = "*"
 patchelf = "*"
 auditwheel = "*"
+
+[feature.wheel.dependencies]
+python = "3.12.*"
+cmake = ">=3.26,<4"
+ninja = "*"
+pkg-config = "*"
+
+[feature.wheel.tasks]
+sdist = "python -m build --sdist --outdir dist"
+wheel = { cmd = 'CIBW_CONTAINER_ENGINE="docker; create_args: --volume=$CONDA_PREFIX:/pixi:ro" python -m cibuildwheel --output-dir dist', depends-on = ["sdist"] }
 
 [target.unix.activation.env]
 CXXFLAGS = "-std=c++20"
 
 [target.win.activation.env]
 CL = "/std:c++20"
-
-[feature.py310.dependencies]
-python = "3.10.*"
-
-[feature.py311.dependencies]
-python = "3.11.*"
-
-[feature.py312.dependencies]
-python = "3.12.*"
-
-[feature.py313.dependencies]
-python = "3.13.*"
-
-[feature.py314.dependencies]
-python = "3.14.*"
-
-[feature.docs.dependencies]
-python = "3.12.*"
 
 # Mirror the pyproject.toml docs dependency group for the locked Pixi environment.
 [feature.docs.pypi-dependencies]
@@ -56,9 +49,5 @@ docs = "python -m sphinx -b html -n -W --keep-going docs docs/_build/html"
 docs-serve = "python -m http.server 8000 --directory docs/_build/html"
 
 [environments]
-py310 = { features = ["py310"], platforms = ["linux-64", "linux-aarch64"] }
-py311 = { features = ["py311"], platforms = ["linux-64", "linux-aarch64"] }
-py312 = { features = ["py312"], platforms = ["linux-64", "linux-aarch64"] }
-py313 = { features = ["py313"], platforms = ["linux-64", "linux-aarch64"] }
-py314 = { features = ["py314"], platforms = ["linux-64", "linux-aarch64"] }
-docs = { features = ["docs"], no-default-feature = true }
+docs = { features = ["docs"] }
+wheel = { features = ["wheel"], platforms = ["linux-64", "linux-aarch64"] }
