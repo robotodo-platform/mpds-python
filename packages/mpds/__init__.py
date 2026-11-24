@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """MPDS Python API backed by mpds-core."""
 
-from . import _gst
-
-_gst.load()
-
 from mpds.dataset import (
     ColumnCreateOptions,
     ColumnOpenOptions,

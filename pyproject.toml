@@ -43,16 +43,6 @@ include-package-data = false
 where = ["packages"]
 namespaces = true
 
-[tool.setuptools.package-data]
-mpds = ["_core/*.pxd", "_core/*/*.pxd", "_core/*.hpp", "codecs/data_python/*.hpp"]
-"mpds._gst" = [
-    "CMakeLists.txt",
-    "lib/*",
-    "lib/gstreamer-1.0/*.so",
-    "libexec/gstreamer-1.0/gst-plugin-scanner",
-    "licenses/*/*",
-]
-
 [tool.setuptools_scm]
 version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"
@@ -70,14 +60,13 @@ test-command = "python3 -m pytest --pyargs mpds mpds_generic"
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
 repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel}"
-environment = { CXXFLAGS = "-std=c++20", CPLUS_INCLUDE_PATH = "/pixi/include", LIBRARY_PATH = "/pixi/lib:/pixi/lib64", LD_LIBRARY_PATH = "/pixi/lib:/pixi/lib64" }
+test-command = "env -u LD_LIBRARY_PATH python3 -m pytest --pyargs mpds mpds_generic"
+environment = { CXXFLAGS = "-std=c++20", CPLUS_INCLUDE_PATH = "/pixi/include", LIBRARY_PATH = "/pixi/lib", LD_LIBRARY_PATH = "/pixi/lib" }
 before-build = """
   test -f /pixi/lib/libmpds_core.so
-  cmake -S {project}/packages/mpds/_gst -B {project}/build/gst-bundle \
-    -DMPDS_GST_SDK=/pixi \
-    -DMPDS_CORE_LIBRARY="/pixi/lib/libmpds_core.so" \
-    -DCMAKE_INSTALL_PREFIX="{project}/packages/mpds/_gst"
-  cmake --install {project}/build/gst-bundle
+  mkdir -p {project}/packages/mpds/_runtime
+  tar -xzf /pixi/share/mpds-core/portable-runtime.tar.gz \
+    -C {project}/packages/mpds/_runtime
 """
 
 [tool.pytest.ini_options]

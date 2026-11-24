@@ -4,26 +4,63 @@ channels = ["conda-forge"]
 platforms = ["linux-64", "linux-aarch64", "osx-arm64", "win-64"]
 preview = ["pixi-build"]
 
+[workspace.build-variants]
+mpds_variant = ["default", "portable"]
+
+[workspace.dependencies]
+mpds-core = { path = "../mpds-core" }
+
+[package]
+name = "mpds-python"
+version = "0.3.1a0"
+
+[package.build]
+backend = { name = "pixi-build-python", version = "0.*" }
+build-number = 1
+
+[package.build.config]
+compilers = ["cxx"]
+abi3 = true
+ignore-pypi-mapping = false
+noarch = false
+env = { SETUPTOOLS_SCM_PRETEND_VERSION = "0.3.1a0" }
+
+[package.host-dependencies."if(mpds_variant == 'default')"]
+mpds-core = { path = "../mpds-core" }
+
+[package.host-dependencies."if(mpds_variant == 'portable')"]
+mpds-core = { path = "../mpds-core", build = "portable_*" }
+
+[package.run-dependencies]
+mpds-core = { pin-compatible = { exact = true } }
+
 [dependencies]
 python = ">=3.10,<4"
 # TODO: The sibling-directory path is temporary for local development.
 # mpds-core is an independent Git-backed project. Replace this with a Git
 # dependency; neither CI nor releases should require a sibling checkout.
-mpds-core = { path = "../mpds-core" }
 pip = "*"
 python-build = "*"
 cxx-compiler = "*"
 
-[target.linux.dependencies]
-cibuildwheel = "*"
-patchelf = "*"
-auditwheel = "*"
+[feature.native.dependencies]
+mpds-core = { path = "../mpds-core" }
+
+[feature.portable.dependencies]
+mpds-core = { path = "../mpds-core", build = "portable_*" }
 
 [feature.wheel.dependencies]
 python = "3.12.*"
 cmake = ">=3.26,<4"
 ninja = "*"
 pkg-config = "*"
+
+[feature.wheel.target.linux.dependencies]
+patchelf = "*"
+auditwheel = "*"
+
+[feature.wheel.pypi-dependencies]
+cibuildwheel = ">=3,<4"
 
 [feature.wheel.tasks]
 sdist = "python -m build --sdist --outdir dist"
@@ -49,5 +86,7 @@ docs = "python -m sphinx -b html -n -W --keep-going docs docs/_build/html"
 docs-serve = "python -m http.server 8000 --directory docs/_build/html"
 
 [environments]
-docs = { features = ["docs"] }
-wheel = { features = ["wheel"], platforms = ["linux-64", "linux-aarch64"] }
+default = ["native"]
+docs = { features = ["native", "docs"] }
+portable = { features = ["portable"], platforms = ["linux-64", "linux-aarch64"] }
+wheel = { features = ["portable", "wheel"], platforms = ["linux-64", "linux-aarch64"] }
