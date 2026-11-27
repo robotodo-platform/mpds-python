@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v1.0.0)'
+        required: true
+        type: string
 
 jobs:
   build:
@@ -14,6 +19,7 @@ jobs:
     steps:
     - uses: actions/checkout@v6
       with:
+        ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
         persist-credentials: false
 
     - name: Set up Python
@@ -39,7 +45,6 @@ jobs:
 
   publish-to-pypi:
     name: Publish distribution
-    if: startsWith(github.ref, 'refs/tags/')  # only publish to PyPI on tag pushes
     needs:
     - build
     runs-on: ubuntu-latest
@@ -47,7 +52,7 @@ jobs:
       name: pypi
       url: https://pypi.org/p/mpds
     permissions:
-      id-token: write  # IMPORTANT: mandatory for trusted publishing
+      id-token: write
 
     steps:
     - name: Download dists
@@ -55,6 +60,6 @@ jobs:
       with:
         name: python-package-distributions
         path: dist/
-        
+
     - name: Publish distribution to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
