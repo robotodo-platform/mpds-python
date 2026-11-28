@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
 import os
-import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,72 +16,24 @@ def create_extension(template, options):
     return default_create_extension(template, options)
 
 
-def stage_runtime(
-    prefix=Path("/pixi"),
-    target=Path("packages/mpds/_runtime"),
-):
-    """Vendor native files owned by the installed portable Conda packages."""
-    shutil.rmtree(target, ignore_errors=True)
-
-    for name in ("mpds-gst", "mpds-core"):
-        manifests = list((prefix / "conda-meta").glob(f"{name}-*.json"))
-        if len(manifests) != 1:
-            raise RuntimeError(f"Expected one installed {name} Conda package in {prefix}")
-
-        metadata = json.loads(manifests[0].read_text(encoding="utf-8"))
-        for entry in metadata["paths_data"]["paths"]:
-            relative = Path(entry["_path"])
-            if relative.is_absolute() or ".." in relative.parts:
-                raise ValueError(f"Invalid Conda package path: {relative}")
-            parts = relative.parts
-            if parts[0] == "lib":
-                include = (
-                    (
-                        ".so" in relative.name
-                        and not any(part.startswith("python") for part in parts[1:-1])
-                    )
-                    or (
-                        parts[1:2] == ("girepository-1.0",)
-                        and relative.suffix == ".typelib"
-                    )
-                )
-            elif parts[:2] == ("libexec", "gstreamer-1.0"):
-                include = True
-            else:
-                include = parts[:2] in (
-                    ("share", "licenses"),
-                    ("share", "gstreamer-1.0"),
-                    ("share", "glib-2.0"),
-                    ("share", "fontconfig"),
-                )
-            if not include:
-                continue
-            source = prefix / relative
-            if not source.is_file():
-                raise FileNotFoundError(source)
-            destination = target / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, destination)
-
-    if not (target / "lib/libmpds_core.so").is_file():
-        raise RuntimeError("The portable Conda installation lacks libmpds_core.so")
-
-
 portable_wheel = bool(os.environ.get("CIBUILDWHEEL")) and sys.platform.startswith("linux")
 
+runtime_files = []
 if portable_wheel:
-    stage_runtime()
-
-
-runtime_files = (
-    [
-        path.relative_to(Path("packages/mpds")).as_posix()
-        for path in Path("packages/mpds/_runtime").rglob("*")
-        if path.is_file()
-    ]
-    if portable_wheel
-    else []
-)
+    runtime_root = Path("packages/mpds/_runtime")
+    for directory in ("lib", "libexec", "share"):
+        for path in (runtime_root / directory).rglob("*"):
+            if not path.is_file() or path.is_symlink():
+                continue
+            if path.parent == runtime_root / "lib" and ".so" in path.name:
+                soname = subprocess.run(
+                    ["patchelf", "--print-soname", str(path)],
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+                if soname and (path.parent / soname).exists():
+                    path = path.with_name(soname)
+            runtime_files.append(path.relative_to(runtime_root.parent).as_posix())
 
 
 setup(

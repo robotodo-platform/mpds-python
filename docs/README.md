@@ -4,11 +4,11 @@ The Sphinx site uses the original documentation sources migrated from
 `todos/docs/content/`, rendered with MyST-NB. JupyterLite is packaged with
 the site for future in-browser MPDS Python execution.
 
-Build in the isolated Pixi documentation environment:
+Build with the native Pixi environment, which also provides the documentation tools:
 
 ```sh
-pixi run -e docs docs
-pixi run -e docs docs-serve
+pixi run -e native docs
+pixi run -e native docs-serve
 ```
 
 Alternatively, install the `docs` dependency group from `pyproject.toml`

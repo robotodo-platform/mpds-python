@@ -59,6 +59,7 @@ test-command = "python3 -m pytest --pyargs mpds mpds_generic"
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
+before-build = "/pixi/bin/pixi-install-to-prefix --lockfile /pixi.lock --environment internal-runtime --no-activation-scripts packages/mpds/_runtime && find packages/mpds/_runtime/lib -type f -perm /111 -exec strip --strip-debug {} +"
 repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel}"
 test-command = "env -u LD_LIBRARY_PATH python3 -m pytest --pyargs mpds mpds_generic"
 environment = { CXXFLAGS = "-std=c++20", CPLUS_INCLUDE_PATH = "/pixi/include", LIBRARY_PATH = "/pixi/lib", LD_LIBRARY_PATH = "/pixi/lib" }
