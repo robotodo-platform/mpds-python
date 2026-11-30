@@ -3,6 +3,7 @@
 
 """Typed Cython binding for the native MPDS Dataset."""
 
+import io
 import json
 import os
 import warnings
@@ -21,7 +22,7 @@ import cython.cimports.mpds._core.utils.fraction as core_fraction
 from cython.cimports.cpython.ref import PyObject
 from cython.cimports.libc.stddef import size_t
 from cython.cimports.libcpp.map import map as cppmap
-from cython.cimports.libcpp.memory import make_unique, unique_ptr
+from cython.cimports.libcpp.memory import make_unique, shared_ptr, unique_ptr
 from cython.cimports.libcpp.optional import optional
 from cython.cimports.libcpp.string import string
 from cython.cimports.libcpp.utility import pair
@@ -324,6 +325,11 @@ class _DatasetOwner:
     def __cinit__(self) -> None:
         self._dataset = unique_ptr[core_dataset.Dataset]()
 
+    def __dealloc__(self) -> None:
+        # Native destruction can wait on locks held by a Python I/O callback.
+        with cython.nogil:
+            self._dataset.reset()
+
 
 @cython.cfunc
 def _native_dataset(dataset: object) -> cython.pointer[core_dataset.Dataset]:
@@ -340,6 +346,10 @@ class _DatasetIterator:
 
     def __cinit__(self) -> None:
         self._iterator = unique_ptr[core_dataset.DatasetIterator]()
+
+    def __dealloc__(self) -> None:
+        with cython.nogil:
+            self._iterator.reset()
 
     def __iter__(self) -> Self:
         return self
@@ -359,16 +369,36 @@ class _DatasetIterator:
         )
 
 
-def _resource_path(resource: str | os.PathLike[str] | BinaryIO) -> str:
-    if isinstance(resource, (str, os.PathLike)):
-        return os.fspath(resource)
-    if callable(getattr(resource, "read", None)) or callable(
-        getattr(resource, "write", None)
-    ):
-        raise NotImplementedError("Dataset file-like I/O is not implemented")
-    raise TypeError(
-        "Dataset resource must be a path or binary file-like object"
-    )
+def _validate_stream(resource: BinaryIO, *, writable: bool) -> None:
+    if isinstance(resource, io.TextIOBase):
+        raise TypeError("Dataset resource must be a binary stream")
+    if getattr(resource, "closed", False):
+        raise ValueError("Dataset stream is closed")
+
+    methods = ("read", "seek", "tell")
+    if writable:
+        methods += ("write", "truncate", "flush")
+    for method in methods:
+        if not callable(getattr(resource, method, None)):
+            raise TypeError(
+                f"Dataset resource must be a path or binary stream with {method}()"
+            )
+
+    capabilities = ("seekable", "readable")
+    if writable:
+        capabilities += ("writable",)
+    for capability in capabilities:
+        check = getattr(resource, capability, None)
+        if callable(check) and not check():
+            raise io.UnsupportedOperation(f"Dataset stream must be {capability}")
+
+    mode = getattr(resource, "mode", None)
+    if writable and isinstance(mode, str) and "a" in mode:
+        raise io.UnsupportedOperation(
+            "Dataset stream must support writes at arbitrary offsets"
+        )
+    if not isinstance(resource.read(0), bytes):
+        raise TypeError("Dataset stream read() must return bytes")
 
 
 class Dataset(BaseDataset[Coord, Key, Value]):
@@ -417,7 +447,11 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         options: Mapping[str, Any] | CreateOptions | None = None,
         **options_kwds: Any,
     ) -> Self:
-        path = _resource_path(resource)
+        """Create a dataset at a path or on a seekable binary stream.
+
+        Streams must support reading, writing at arbitrary offsets, truncation
+        and flushing. Close the dataset to finalize it. The stream stays open.
+        """
         native_options: CreateOptions
         if isinstance(options, CreateOptions):
             if options_kwds:
@@ -427,13 +461,27 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             settings = {} if options is None else dict(options)
             settings.update(options_kwds)
             native_options = CreateOptions(**settings)
-        native_path: core_dataset.Path = core_dataset.Path(path)
         owner: _DatasetOwner = _DatasetOwner()
-        with cython.nogil:
-            owner._dataset = core_dataset.Dataset.create(
-                native_path, native_options._value
-            ).get()
-        return cls(_dataset=owner, _name=path)
+        native_path: core_dataset.Path
+        native_file: shared_ptr[core_dataset.FileIO]
+        if isinstance(resource, (str, os.PathLike)):
+            name = os.fspath(resource)
+            native_path = core_dataset.Path(name)
+            with cython.nogil:
+                owner._dataset = core_dataset.Dataset.create(
+                    native_path, native_options._value
+                ).get()
+        else:
+            _validate_stream(resource, writable=True)
+            name = getattr(resource, "name", None)
+            native_file = core_dataset.python_file_io(
+                cython.cast(cython.pointer[PyObject], resource)
+            )
+            with cython.nogil:
+                owner._dataset = core_dataset.Dataset.create(
+                    native_file, native_options._value
+                ).get()
+        return cls(_dataset=owner, _name=name)
 
     @classmethod
     def open(
@@ -442,9 +490,11 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         options: Mapping[str, Any] | OpenOptions | None = None,
         **options_kwds: Any,
     ) -> Self:
-        path = _resource_path(resource)
-        native_path: core_dataset.Path = core_dataset.Path(path)
-        owner: _DatasetOwner = _DatasetOwner()
+        """Open a dataset at a path or from byte zero of a seekable binary stream.
+
+        Keep the stream open and available to the dataset while reading.
+        Dataset operations may move the stream cursor.
+        """
         native_options: OpenOptions
         if isinstance(options, OpenOptions):
             if options_kwds:
@@ -454,12 +504,28 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             settings = {} if options is None else dict(options)
             settings.update(options_kwds)
             native_options = OpenOptions(**settings)
-        with cython.nogil:
-            owner._dataset = core_dataset.Dataset.open(
-                native_path, native_options._value
-            ).get()
+        owner: _DatasetOwner = _DatasetOwner()
+        native_path: core_dataset.Path
+        native_file: shared_ptr[core_dataset.FileIO]
+        if isinstance(resource, (str, os.PathLike)):
+            name = os.fspath(resource)
+            native_path = core_dataset.Path(name)
+            with cython.nogil:
+                owner._dataset = core_dataset.Dataset.open(
+                    native_path, native_options._value
+                ).get()
+        else:
+            _validate_stream(resource, writable=False)
+            name = getattr(resource, "name", None)
+            native_file = core_dataset.python_file_io(
+                cython.cast(cython.pointer[PyObject], resource)
+            )
+            with cython.nogil:
+                owner._dataset = core_dataset.Dataset.open(
+                    native_file, native_options._value
+                ).get()
         owner._readable = True
-        return cls(_dataset=owner, _name=path)
+        return cls(_dataset=owner, _name=name)
 
     def _read_range_native(
         self, selection: Selection[Coord, Key] | None

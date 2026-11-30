@@ -68,6 +68,14 @@ cdef extern from "<filesystem>" namespace "std::filesystem":
         Path(const string& path) except + nogil
 
 
+cdef extern from "mpds/utils/io.hpp" namespace "mpds::utils":
+    cdef cppclass FileIO:
+        pass
+
+cdef extern from "_core/python_io.hpp" namespace "mpds::python":
+    shared_ptr[FileIO] python_file_io(PyObject*) except +
+
+
 cdef extern from "mpds/utils/task.hpp" namespace "mpds::utils":
     cdef cppclass Task[T]:
         T get() except + nogil
@@ -134,7 +142,13 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         Task[unique_ptr[Dataset]] create(const Path& path,
                                             CreateOptions options) except + nogil
         @staticmethod
+        Task[unique_ptr[Dataset]] create(shared_ptr[FileIO] file,
+                                            CreateOptions options) except + nogil
+        @staticmethod
         Task[unique_ptr[Dataset]] open(const Path& path,
+                                          OpenOptions options) except + nogil
+        @staticmethod
+        Task[unique_ptr[Dataset]] open(shared_ptr[FileIO] file,
                                           OpenOptions options) except + nogil
         Task[void] write(Fraction timestamp, Row values) except + nogil
         Task[Row] read(Fraction timestamp, optional[vector[string]] columns,
