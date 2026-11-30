@@ -13,21 +13,35 @@ python-build = "*"
 mpds-core-devel = { version = "==0.0.0a0", build = "???????_*" }
 
 [pypi-dependencies]
-mpds = { path = ".", editable = true, extras = ["test"] }
+mpds = { path = ".", editable = true }
 cibuildwheel = ">=3,<4"
-
-[activation.env]
-CXXFLAGS = "-std=c++20"
 
 [feature.sdk.dependencies]
 mpds-core-devel = { version = "==0.0.0a0", build = "portable_*" }
 
 [feature.runtime.dependencies]
 mpds-core = { version = "==0.0.0a0", build = "portable_*" }
-openssl = ">=3,<4"
 
-[tasks]
-wheel = { cmd = 'mkdir -p build/sdist && rm -f build/sdist/mpds-*.tar.gz && python -m build --sdist --outdir build/sdist && MPDS_SDK_PREFIX="$(pixi run --environment sdk printenv CONDA_PREFIX)" MPDS_RUNTIME_PREFIX="$(pixi run --environment runtime printenv CONDA_PREFIX)" cibuildwheel build/sdist/mpds-*.tar.gz --output-dir dist' }
+[tasks.wheel]
+cmd = '''
+rm -f build/sdist/mpds-*.tar.gz &&
+python -m build --sdist --outdir build/sdist &&
+sdk_prefix="$(pixi run --environment sdk printenv CONDA_PREFIX)" &&
+runtime_prefix="$(pixi run --environment runtime printenv CONDA_PREFIX)" &&
+export CIBW_ENVIRONMENT_LINUX="MPDS_SDK_PREFIX=\"/host$sdk_prefix\" MPDS_RUNTIME_PREFIX=\"/host$runtime_prefix\"" &&
+cibuildwheel build/sdist/mpds-*.tar.gz --output-dir dist
+'''
+
+# Keep all cibuildwheel configuration here rather than in pyproject.toml.
+[tasks.wheel.env]
+CIBW_BUILD = "cp310-*"
+CIBW_SKIP = "*-musllinux_*"
+CIBW_TEST_EXTRAS = "test"
+CIBW_TEST_COMMAND = "python3 -m pytest --pyargs mpds mpds_generic"
+CIBW_MANYLINUX_X86_64_IMAGE = "manylinux_2_28"
+CIBW_MANYLINUX_AARCH64_IMAGE = "manylinux_2_28"
+CIBW_REPAIR_WHEEL_COMMAND_LINUX = "auditwheel repair --exclude '*' -w {dest_dir} {wheel}"
+CIBW_TEST_COMMAND_LINUX = "env -u LD_LIBRARY_PATH python3 -m pytest --pyargs mpds mpds_generic"
 
 [environments]
 sdk = { features = ["sdk"], no-default-feature = true, solve-group = "portable" }

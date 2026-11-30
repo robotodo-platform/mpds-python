@@ -47,26 +47,6 @@ namespaces = true
 version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"
 
-[tool.cibuildwheel]
-build = "cp310-*"
-skip = "*-musllinux_*"
-test-extras = ["test"]
-test-command = "python3 -m pytest --pyargs mpds mpds_generic"
-
-[tool.cibuildwheel.config-settings]
-"--build-option" = "--py-limited-api=cp310"
-
-[tool.cibuildwheel.linux]
-manylinux-x86_64-image = "manylinux_2_28"
-manylinux-aarch64-image = "manylinux_2_28"
-# Pixi prepares these environments on the host. cibuildwheel's standard /host
-# mount exposes them to the manylinux container.
-environment-pass = ["MPDS_SDK_PREFIX", "MPDS_RUNTIME_PREFIX"]
-before-build = 'rm -rf "{package}/packages/mpds/_runtime" && mkdir -p "{package}/packages/mpds/_runtime" && cp -a "/host$MPDS_RUNTIME_PREFIX/lib" "/host$MPDS_RUNTIME_PREFIX/libexec" "/host$MPDS_RUNTIME_PREFIX/share" "{package}/packages/mpds/_runtime/" && find "{package}/packages/mpds/_runtime/lib" -type f -perm /111 -exec strip --strip-debug {} +'
-repair-wheel-command = "auditwheel repair --exclude '*' -w {dest_dir} {wheel}"
-test-command = "env -u LD_LIBRARY_PATH python3 -m pytest --pyargs mpds mpds_generic"
-environment = { CXXFLAGS = "-std=c++20", CPLUS_INCLUDE_PATH = "/host$MPDS_SDK_PREFIX/include", LIBRARY_PATH = "/host$MPDS_SDK_PREFIX/lib" }
-
 [tool.pytest.ini_options]
 minversion = "6"
 testpaths = ["packages"]

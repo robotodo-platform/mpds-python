@@ -58,10 +58,10 @@ pixi run --as-is python -m http.server --directory docs/_build/html 8000
 
 ## PyPI packaging
 
-`pyproject.toml` owns the Python build configuration, cibuildwheel policy,
-wheel repair and installed-wheel tests. `setup.py` implements the
-setuptools/Cython extensions and includes the portable runtime in Linux
-wheels. Pixi owns the build environment and the `wheel` task; it does not
+`pyproject.toml` owns Python package metadata and build-backend configuration.
+`setup.py` implements the setuptools/Cython extensions and includes the
+portable runtime in Linux wheels. Pixi owns the build environment, cibuildwheel
+dependency, all cibuildwheel configuration and the `wheel` task; it does not
 define or build a Conda package for mpds-python.
 
 Linux wheels bundle the portable mpds-core runtime in `mpds/_runtime/`,
@@ -75,15 +75,16 @@ Linux wheel with one command:
 pixi run wheel
 ```
 
-The Pixi task resolves and installs the SDK and runtime environments by
-running Pixi in each environment, then obtains their actual prefixes from
-Pixi's activated `CONDA_PREFIX`. It passes those prefixes to cibuildwheel; no preinstalled
-environments or hard-coded Pixi environment paths are assumed. cibuildwheel's
-documented `/host` mount exposes the prefixes inside the manylinux container,
-without a Pixi executable, lockfile mount, custom Docker volume or channel
-access inside the container. cibuildwheel builds the `cp310-abi3` wheel,
-compatible with CPython 3.10 and newer, performs standard `auditwheel repair`,
-and tests the **installed wheel** with
+The task builds from an sdist to avoid copying the entire development
+workspace into the manylinux container. Pixi resolves the SDK and runtime
+prefixes and passes them through cibuildwheel's `/host` mount as
+`MPDS_SDK_PREFIX` and `MPDS_RUNTIME_PREFIX`. Setuptools uses the SDK for
+compilation and copies the runtime into its build output, stripping debug
+symbols from the copied libraries. No source-tree staging, Pixi executable,
+lockfile mount, custom Docker volume or channel access is needed inside the
+container. cibuildwheel builds the
+`cp310-abi3` wheel, compatible with CPython 3.10 and newer, runs the configured
+`auditwheel repair --exclude '*'`, and tests the **installed wheel** with
 `python3 -m pytest --pyargs mpds mpds_generic`. The Linux test command
 unsets `LD_LIBRARY_PATH` so the tests use the installed wheel's runtime.
 
