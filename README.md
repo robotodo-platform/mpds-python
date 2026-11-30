@@ -4,101 +4,94 @@ Motion-Picture DataSet Python implementation.
 
 ## Development
 
-Prerequisites: Pixi. Run commands from the repository root.
+Prerequisite: Pixi and the sibling `../mpds-core` checkout. The workspace
+consumes local Conda packages from `../mpds-core/dist`: the development
+environment uses the normal core build, while the SDK and runtime environments
+used for wheel building use the portable build.
 
-Set up and activate the portable development environment in `.pixi/envs/default/`
-on Linux:
-
-```sh
-pixi install
-pixi shell
-```
-
-Install `mpds` in editable mode with its test dependencies in the active environment (repeat after Cython changes):
+Build or refresh those packages:
 
 ```sh
-pip install -e ".[test]"
+cd ../mpds-core
+pixi run build
+cd ../mpds-python
 ```
 
-Run the tests against the editable installation:
+Serve the local package directory as a temporary Conda channel while Pixi
+resolves and installs the environments. The server is needed only on the host;
+the manylinux container does not access the channel:
 
 ```sh
-python -m pytest
+python3 -m http.server 8765 --bind 127.0.0.1 --directory ../mpds-core/dist >/tmp/mpds-core-channel.log 2>&1 &
+channel_pid=$!
+trap 'kill "$channel_pid"' EXIT
+pixi lock
+pixi install --locked
+pixi run --as-is pytest
 ```
 
-The default Linux Pixi environment selects `mpds-core` and `mpds-core-devel`
-from the local `../mpds-core` checkout. GStreamer dependencies are owned by
-`mpds-core`; Python does not depend directly on `mpds-gst` or its SDK.
-Developers can opt into
-conda-forge GStreamer using `pixi shell -e native` instead. The native environment
-also provides the documentation tools (`pixi run -e native docs`). Portable
-wheel building uses the default environment.
+The default environment installs the Python project in editable mode with its
+test dependencies, the C++ compiler, and the normal `mpds-core-devel`
+package. That package depends on its exact matching `mpds-core` runtime.
+GStreamer dependencies are owned by mpds-core; Python does not depend directly
+on mpds-gst or its SDK.
 
-## Packaging
+The `sdk` and `runtime` environments select the matching portable
+`mpds-core-devel` and `mpds-core` packages. They share a solve group so both
+select the same core build. The SDK provides headers and link libraries for
+compiling the Cython extensions; the runtime prefix is bundled into the wheel.
+The runtime environment includes OpenSSL for the bundled GStreamer plugins.
+The local channel currently contains Linux x86-64 packages, so the lockfile is
+temporarily limited to `linux-64`.
 
-Linux wheels contain the portable `mpds-core` native runtime directly inside
-`mpds/_runtime/`. This includes GStreamer 1.28.9, its codec plugins, the
-matching plugin scanner, native dependencies and license notices. No separate
-GStreamer wheel is required.
+This local channel is temporary. Once mpds-core is published, replace
+`http://127.0.0.1:8765` in `pixi.toml` with the published channel and
+regenerate `pixi.lock`; the local HTTP server will no longer be needed.
 
-Both `mpds-python` and `mpds-core` Conda packages retain their native and
-portable build variants. Portable is the default development environment for
-`mpds-python` on Linux. The core and GStreamer recipes each produce separate
-runtime and development outputs; the Python Conda package selects the matching
-native core variant and pins its exact build for Conda runtime compatibility.
-
-The Conda package reads Python runtime and build dependencies directly from
-`pyproject.toml`. To build the default or portable Conda package into `dist/`:
+Build the documentation with the `docs` dependency group:
 
 ```sh
-pixi publish --path . --variant mpds_variant=default --target-dir dist
-pixi publish --path . --variant mpds_variant=portable --build-string-prefix portable --target-dir dist
+pixi run --as-is python -m pip install --group docs
+pixi run --as-is python -m sphinx -b html -n -W --keep-going docs docs/_build/html
+pixi run --as-is python -m http.server --directory docs/_build/html 8000
 ```
 
-The default Pixi environment provides development and wheel-building tools.
-The internal Pixi environment `internal-runtime` selects the published portable
-`robotodo-platform::mpds-core` binary package and its transitive runtime dependencies.
-During the Linux wheel build,
-`pixi-install-to-prefix` installs that environment from `pixi.lock` directly
-into `packages/mpds/_runtime/`. The wheel includes `lib`, `libexec` and `share`
-from that prefix, excluding Conda installation metadata. cibuildwheel compiles
-the Cython extensions against the development environment, performs standard
-`auditwheel repair`, and tests the installed wheel. No intermediate copy or
-packaging script is required.
+## PyPI packaging
 
-On Linux x86-64, with Docker installed, the portable `mpds-core` Conda package
-published in the `robotodo-platform` channel and resolved in `pixi.lock`, and the local
-`mpds-core` checkout for development, run:
+`pyproject.toml` owns the Python build configuration, cibuildwheel policy,
+wheel repair and installed-wheel tests. `setup.py` implements the
+setuptools/Cython extensions and includes the portable runtime in Linux
+wheels. Pixi owns the build environment and the `wheel` task; it does not
+define or build a Conda package for mpds-python.
+
+Linux wheels bundle the portable mpds-core runtime in `mpds/_runtime/`,
+including GStreamer 1.28.9, codec plugins, the plugin scanner, native
+dependencies and license notices. No separate GStreamer wheel is required.
+
+With Docker installed and the local core channel served, build the sdist and
+Linux wheel with one command:
 
 ```sh
 pixi run wheel
 ```
 
-The task builds a fresh sdist under `build/sdist/` and passes that sdist to
-cibuildwheel, which writes the wheel under `dist/`. The runtime package and
-transitive dependencies are selected by the Pixi lockfile, not resolved
-separately inside the wheel container. Native AArch64 release validation
-remains pending.
+The Pixi task resolves and installs the SDK and runtime environments by
+running Pixi in each environment, then obtains their actual prefixes from
+Pixi's activated `CONDA_PREFIX`. It passes those prefixes to cibuildwheel; no preinstalled
+environments or hard-coded Pixi environment paths are assumed. cibuildwheel's
+documented `/host` mount exposes the prefixes inside the manylinux container,
+without a Pixi executable, lockfile mount, custom Docker volume or channel
+access inside the container. cibuildwheel builds the `cp310-abi3` wheel,
+compatible with CPython 3.10 and newer, performs standard `auditwheel repair`,
+and tests the **installed wheel** with
+`python3 -m pytest --pyargs mpds mpds_generic`. The Linux test command
+unsets `LD_LIBRARY_PATH` so the tests use the installed wheel's runtime.
 
-`cibuildwheel` runs standard `auditwheel repair`, strict ABI checks, and
-`python3 -m pytest --pyargs mpds mpds_generic` against the **installed wheel**.
-It fails if the bundled runtime lacks required codec plugins. If desired, manually
-install the wheel with its test dependencies and rerun the same tests:
+The Cython extensions target the Python 3.10 Limited API. The bundle retains
+original library SONAMEs so compatible external GStreamer plugins can resolve
+the same runtime. MPDS core discovers bundled plugins and the matching
+scanner relative to its installed library. Hardware plugins can require
+platform drivers and optional system libraries.
 
-```sh
-python -m pip install --force-reinstall dist/mpds-*.whl 'pytest>=8' pillow pandas rich
-python3 -m pytest --pyargs mpds mpds_generic
-```
-
-The Cython extensions target the Python 3.10 Limited API. cibuildwheel builds a
-single `cp310-abi3` wheel per platform, compatible with CPython 3.10 and newer.
-The repaired wheel must pass the stable-ABI audit and installed-package tests.
-
-The bundle retains original library SONAMEs so compatible external GStreamer
-plugins can resolve the same runtime. MPDS core discovers bundled plugins and
-the matching scanner relative to its installed library. Hardware plugins can require
-platform drivers and optional system libraries. Installed-wheel tests verify
-single-runtime loading, bundled codec discovery, and the platform ABI.
-
-The previously built x86-64 wheel passed these checks. The Pixi-driven release
-workflow must also pass end to end before being considered validated.
+The Pixi-driven x86-64 build passed end to end, including auditwheel repair and
+installed-wheel tests. Native AArch64 release validation remains pending.

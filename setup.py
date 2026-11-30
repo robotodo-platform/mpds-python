@@ -10,7 +10,7 @@ from setuptools import Extension, setup
 
 
 def create_extension(template, options):
-    if sys.platform.startswith("linux"):
+    if portable_wheel:
         depth = options["name"].count(".") - 1
         options["runtime_library_dirs"] = ["$ORIGIN/" + "../" * depth + "_runtime/lib"]
     return default_create_extension(template, options)
