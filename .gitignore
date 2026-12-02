@@ -294,6 +294,9 @@ Network Trash Folder
 Temporary Items
 .apdisk
 
+# Pixi environments and local build artifacts.
+/.pixi/
+
 # Generated Cerbero runtime staged for the wheel build.
 /packages/mpds/_gst/lib/
 /packages/mpds/_gst/libexec/

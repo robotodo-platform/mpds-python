@@ -1,48 +1,54 @@
 [workspace]
 name = "mpds-python"
 # Temporary local mpds-core channel; replace with the published channel later.
-channels = ["http://127.0.0.1:8765", "conda-forge"]
-platforms = ["linux-64"]
+channels = ["../mpds-core/dist", "robotodo-platform/label/dev", "conda-forge"]
+platforms = [
+    { name = "linux-64-glibc228", platform = "linux-64", glibc = "2.28" },
+    { name = "linux-aarch64-glibc228", platform = "linux-aarch64", glibc = "2.28" },
+]
 
 [dependencies]
 python = "3.12.*"
 pip = "*"
 cxx-compiler = "*"
+cmake = ">=3.26"
+ninja = ">=1.5"
 python-build = "*"
-# Default mpds-core build string: 7-character hash plus build number.
-mpds-core-devel = { version = "==0.0.0a0", build = "???????_*" }
+mpds-core-devel = { version = "*", build = "???????_*" }
 
-[pypi-dependencies]
-mpds = { path = ".", editable = true }
-cibuildwheel = ">=3,<4"
+# ELF inspection and wheel-repair tools are only needed on Linux.
+[target.linux.dependencies]
+binutils = "*"
+patchelf = ">=0.14.5"
 
-[feature.sdk.dependencies]
-mpds-core-devel = { version = "==0.0.0a0", build = "portable_*" }
+# The manylinux 2.28 sysroot is architecture-specific.
+[target.linux-64.dependencies]
+sysroot_linux-64 = "2.28.*"
 
-[feature.runtime.dependencies]
-mpds-core = { version = "==0.0.0a0", build = "portable_*" }
+[target.linux-aarch64.dependencies]
+sysroot_linux-aarch64 = "2.28.*"
 
-[tasks.wheel]
-cmd = '''
-rm -f build/sdist/mpds-*.tar.gz &&
-python -m build --sdist --outdir build/sdist &&
-sdk_prefix="$(pixi run --environment sdk printenv CONDA_PREFIX)" &&
-runtime_prefix="$(pixi run --environment runtime printenv CONDA_PREFIX)" &&
-export CIBW_ENVIRONMENT_LINUX="MPDS_SDK_PREFIX=\"/host$sdk_prefix\" MPDS_RUNTIME_PREFIX=\"/host$runtime_prefix\"" &&
-cibuildwheel build/sdist/mpds-*.tar.gz --output-dir dist
+[target.linux.pypi-dependencies]
+auditwheel = ">=6.4"
+
+[target.linux.tasks]
+package = '''
+"$PIXI_EXE" install --locked -e runtime &&
+runtime="$PIXI_WORKSPACE_ROOT/.pixi/envs/runtime" &&
+python -m build --outdir dist -Ccmake.build-type=Release -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
+  -C"wheel.force-include.$runtime/lib=mpds/_runtime/lib" \
+  -C"wheel.force-include.$runtime/libexec=mpds/_runtime/libexec" \
+  -C"wheel.force-include.$runtime/share=mpds/_runtime/share" &&
+auditwheel repair --strip --exclude '*' -w dist dist/mpds-*-linux_"$(uname -m)".whl
 '''
 
-# Keep all cibuildwheel configuration here rather than in pyproject.toml.
-[tasks.wheel.env]
-CIBW_BUILD = "cp310-*"
-CIBW_SKIP = "*-musllinux_*"
-CIBW_TEST_EXTRAS = "test"
-CIBW_TEST_COMMAND = "python3 -m pytest --pyargs mpds mpds_generic"
-CIBW_MANYLINUX_X86_64_IMAGE = "manylinux_2_28"
-CIBW_MANYLINUX_AARCH64_IMAGE = "manylinux_2_28"
-CIBW_REPAIR_WHEEL_COMMAND_LINUX = "auditwheel repair --exclude '*' -w {dest_dir} {wheel}"
-CIBW_TEST_COMMAND_LINUX = "env -u LD_LIBRARY_PATH python3 -m pytest --pyargs mpds mpds_generic"
+[feature.runtime]
+platforms = ["linux-64-glibc228", "linux-aarch64-glibc228"]
+
+[feature.runtime.dependencies]
+mpds-core = { version = "*", build = "portable_*" }
+libgcc = "*"
+libstdcxx = "*"
 
 [environments]
-sdk = { features = ["sdk"], no-default-feature = true, solve-group = "portable" }
-runtime = { features = ["runtime"], no-default-feature = true, solve-group = "portable" }
+runtime = { features = ["runtime"], no-default-feature = true }

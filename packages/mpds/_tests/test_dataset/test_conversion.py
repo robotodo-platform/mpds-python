@@ -108,6 +108,42 @@ def test_image_and_python_object_values_cross_binding(tmp_path):
     assert np.asarray(camera).shape == (64, 64)
 
 
+@pytest.mark.parametrize(
+    "encoder,decoder",
+    [
+        ("gstreamer:x264enc", "gstreamer:avdec_h264"),
+        ("gstreamer:x265enc", "gstreamer:avdec_h265"),
+        ("gstreamer:svtav1enc", "gstreamer:dav1ddec"),
+    ],
+)
+def test_baseline_video_roundtrip(tmp_path, encoder, decoder):
+    path = tmp_path / "baseline.mp4"
+    spec = {
+        "index": {"type": "fraction"},
+        "columns": {"camera": {"type": "image", "shape": [64, 96, 3]}},
+    }
+    pixels = np.full((64, 96, 3), 80, dtype=np.uint8)
+    create = CreateOptions(
+        spec,
+        column_options={
+            "camera": ColumnCreateOptions(
+                encoder=encoder,
+                encoder_options={"framerate": "25/1"},
+                time_base=Fraction(1, 25),
+            )
+        },
+    )
+    with Dataset.create(path, create) as writer:
+        writer.append({"camera": pixels}, time=0)
+    options = OpenOptions(
+        column_options={"camera": ColumnOpenOptions(decoder=decoder)}
+    )
+    with Dataset.open(path, options) as reader:
+        decoded = np.asarray(reader[0, "camera"])
+        assert decoded.shape == pixels.shape
+        np.testing.assert_allclose(decoded, pixels, atol=12)
+
+
 def test_native_tensor_with_python_numpy_codec(tmp_path):
     original = np.arange(12, dtype=np.int16).reshape(3, 4)
     path = str(tmp_path / "native-tensor.mp4")
