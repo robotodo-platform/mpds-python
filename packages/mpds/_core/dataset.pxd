@@ -14,7 +14,7 @@ from libcpp.vector cimport vector
 
 from mpds._core.datatypes.tensor cimport Tensor
 from mpds._core.datatypes.image cimport Image
-from mpds._core.device cimport Device
+from mpds._core.device cimport DeviceSpec
 from mpds._core.utils.fraction cimport Fraction
 
 cdef extern from "mpds/datatypes/common.hpp" namespace "mpds":
@@ -93,27 +93,27 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         ColumnCreateOptions() noexcept
         optional[string] encoder
         cppmap[string, string] encoder_options
-        optional[Device] device
+        optional[DeviceSpec] device
         optional[Fraction] time_base
 
     cdef cppclass ColumnOpenOptions "mpds::ColumnOpenOptions":
         ColumnOpenOptions() noexcept
         optional[string] decoder
         cppmap[string, string] decoder_options
-        optional[Device] device
+        optional[DeviceSpec] device
 
     cdef cppclass CreateOptions "mpds::CreateOptions":
         CreateOptions() noexcept
         DatasetSpec spec
         cppmap[string, ColumnCreateOptions] column_options
         shared_ptr[const DatasetCodecRegistry] codec_registry
-        optional[Device] device
+        optional[DeviceSpec] device
 
     cdef cppclass OpenOptions "mpds::OpenOptions":
         OpenOptions() noexcept nogil
         cppmap[string, ColumnOpenOptions] column_options
         shared_ptr[const DatasetCodecRegistry] codec_registry
-        optional[Device] device
+        optional[DeviceSpec] device
 
     cdef enum ReadMode "mpds::ReadMode":
         Exact "mpds::ReadMode::Exact"

@@ -24,8 +24,8 @@ environments:
     - https://pypi.org/simple
     packages:
       linux-64-glibc228:
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev76+g7c3d6c93a.d20261202-2359a46_10.conda
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev76+g7c3d6c93a.d20261202-a0bd0db_10.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev78+g57eae8068.d20261204-90311b2_10.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev78+g57eae8068.d20261204-f16ff93_10.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/alsa-lib-1.2.16.1-h7cc23a3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aom-3.15.3-pl5321h57e6904_0.conda
@@ -453,7 +453,7 @@ environments:
     - url: https://conda.anaconda.org/conda-forge/
     packages:
       linux-64-glibc228:
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev76+g7c3d6c93a.d20261202-portable_6ebcd02_10.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev78+g57eae8068.d20261204-portable_0ed7cf1_10.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_7.conda
@@ -469,27 +469,27 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/nlohmann_json-abi-3.12.0-h0f90c79_2.conda
       - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-gst-1.28.9-he8cfe8b_0.conda
 packages:
-- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev76+g7c3d6c93a.d20261202-2359a46_10.conda
+- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev78+g57eae8068.d20261204-90311b2_10.conda
   subdir: linux-64
-  sha256: 737864f1bda95d83da95455e47f4cff5ad23044496a5e518d8be71cc6d7d3271
-  md5: 339b10eaf765055e14a41525f9b36270
+  sha256: 79783e7fe429b91f7c9916f3da09df9acb284f6bca63920f23a3ba8dea176fb5
+  md5: 376dcd039a9fc5e57cc566b51585b507
   depends:
   - __glibc >=2.28,<3.0.a0
+  - gst-plugins-good >=1.28.9,<1.29.0a0
+  - nlohmann_json-abi ==3.12.0
+  - gst-plugins-bad >=1.28.9,<1.29.0a0
+  - gst-libav >=1.28.9,<1.29.0a0
   - gst-plugins-ugly >=1.28.9,<1.29.0a0
   - gstreamer >=1.28.9,<1.29.0a0
-  - gst-plugins-bad >=1.28.9,<1.29.0a0
-  - nlohmann_json-abi ==3.12.0
   - gst-plugins-base >=1.28.9,<1.29.0a0
-  - gst-plugins-good >=1.28.9,<1.29.0a0
-  - gst-libav >=1.28.9,<1.29.0a0
   channel: file:///home/sysadmin/lab/mpds/mpds-core/dist
-  size: 6350367
-  timestamp: 1796202156859
-  indexed_timestamp: 1796202208949
-- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev76+g7c3d6c93a.d20261202-portable_6ebcd02_10.conda
+  size: 6349612
+  timestamp: 1796373346958
+  indexed_timestamp: 1796373447919
+- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev78+g57eae8068.d20261204-portable_0ed7cf1_10.conda
   subdir: linux-64
-  sha256: 1e31d52019c6b0f8be7a97c43364a8be37ccd5d90197690d7b72c749924de696
-  md5: 3bb1628bffba391c34a3f00d1fcb8e93
+  sha256: 3b5415d9e82438735623ea3f4fc2efc8c61097a7e4322e1b44ab9c30349e596e
+  md5: 4b70e38e91f22c57d25a801ce281a3f5
   depends:
   - mpds-gst ==1.28.9 hb0f4dca_0
   - __glibc >=2.28,<3.0.a0
@@ -497,21 +497,21 @@ packages:
   channel: file:///home/sysadmin/lab/mpds/mpds-core/dist
   track_features:
   - mpds-core-p-0
-  size: 6326517
-  timestamp: 1796202156859
-  indexed_timestamp: 1796202269230
-- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev76+g7c3d6c93a.d20261202-a0bd0db_10.conda
+  size: 6326970
+  timestamp: 1796373346958
+  indexed_timestamp: 1796373475621
+- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev78+g57eae8068.d20261204-f16ff93_10.conda
   subdir: linux-64
-  sha256: 4c695a9c873bb7f4033f518e7d925cdcbd928f0b6ab811d879fdce13242f6681
-  md5: 395d94a16049f7cff32303dcc188bf4b
+  sha256: 066fc0ecbe6def16491c8aae4f62cf47bf0798f9c3d459365c902c82fbcea691
+  md5: 3b75249f9582956c11bd21c7d2871b90
   depends:
-  - mpds-core ==0.1.dev76+g7c3d6c93a.d20261202 2359a46_10
+  - mpds-core ==0.1.dev78+g57eae8068.d20261204 90311b2_10
   - dlpack 1.0.*
   - nlohmann_json
   channel: file:///home/sysadmin/lab/mpds/mpds-core/dist
-  size: 3133855
-  timestamp: 1796202156859
-  indexed_timestamp: 1796202270604
+  size: 3201732
+  timestamp: 1796373346958
+  indexed_timestamp: 1796373487003
 - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-aarch64/mpds-core-0.1.dev76+g7c3d6c93a.d20261202-e4d214f_10.conda
   subdir: linux-aarch64
   sha256: ceb8cb0917715dbceea6d1b962b43b955bc5724894172d1449a23475d57cb3af

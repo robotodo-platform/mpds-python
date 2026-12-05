@@ -34,6 +34,22 @@ The package declares its backend requirements and `test` extra in
 `pyproject.toml`. Editable builds retain debug symbols and link against the
 installed SDK. mpds-core supplies the GStreamer dependencies.
 
+## Examples
+
+`examples/orin_hello_world.py` is the Jetson Orin hardware-codec example. It
+records and reads back two H.264 image columns and two ArrayCodec tensor
+columns. The image schema intentionally leaves image dimensions and pixel
+format unspecified. Run it on Orin with:
+
+```sh
+python examples/orin_hello_world.py
+```
+
+MPDS automatically discovers the Jetson BSP's `nvv4l2` and `nvvidconv`
+GStreamer plugins when they are installed in the standard system plugin
+directories; no `GST_PLUGIN_PATH_1_0` configuration or plugin symlinks are
+required.
+
 The lockfile resolves Linux x86-64 and AArch64 together. The local channel
 must contain the core packages for both architectures to regenerate it.
 

@@ -44,6 +44,7 @@ cmake.build-type = "RelWithDebInfo"
 wheel.packages = ["packages/mpds", "packages/mpds_generic"]
 wheel.py-api = "cp310"
 wheel.exclude = ["mpds/codecs/data_python/adapter.cpp"]
+sdist.include = ["examples/**"]
 install.strip = false
 metadata.version.provider = "scikit_build_core.metadata.setuptools_scm"
 

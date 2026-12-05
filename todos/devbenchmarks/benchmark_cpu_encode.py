@@ -54,14 +54,14 @@ if legacy:
     }}}
 else:
     from mpds import CreateOptions, ColumnCreateOptions
-    from mpds.device import Device, DeviceType
+    from mpds.device import DeviceSpec, DeviceType
     options = CreateOptions({
         'index': {'type': 'fraction'}, 'columns': {'camera': {
             'type': 'image', 'shape': [a.height, a.width] if a.gray else [a.height, a.width, 3],
             'format': 'gray' if a.gray else 'rgb24',
         }},
     }, column_options={'camera': ColumnCreateOptions(
-        encoder='gstreamer:x264enc', device=Device(DeviceType.CPU), timescale=25000,
+        encoder='gstreamer:x264enc', device=DeviceSpec(DeviceType.CPU), timescale=25000,
         encoder_options={'speed-preset': a.preset, 'pass': 'qual', 'quantizer': str(a.crf),
                          'threads': '1', 'bframes': str(a.bframes), 'key-int-max': '60',
                          'framerate': '25/1'},

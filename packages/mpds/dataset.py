@@ -31,7 +31,7 @@ from cython.cimports.libcpp.vector import vector
 from mpds.datatypes.image import Image
 from mpds.datatypes.tensor import Tensor
 from mpds.codecs.common import DatasetCodecRegistry
-from mpds.device import Device, DeviceType
+from mpds.device import DeviceSpec, DeviceType
 from mpds_generic.primitives.interval import Interval
 from mpds_generic.dataset.base import BaseDataset, Transform
 from mpds_generic.dataset.protocol import (
@@ -46,12 +46,16 @@ from mpds_generic.dataset.protocol import (
 
 
 @cython.cfunc
-def _native_device(device: Device) -> core_device.Device:
-    result: core_device.Device = core_device.Device()
+def _native_device(device: object) -> core_device.DeviceSpec:
+    if isinstance(device, str):
+        device = DeviceSpec(device)
+    if not isinstance(device, DeviceSpec):
+        raise TypeError("device must be a DeviceSpec or string")
+    result: core_device.DeviceSpec = core_device.DeviceSpec()
     result.type = cython.cast(
         core_device.DeviceType, cython.cast(cython.int, device.type)
     )
-    result.index = device.index
+    result.id = device.id
     return result
 
 
@@ -64,7 +68,7 @@ class ColumnCreateOptions:
         *,
         encoder: str | None = None,
         encoder_options: Mapping[str, str] | None = None,
-        device: Device | None = None,
+        device: DeviceSpec | str | None = None,
         time_base: Fraction | int | float | str | None = None,
     ) -> None:
         self._value = core_dataset.ColumnCreateOptions()
@@ -97,12 +101,12 @@ class ColumnCreateOptions:
         return self._value.encoder_options
 
     @property
-    def device(self) -> Device | None:
+    def device(self) -> DeviceSpec | None:
         if not self._value.device.has_value():
             return None
-        device: core_device.Device = self._value.device.value()
-        return Device(
-            DeviceType(cython.cast(cython.int, device.type)), device.index
+        device: core_device.DeviceSpec = self._value.device.value()
+        return DeviceSpec(
+            DeviceType(cython.cast(cython.int, device.type)), device.id
         )
 
     @property
@@ -115,7 +119,7 @@ class ColumnCreateOptions:
 class _ColumnCreateSettings(TypedDict, total=False):
     encoder: str | None
     encoder_options: Mapping[str, str]
-    device: Device | None
+    device: DeviceSpec | str | None
     time_base: Fraction | int | float | str | None
 
 
@@ -128,7 +132,7 @@ class ColumnOpenOptions:
         *,
         decoder: str | None = None,
         decoder_options: Mapping[str, str] | None = None,
-        device: Device | None = None,
+        device: DeviceSpec | str | None = None,
     ) -> None:
         self._value = core_dataset.ColumnOpenOptions()
         if decoder is not None:
@@ -151,19 +155,19 @@ class ColumnOpenOptions:
         return self._value.decoder_options
 
     @property
-    def device(self) -> Device | None:
+    def device(self) -> DeviceSpec | None:
         if not self._value.device.has_value():
             return None
-        device: core_device.Device = self._value.device.value()
-        return Device(
-            DeviceType(cython.cast(cython.int, device.type)), device.index
+        device: core_device.DeviceSpec = self._value.device.value()
+        return DeviceSpec(
+            DeviceType(cython.cast(cython.int, device.type)), device.id
         )
 
 
 class _ColumnOpenSettings(TypedDict, total=False):
     decoder: str | None
     decoder_options: Mapping[str, str]
-    device: Device | None
+    device: DeviceSpec | str | None
 
 
 @cython.cclass
@@ -179,7 +183,7 @@ class CreateOptions:
         ]
         | None = None,
         codec_registry: DatasetCodecRegistry | None = None,
-        device: Device | None = None,
+        device: DeviceSpec | str | None = None,
     ) -> None:
         if not isinstance(spec, dict):
             raise TypeError("spec must be a schema dictionary")
@@ -205,12 +209,12 @@ class CreateOptions:
                 self._value.column_options[name] = native_setting._value
 
     @property
-    def device(self) -> Device | None:
+    def device(self) -> DeviceSpec | None:
         if not self._value.device.has_value():
             return None
-        value: core_device.Device = self._value.device.value()
-        return Device(
-            DeviceType(cython.cast(cython.int, value.type)), value.index
+        value: core_device.DeviceSpec = self._value.device.value()
+        return DeviceSpec(
+            DeviceType(cython.cast(cython.int, value.type)), value.id
         )
 
 
@@ -223,7 +227,7 @@ class OpenOptions:
         *,
         column_options: Mapping[Key, ColumnOpenOptions | _ColumnOpenSettings] | None = None,
         codec_registry: DatasetCodecRegistry | None = None,
-        device: Device | None = None,
+        device: DeviceSpec | str | None = None,
     ) -> None:
         native_setting: ColumnOpenOptions
         self._value = core_dataset.OpenOptions()
@@ -244,12 +248,12 @@ class OpenOptions:
                 self._value.column_options[name] = native_setting._value
 
     @property
-    def device(self) -> Device | None:
+    def device(self) -> DeviceSpec | None:
         if not self._value.device.has_value():
             return None
-        value: core_device.Device = self._value.device.value()
-        return Device(
-            DeviceType(cython.cast(cython.int, value.type)), value.index
+        value: core_device.DeviceSpec = self._value.device.value()
+        return DeviceSpec(
+            DeviceType(cython.cast(cython.int, value.type)), value.id
         )
 
 

@@ -36,7 +36,6 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
         retained_spec = reader.spec
     finally:
         reader.close()
-    assert retained_spec["version"] == "2.0.0"
     assert retained_spec == {"version": "2.0.0", **spec}
 
 
@@ -71,12 +70,10 @@ def test_dataset_create_accepts_schema_dictionary(tmp_path):
 
 def test_image_and_python_object_values_cross_binding(tmp_path):
     spec = DatasetSpec({
-        "version": "2.0.0",
         "index": {"type": "fraction"},
         "columns": {
             "camera": {
                 "type": "image",
-                "shape": [64, 64],
                 "format": "gray",
             },
             "annotations": {"type": "object"},
@@ -120,7 +117,7 @@ def test_baseline_video_roundtrip(tmp_path, encoder, decoder):
     path = tmp_path / "baseline.mp4"
     spec = {
         "index": {"type": "fraction"},
-        "columns": {"camera": {"type": "image", "shape": [64, 96, 3]}},
+        "columns": {"camera": {"type": "image"}},
     }
     pixels = np.full((64, 96, 3), 80, dtype=np.uint8)
     create = CreateOptions(
@@ -128,8 +125,6 @@ def test_baseline_video_roundtrip(tmp_path, encoder, decoder):
         column_options={
             "camera": ColumnCreateOptions(
                 encoder=encoder,
-                encoder_options={"framerate": "25/1"},
-                time_base=Fraction(1, 25),
             )
         },
     )
@@ -139,6 +134,7 @@ def test_baseline_video_roundtrip(tmp_path, encoder, decoder):
         column_options={"camera": ColumnOpenOptions(decoder=decoder)}
     )
     with Dataset.open(path, options) as reader:
+        assert reader.spec["columns"]["camera"] == {"type": "image"}
         decoded = np.asarray(reader[0, "camera"])
         assert decoded.shape == pixels.shape
         np.testing.assert_allclose(decoded, pixels, atol=12)
@@ -149,7 +145,7 @@ def test_native_tensor_with_python_numpy_codec(tmp_path):
     path = str(tmp_path / "native-tensor.mp4")
     spec = {
         "index": {"type": "fraction"},
-        "columns": {"array": {"type": "tensor", "shape": [3, 4], "dtype": "int16"}},
+        "columns": {"array": {"type": "tensor"}},
     }
     writer = Dataset.create(path, CreateOptions(spec))
     writer.__mpdataset_write__(Fraction(0), {"array": Tensor(original)})
@@ -171,10 +167,10 @@ def test_dataset_auto_converts_tensor_and_image_arrays(tmp_path):
     spec = {
         "index": {"type": "fraction"},
         "columns": {
-            "array": {"type": "tensor", "shape": [3, 4], "dtype": "int16"},
-            "camera": {"type": "image", "shape": [32, 32, 3]},
+            "array": {"type": "tensor"},
+            "camera": {"type": "image"},
             "gray_camera": {
-                "type": "image", "shape": [32, 32], "format": "gray",
+                "type": "image", "format": "gray",
             },
             "metadata": {"type": "object"},
         },
@@ -208,8 +204,8 @@ def test_dataset_accepts_image_and_tensor_interchangeably(tmp_path):
     spec = {
         "index": {"type": "fraction"},
         "columns": {
-            "camera": {"type": "image", "shape": [32, 32], "format": "gray"},
-            "array": {"type": "tensor", "shape": [32, 32], "dtype": "uint8"},
+            "camera": {"type": "image", "format": "gray"},
+            "array": {"type": "tensor"},
         },
     }
     writer = Dataset.create(path, CreateOptions(spec, column_options={"array": ColumnCreateOptions(encoder="arraycodec")}))
@@ -253,7 +249,6 @@ def test_python_registered_codec_through_dataset_binding(tmp_path):
     registry.register_decoder("python-json", JsonDecoder, ["urn:ietf:rfc:8259"])
     path = str(tmp_path / "registered.mpds.mp4")
     spec = DatasetSpec({
-        "version": "2.0.0",
         "index": {"type": "fraction"},
         "columns": {"annotations": {"type": "object"}},
     })

@@ -35,11 +35,14 @@ auditwheel = ">=6.4"
 package = '''
 "$PIXI_EXE" install --locked -e runtime &&
 runtime="$PIXI_WORKSPACE_ROOT/.pixi/envs/runtime" &&
-python -m build --outdir dist -Ccmake.build-type=Release -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
+mkdir -p build dist &&
+rm -f dist/mpds-*-linux_*.whl &&
+python -m build --outdir build -Ccmake.build-type=Release -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
   -C"wheel.force-include.$runtime/lib=mpds/_runtime/lib" \
   -C"wheel.force-include.$runtime/libexec=mpds/_runtime/libexec" \
   -C"wheel.force-include.$runtime/share=mpds/_runtime/share" &&
-auditwheel repair --strip --exclude '*' -w dist dist/mpds-*-linux_"$(uname -m)".whl
+auditwheel repair --strip --exclude '*' -w dist build/mpds-*-linux_"$(uname -m)".whl &&
+cp build/mpds-*.tar.gz dist/
 '''
 
 [feature.runtime]

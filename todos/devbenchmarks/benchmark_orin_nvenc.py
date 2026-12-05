@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 from mpds import Dataset, CreateOptions, ColumnCreateOptions, OpenOptions, ColumnOpenOptions
-from mpds.device import Device, DeviceType
+from mpds.device import DeviceSpec, DeviceType
 from mpds.datatypes.image import ImageFormat
 
 p = argparse.ArgumentParser(description=__doc__)
@@ -36,12 +36,12 @@ settings = {'framerate': '30/1', 'num-B-Frames': '0', 'iframeinterval': '30', 'i
 create_options = CreateOptions({'index': {'type': 'fraction'}, 'columns': columns},
     column_options={
         **{k: ColumnCreateOptions(encoder='gstreamer:nvv4l2h264enc',
-                                 device=Device(DeviceType.CUDA, 0), timescale=30000,
+                                 device=DeviceSpec(DeviceType.CUDA, 0), timescale=30000,
                                  encoder_options=settings) for k in cameras},
         **{k: ColumnCreateOptions(timescale=30000) for k in ['imu', 'joints', 'status']},
     })
 read_options = OpenOptions(column_options={
-    k: ColumnOpenOptions(decoder='gstreamer:avdec_h264', device=Device(DeviceType.CPU),
+    k: ColumnOpenOptions(decoder='gstreamer:avdec_h264', device=DeviceSpec(DeviceType.CPU),
                          decoder_options={'max-threads': '1'}) for k in cameras})
 # Capture/input generation is excluded; every measured iteration receives identical rows.
 x = np.arange(a.width, dtype=np.uint16)[None, :]

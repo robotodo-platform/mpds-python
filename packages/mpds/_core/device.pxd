@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
+from libcpp.string cimport string
+
 cdef extern from "mpds/device.hpp" namespace "mpds":
     cdef enum DeviceType "mpds::DeviceType":
         DeviceType_CPU "mpds::DeviceType::CPU"
@@ -7,7 +9,10 @@ cdef extern from "mpds/device.hpp" namespace "mpds":
         DeviceType_WebGPU "mpds::DeviceType::WebGPU"
         DeviceType_AUTO "mpds::DeviceType::Auto"
 
-    cdef cppclass Device "mpds::Device":
-        Device() noexcept
+    cdef cppclass DeviceSpec "mpds::DeviceSpec":
+        DeviceSpec() noexcept
         DeviceType type
-        int index
+        int id
+        @staticmethod
+        DeviceSpec parse(const string&) except +
+        string serialize() except +

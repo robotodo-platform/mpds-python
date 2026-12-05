@@ -67,14 +67,14 @@ if legacy:
     legacy_device.__enter__()
 if not legacy:
     from mpds import OpenOptions, ColumnOpenOptions
-    from mpds.device import Device, DeviceType
+    from mpds.device import DeviceSpec, DeviceType
     # Obtain keys outside the measured region.
     d = Dataset.open(a.fixture)
     keys = [k for k, v in d.spec['columns'].items() if v['type'] == 'image']
     d.close()
     decoder_options = dict(option.split('=', 1) for option in a.decoder_option)
     kwargs['options'] = OpenOptions(column_options={
-        k: ColumnOpenOptions(device=Device(DeviceType.CPU) if a.cpu else Device(DeviceType.CUDA, 0),
+        k: ColumnOpenOptions(device=DeviceSpec(DeviceType.CPU) if a.cpu else DeviceSpec(DeviceType.CUDA, 0),
                              decoder=a.decoder, decoder_options=decoder_options)
         for k in keys})
 

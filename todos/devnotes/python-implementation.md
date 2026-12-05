@@ -76,8 +76,8 @@ on the declared time-base grid; the default is `Fraction(1, 1_000_000)`.
 Plain dictionaries are sufficient for schemas and per-column creation options.
 
 The optional typed wrappers mirror native option types: `CreateOptions`, `OpenOptions`,
-`ColumnCreateOptions`, `ColumnOpenOptions`, `Device` and `DeviceType`.
-Device types live in `mpds.device`.
+`ColumnCreateOptions`, `ColumnOpenOptions`, `DeviceSpec` and `DeviceType`.
+DeviceSpec types live in `mpds.device`.
 For example, choose an encoder with
 `column_options={"camera": {"encoder": "gstreamer:x264enc"}}`.
 Empty GStreamer selectors use GStreamer's factory ranks and compatible caps,

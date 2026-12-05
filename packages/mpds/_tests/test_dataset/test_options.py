@@ -13,7 +13,7 @@ from mpds import (
     OpenOptions,
 )
 from mpds.codecs.common import DatasetCodecRegistry
-from mpds.device import Device, DeviceType
+from mpds.device import DeviceSpec, DeviceType
 from mpds.codecs.common import DataSample
 from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
 
@@ -69,17 +69,17 @@ def test_native_option_fields_preserve_missing_and_empty():
     assert open_options.decoder == ""
     assert open_options.decoder_options == {}
     assert ColumnOpenOptions().decoder is None
-    selected = Device(DeviceType.CUDA, 2)
+    selected = DeviceSpec(DeviceType.CUDA, 2)
     device = ColumnOpenOptions(device=selected).device
-    assert (device.type, device.index) == (DeviceType.CUDA, 2)
-    selected = Device(DeviceType.CPU)
+    assert (device.type, device.id) == (DeviceType.CUDA, 2)
+    selected = DeviceSpec(DeviceType.CPU)
     create_options = CreateOptions(
         {"index": {"type": "fraction"}, "columns": {}},
         device=selected,
     )
     assert create_options.device.type == DeviceType.CPU
     assert CreateOptions({"index": {"type": "fraction"}, "columns": {}}).device is None
-    open_options = OpenOptions(device=Device(DeviceType.AUTO))
+    open_options = OpenOptions(device=DeviceSpec(DeviceType.AUTO))
     assert open_options.device.type == DeviceType.AUTO
     assert OpenOptions().device is None
     with pytest.raises(TypeError):
@@ -93,14 +93,14 @@ def test_dataset_device_is_forwarded(tmp_path):
         "value": {"type": "object"},
     }}
     path = tmp_path / "device.mpds.mp4"
-    with Dataset.create(path, {"spec": spec}, device=Device(DeviceType.CPU)) as writer:
+    with Dataset.create(path, {"spec": spec}, device="cpu") as writer:
         writer.append({"value": {"x": 1}}, time=Fraction(0))
-    with Dataset.open(path, {"device": Device(DeviceType.AUTO)},
-                      device=Device(DeviceType.CPU)) as reader:
+    with Dataset.open(path, {"device": DeviceSpec(DeviceType.AUTO)},
+                      device="cpu") as reader:
         assert reader[Fraction(0)]["value"] == {"x": 1}
     with pytest.raises(ValueError):
         Dataset.create(tmp_path / "cuda-python-codec.mpds.mp4", spec=spec,
-                       device=Device(DeviceType.CUDA))
+                       device=DeviceSpec(DeviceType.CUDA))
 
 
 @pytest.mark.parametrize("value", [Fraction(1001, 30000), "1001/30000", 0, -3])
@@ -118,3 +118,41 @@ def test_time_base_float_policy_and_native_width():
         ColumnCreateOptions(time_base=Fraction(1 << 64))
     with pytest.raises(OverflowError):
         ColumnCreateOptions(time_base=Fraction(1, 1 << 64))
+
+
+@pytest.mark.parametrize("value,canonical,kind,id", [
+    ("cpu", "cpu", DeviceType.CPU, 0),
+    ("cpu:0", "cpu", DeviceType.CPU, 0),
+    ("cuda", "cuda:0", DeviceType.CUDA, 0),
+    ("cuda:1", "cuda:1", DeviceType.CUDA, 1),
+    ("webgpu:2", "webgpu:2", DeviceType.WebGPU, 2),
+    ("auto", "auto", DeviceType.AUTO, 0),
+])
+def test_device_spec(value, canonical, kind, id):
+    device = DeviceSpec.parse(value)
+    assert DeviceSpec(value) == device
+    assert device == DeviceSpec(kind, id)
+    assert (device.type, device.id) == (kind, id)
+    assert device.serialize() == canonical
+    assert DeviceSpec.parse(canonical) == device
+    assert ColumnCreateOptions(device=value).device == device
+    assert ColumnOpenOptions(device=value).device == device
+    assert CreateOptions({"index": {"type": "fraction"}, "columns": {}}, device=value).device == device
+    assert OpenOptions(device=value).device == device
+
+
+@pytest.mark.parametrize("value", ["", "unknown", "cuda:", "cuda:-1", "cuda:+1", "cuda:abc", "cuda:1:2", "cuda:9999999999999999999", "cpu:1", "auto:1"])
+def test_invalid_device_spec(value):
+    with pytest.raises(ValueError):
+        DeviceSpec.parse(value)
+    with pytest.raises(ValueError):
+        DeviceSpec(value)
+    with pytest.raises(ValueError):
+        OpenOptions(device=value)
+
+
+def test_device_spec_constructor():
+    assert DeviceSpec() == DeviceSpec("cpu")
+    assert DeviceSpec(type=DeviceType.CUDA, id=1) == DeviceSpec("cuda:1")
+    with pytest.raises(TypeError):
+        DeviceSpec("cuda:1", id=2)
