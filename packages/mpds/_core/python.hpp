@@ -15,6 +15,19 @@
 
 namespace mpds::python {
 
+inline Selection interval_selection(std::optional<Timestamp> begin,
+                                    std::optional<Timestamp> end,
+                                    bool include_begin, bool include_end,
+                                    std::optional<std::vector<std::string>> keys) {
+    return {.coords = Interval{begin, end, include_begin, include_end},
+            .keys = std::move(keys)};
+}
+
+inline Selection discrete_selection(std::vector<Timestamp> coords,
+                                    std::optional<std::vector<std::string>> keys) {
+    return {.coords = std::move(coords), .keys = std::move(keys)};
+}
+
 class GIL {
   public:
     GIL() : state_(PyGILState_Ensure()) {}

@@ -22,11 +22,13 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
     name = "méta_数据"
     path = str(tmp_path / "données-数据.mp4")
     spec = DatasetSpec({
-        "index": {"type": "fraction", "user_data": {"unit": "seconds"}},
-        "columns": {name: {"type": "object", "user_data": {"label": "étiquette"}}},
-        "user_data": {"session": "数据", "tags": [None, True, 3.5]},
+        "index": {"type": "fraction"},
+        "columns": {name: {"type": "object"}},
     })
-    writer = Dataset.create(path, CreateOptions(spec))
+    writer = Dataset.create(path, CreateOptions(spec, userdata={"session": "数据"}))
+    userdata = {"session": "数据", "tags": [None, True, 3.5]}
+    writer.userdata = userdata
+    assert writer.userdata == userdata
     writer.__mpdataset_write__(Fraction(0), {name: {"étiquette": "好的"}})
     writer.close()
 
@@ -34,6 +36,7 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
     try:
         assert reader[Fraction(0)][name] == {"étiquette": "好的"}
         retained_spec = reader.spec
+        assert reader.userdata == userdata
     finally:
         reader.close()
     assert retained_spec == {"version": "2.0.0", **spec}
@@ -41,12 +44,11 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
 
 def test_dataset_create_accepts_schema_dictionary(tmp_path):
     schema = {
-        "index": {"type": "fraction", "user_data": {"unit": "seconds"}},
+        "index": {"type": "fraction"},
         "columns": {
-            "value": {"type": "object", "user_data": {"label": "记录"}},
+            "value": {"type": "object"},
             "status": {"type": "object"},
         },
-        "user_data": {"session": "demo"},
     }
     path = tmp_path / "dict-spec.mp4"
     with pytest.raises(TypeError, match="unexpected keyword argument"):

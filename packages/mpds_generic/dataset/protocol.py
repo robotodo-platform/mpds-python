@@ -84,15 +84,11 @@ ScalarType: TypeAlias = Literal[
 ]
 
 
-class _SpecFields(TypedDict, total=False):
-    user_data: Any
-
-
-class _ScalarSpec(_SpecFields):
+class _ScalarSpec(TypedDict):
     type: ScalarType
 
 
-class _TensorSpec(_SpecFields):
+class _TensorSpec(TypedDict):
     type: Literal["tensor"]
     shape: NotRequired[list[int]]
     dtype: NotRequired[Literal[
@@ -102,7 +98,7 @@ class _TensorSpec(_SpecFields):
     ]]
 
 
-class _ImageSpec(_SpecFields):
+class _ImageSpec(TypedDict):
     type: Literal["image"]
     shape: NotRequired[list[int]]
     format: NotRequired[Literal["gray", "rgb24", "yuv420p", "nv12"]]
@@ -111,11 +107,11 @@ class _ImageSpec(_SpecFields):
 _ValueSpec: TypeAlias = _ScalarSpec | _TensorSpec | _ImageSpec
 
 
-class _SimpleIndexSpec(_SpecFields):
+class _SimpleIndexSpec(TypedDict):
     type: Literal["fraction", "int"]
 
 
-class _TemporalIndexSpec(_SpecFields):
+class _TemporalIndexSpec(TypedDict):
     type: Literal["datetime", "timedelta"]
     precision: Literal["s", "ms", "us", "ns"]
 
@@ -127,7 +123,6 @@ class DatasetSpec(TypedDict, Generic[Key]):
     version: NotRequired[str]
     index: _IndexSpec
     columns: dict[Key, _ValueSpec]
-    user_data: NotRequired[Any]
 
 
 @dataclass(frozen=True, slots=True)

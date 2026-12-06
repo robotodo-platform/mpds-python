@@ -7,7 +7,7 @@ import io
 import json
 import os
 import warnings
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping
 from fractions import Fraction
 from typing import Any, BinaryIO, TypedDict
 from typing_extensions import Self
@@ -20,12 +20,9 @@ import cython.cimports.mpds._core.datatypes.image as core_image
 import cython.cimports.mpds._core.datatypes.tensor as core_tensor
 import cython.cimports.mpds._core.utils.fraction as core_fraction
 from cython.cimports.cpython.ref import PyObject
-from cython.cimports.libc.stddef import size_t
-from cython.cimports.libcpp.map import map as cppmap
 from cython.cimports.libcpp.memory import make_unique, shared_ptr, unique_ptr
 from cython.cimports.libcpp.optional import optional
 from cython.cimports.libcpp.string import string
-from cython.cimports.libcpp.utility import pair
 from cython.cimports.libcpp.vector import vector
 
 from mpds.datatypes.image import Image
@@ -33,6 +30,7 @@ from mpds.datatypes.tensor import Tensor
 from mpds.codecs.common import DatasetCodecRegistry
 from mpds.device import DeviceSpec, DeviceType
 from mpds_generic.primitives.interval import Interval
+from mpds_generic.primitives.null import NA
 from mpds_generic.dataset.base import BaseDataset, Transform
 from mpds_generic.dataset.protocol import (
     Coord,
@@ -178,6 +176,7 @@ class CreateOptions:
         self,
         spec: DatasetSpec[Key],
         *,
+        userdata: Any = NA,
         column_options: Mapping[
             Key, ColumnCreateOptions | _ColumnCreateSettings
         ]
@@ -190,8 +189,12 @@ class CreateOptions:
         native_setting: ColumnCreateOptions
         self._value = core_dataset.CreateOptions()
         self._value.spec = core_dataset.DatasetSpec.parse(
-            json.dumps(spec, separators=(",", ":"))
+            core_dataset.Object.parse(json.dumps(spec, separators=(",", ":")))
         )
+        if userdata is not NA:
+            self._value.userdata = optional[core_dataset.Object](
+                core_dataset.Object.parse(json.dumps(userdata))
+            )
         if codec_registry is None:
             codec_registry = DatasetCodecRegistry()
         self._value.codec_registry = core_dataset.registry_from_capsule(
@@ -257,30 +260,29 @@ class OpenOptions:
         )
 
 
-@cython.cclass
-class _NativeSelection:
-    begin: optional[core_fraction.Fraction]
-    end: optional[core_fraction.Fraction]
-    columns: optional[vector[string]]
-    include_begin: cython.bint
-    include_end: cython.bint
-
-    def __init__(self, selection: Selection[Coord, Key] | None) -> None:
-        coords = None if selection is None else selection.coords
-        columns = None if selection is None else selection.keys
-        self.begin = optional[core_fraction.Fraction]()
-        self.end = optional[core_fraction.Fraction]()
-        self.columns = optional[vector[string]]()
-        self.include_begin = True
-        self.include_end = True
-        if coords is not None:
-            if coords.begin is not None:
-                self.begin = core_fraction.fraction(Fraction(coords.begin))
-            if coords.end is not None:
-                self.end = core_fraction.fraction(Fraction(coords.end))
-            self.include_begin, self.include_end = coords.inclusive
-        if columns is not None:
-            self.columns = cython.cast(vector[string], columns)
+@cython.cfunc
+def _native_selection(selection: Selection[Coord, Key] | None) -> core_dataset.Selection:
+    coords = None if selection is None else selection.coords
+    columns = None if selection is None else selection.keys
+    keys: optional[vector[string]] = optional[vector[string]]()
+    begin: optional[core_fraction.Fraction] = optional[core_fraction.Fraction]()
+    end: optional[core_fraction.Fraction] = optional[core_fraction.Fraction]()
+    discrete: vector[core_fraction.Fraction] = vector[core_fraction.Fraction]()
+    if columns is not None:
+        keys = cython.cast(vector[string], columns)
+    if coords is None:
+        return core_dataset.interval_selection(begin, end, True, True, keys)
+    if isinstance(coords, Interval):
+        if coords.begin is not None:
+            begin = core_fraction.fraction(Fraction(coords.begin))
+        if coords.end is not None:
+            end = core_fraction.fraction(Fraction(coords.end))
+        return core_dataset.interval_selection(
+            begin, end, coords.inclusive[0], coords.inclusive[1], keys
+        )
+    for coord in coords:
+        discrete.push_back(core_fraction.fraction(Fraction(coord)))
+    return core_dataset.discrete_selection(discrete, keys)
 
 
 @cython.cfunc
@@ -311,14 +313,6 @@ def _to_native_row(
                 cython.cast(cython.pointer[PyObject], value)
             )
     return row
-
-
-@cython.cfunc
-def _ordered_coords(coords: Sequence[Coord]) -> list[Coord]:
-    selected = sorted(set(coords))
-    for coord in selected:
-        core_fraction.fraction(Fraction(coord))
-    return selected
 
 
 @cython.cclass
@@ -367,7 +361,7 @@ class _DatasetIterator:
         if not sample.has_value():
             raise StopIteration
         return DatasetSample(
-            core_fraction.python_fraction(sample.value().timestamp),
+            core_fraction.python_fraction(sample.value().coord),
             sample.value().key,
             core_dataset.to_python_value(sample.value().value),
         )
@@ -441,8 +435,26 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                 },
             }
         spec = _native_dataset(self).spec()
-        spec = spec.normalize_v2()
-        return json.loads(spec.serialize())
+        return json.loads(spec.serialize().dump())
+
+    @property
+    def userdata(self) -> Any:
+        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
+        value: optional[core_dataset.Object]
+        with cython.nogil:
+            value = native.userdata()
+        return json.loads(value.value().dump()) if value.has_value() else NA
+
+    @userdata.setter
+    def userdata(self, value: Any) -> None:
+        if self._source is not None:
+            raise TypeError("cannot modify userdata through a dataset view")
+        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
+        parsed: optional[core_dataset.Object] = optional[core_dataset.Object]()
+        if value is not NA:
+            parsed = optional[core_dataset.Object](core_dataset.Object.parse(json.dumps(value)))
+        with cython.nogil:
+            native.set_userdata(parsed)
 
     @classmethod
     def create(
@@ -531,21 +543,15 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         owner._readable = True
         return cls(_dataset=owner, _name=name)
 
-    def _read_range_native(
+    def _read_samples_native(
         self, selection: Selection[Coord, Key] | None
     ) -> _DatasetIterator:
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
-        selected: _NativeSelection = _NativeSelection(selection)
+        selected: core_dataset.Selection = _native_selection(selection)
         result: _DatasetIterator = _DatasetIterator.__new__(_DatasetIterator)
         with cython.nogil:
             result._iterator = make_unique[core_dataset.DatasetIterator](
-                native.read_range(
-                    selected.begin,
-                    selected.end,
-                    selected.columns,
-                    selected.include_begin,
-                    selected.include_end,
-                )
+                native.read_samples(selected)
             )
         result._owner = self._dataset
         return result
@@ -571,60 +577,23 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                 for sample in self._transform(selected, stream)
                 if selected.contains(sample.coord, [sample.key])
             )
-        coords = None if selection is None else selection.coords
-        columns = None if selection is None else selection.keys
-        if coords is None or isinstance(coords, Interval):
-            return self._read_range_native(selection)
-        return self._read_discrete(coords, columns)
+        return self._read_samples_native(selection)
 
-    def _read_point_native(
-        self, coord: Coord, columns: Sequence[Key] | None
-    ) -> list[DatasetSample[Coord, Key, Value]]:
-        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
-        timestamp: core_fraction.Fraction = core_fraction.fraction(
-            Fraction(coord)
-        )
-        selected: optional[vector[string]] = optional[vector[string]]()
-        if columns is not None:
-            selected = cython.cast(vector[string], columns)
-        row: core_dataset.Row
-        with cython.nogil:
-            row = native.read(timestamp, selected, core_dataset.Exact).get()
-        result = []
-        python_coord = core_fraction.python_fraction(timestamp)
-        entry: core_dataset.Row.const_iterator = row.cbegin()
-        while entry != row.cend():
-            result.append(
-                DatasetSample(
-                    python_coord,
-                    dereference(entry).first,
-                    core_dataset.to_python_value(dereference(entry).second),
-                )
-            )
-            preincrement(entry)
-        return result
-
-    def _read_discrete(
-        self, coords: Sequence[Coord], columns: Sequence[Key] | None
-    ) -> Iterator[DatasetSample[Coord, Key, Value]]:
-        for coord in _ordered_coords(coords):
-            yield from self._read_point_native(coord, columns)
-
-    def _count_native(
+    def _read_coords_native(
         self, selection: Selection[Coord, Key] | None
-    ) -> dict[Key, int]:
+    ) -> Iterator[tuple[Coord, Key]]:
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
-        selected: _NativeSelection = _NativeSelection(selection)
-        counts: cppmap[string, size_t]
+        selected: core_dataset.Selection = _native_selection(selection)
+        iterator: unique_ptr[core_dataset.CoordIterator]
+        sample: optional[core_dataset.SampleCoord]
         with cython.nogil:
-            counts = native.count(
-                selected.begin,
-                selected.end,
-                selected.include_begin,
-                selected.include_end,
-                selected.columns,
-            )
-        return counts
+            iterator = make_unique[core_dataset.CoordIterator](native.read_coords(selected))
+        while True:
+            with cython.nogil:
+                sample = iterator.get().next().get()
+            if not sample.has_value():
+                break
+            yield core_fraction.python_fraction(sample.value().coord), sample.value().key
 
     def __mpdataset_count__(
         self, selection: Selection[Coord, Key] | None = None
@@ -641,45 +610,13 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             for sample in self.__mpdataset_read__(selection):
                 counts[sample.key] += 1
             return counts
-        coords = None if selection is None else selection.coords
-        columns = None if selection is None else selection.keys
-        if coords is None or isinstance(coords, Interval):
-            return self._count_native(selection)
+        keys = None if selection is None else selection.keys
         result = {
-            name: 0 for name in self._count_native(Selection(keys=columns))
+            key: 0 for key in self.__mpdataset_spec__["columns"]
+            if keys is None or key in keys
         }
-        for coord in _ordered_coords(coords):
-            for name, count in self._count_native(
-                Selection(Interval(coord, coord), columns)
-            ).items():
-                result[name] += count
-        return result
-
-    def _coord_range_native(
-        self, selection: Selection[Coord, Key] | None
-    ) -> dict[Key, Interval[Coord]]:
-        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
-        selected: _NativeSelection = _NativeSelection(selection)
-        ranges: cppmap[
-            string, pair[core_fraction.Fraction, core_fraction.Fraction]
-        ]
-        entry: pair[
-            string, pair[core_fraction.Fraction, core_fraction.Fraction]
-        ]
-        with cython.nogil:
-            ranges = native.get_coord_range(
-                selected.begin,
-                selected.end,
-                selected.include_begin,
-                selected.include_end,
-                selected.columns,
-            )
-        result = {}
-        for entry in ranges:
-            result[entry.first] = Interval(
-                core_fraction.python_fraction(entry.second.first),
-                core_fraction.python_fraction(entry.second.second),
-            )
+        for coord, key in self._read_coords_native(selection):
+            result[key] += 1
         return result
 
     def __mpdataset_get_coord_range__(
@@ -706,21 +643,10 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                     else Interval(sample.coord, sample.coord)
                 )
             return ranges
-        coords = None if selection is None else selection.coords
-        columns = None if selection is None else selection.keys
-        if coords is None or isinstance(coords, Interval):
-            return self._coord_range_native(selection)
         result = {}
-        for coord in _ordered_coords(coords):
-            for name, interval in self._coord_range_native(
-                Selection(Interval(coord, coord), columns)
-            ).items():
-                previous = result.get(name)
-                result[name] = (
-                    Interval(previous.begin, interval.end)
-                    if previous is not None
-                    else interval
-                )
+        for coord, key in self._read_coords_native(selection):
+            previous = result.get(key)
+            result[key] = Interval(previous.begin if previous is not None else coord, coord)
         return result
 
     def __mpdataset_view__(
@@ -748,8 +674,15 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         timestamp: core_fraction.Fraction = core_fraction.fraction(
             Fraction(coord)
         )
-        with cython.nogil:
-            native.write(timestamp, row).get()
+        entry: core_dataset.Row.const_iterator = row.cbegin()
+        sample: core_dataset.DatasetSample = core_dataset.DatasetSample()
+        while entry != row.cend():
+            sample.coord = timestamp
+            sample.key = dereference(entry).first
+            sample.value = dereference(entry).second
+            with cython.nogil:
+                native.write_sample(sample).get()
+            preincrement(entry)
 
     def __mpdataset_finalize__(self) -> None:
         if self._source is None:
