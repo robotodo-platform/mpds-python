@@ -107,16 +107,7 @@ class _ImageSpec(TypedDict):
 _ValueSpec: TypeAlias = _ScalarSpec | _TensorSpec | _ImageSpec
 
 
-class _SimpleIndexSpec(TypedDict):
-    type: Literal["fraction", "int"]
-
-
-class _TemporalIndexSpec(TypedDict):
-    type: Literal["datetime", "timedelta"]
-    precision: Literal["s", "ms", "us", "ns"]
-
-
-_IndexSpec: TypeAlias = _SimpleIndexSpec | _TemporalIndexSpec
+_IndexSpec: TypeAlias = _ScalarSpec
 
 
 class DatasetSpec(TypedDict, Generic[Key]):

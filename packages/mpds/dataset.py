@@ -189,7 +189,9 @@ class CreateOptions:
         native_setting: ColumnCreateOptions
         self._value = core_dataset.CreateOptions()
         self._value.spec = core_dataset.DatasetSpec.parse(
-            core_dataset.Object.parse(json.dumps(spec, separators=(",", ":")))
+            core_dataset.Object.parse(
+                json.dumps({"version": "2.0.0", **spec}, separators=(",", ":"))
+            )
         )
         if userdata is not NA:
             self._value.userdata = optional[core_dataset.Object](
@@ -421,7 +423,6 @@ class Dataset(BaseDataset[Coord, Key, Value]):
 
     @property
     def __mpdataset_spec__(self) -> DatasetSpec[Key]:
-        spec: core_dataset.DatasetSpec
         if self._source is not None:
             source_spec = self._source.__mpdataset_spec__
             if self._selection is None or self._selection.keys is None:
@@ -434,8 +435,13 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                     if key in self._selection.keys
                 },
             }
-        spec = _native_dataset(self).spec()
-        return json.loads(spec.serialize().dump())
+        return json.loads(_native_dataset(self).spec().serialize().dump())
+
+    @property
+    def raw_fields(self) -> dict[str, Any] | None:
+        """Original file metadata, when retained by the native parser."""
+        fields: optional[core_dataset.Object] = _native_dataset(self).spec().raw_fields
+        return json.loads(fields.value().dump()) if fields.has_value() else None
 
     @property
     def userdata(self) -> Any:
