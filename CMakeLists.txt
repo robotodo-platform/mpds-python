@@ -33,7 +33,9 @@ foreach(source IN LISTS sources)
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${directory}")
   if(MPDS_BUNDLE_RUNTIME)
     file(RELATIVE_PATH runtime_path "/${directory}" "/mpds/_runtime/lib")
-    set_target_properties(${target} PROPERTIES INSTALL_RPATH "$ORIGIN/${runtime_path}")
+    set_target_properties(${target} PROPERTIES
+      INSTALL_RPATH "$ORIGIN/${runtime_path}"
+      INSTALL_REMOVE_ENVIRONMENT_RPATH ON)
   else()
     set_target_properties(${target} PROPERTIES
       INSTALL_RPATH "$<TARGET_FILE_DIR:mpds_core::mpds_core>")
