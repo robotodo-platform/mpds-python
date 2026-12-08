@@ -8,6 +8,7 @@ from typing_extensions import Self
 from mpds_generic.dataset.base import BaseDataset, Transform
 from mpds_generic.dataset.protocol import Coord, Key, Value, DatasetSample, DatasetSpec, Selection, compose_selections
 from mpds_generic.primitives.interval import Interval
+from mpds_generic.primitives.null import NA
 
 
 class MemoryDataset(BaseDataset[Coord, Key, Value]):
@@ -75,7 +76,9 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
                           selection=compose_selections(self._selection, selection),
                           transform=transform if transform is not None else self._transform)
 
-    def __mpdataset_write__(self, coord: Coord, values: Mapping[Key, Value]) -> None:
+    def __mpdataset_write__(self, coord: Coord | NA, values: Mapping[Key, Value]) -> None:
+        if coord is NA:
+            raise ValueError("MemoryDataset requires an explicit coordinate")
         self._samples.extend(DatasetSample(coord, key, value) for key, value in values.items())
         self._samples.sort(key=lambda sample: sample.coord)
 

@@ -2,9 +2,10 @@
 from cpython.pycapsule cimport PyCapsule_GetPointer
 # Native declarations shared by the Cython API modules.
 from libcpp.memory cimport shared_ptr
+from libcpp.optional cimport optional
 
 
-from mpds._core.datatypes.tensor cimport Tensor
+from mpds._core.datatypes.tensor cimport Tensor, Buffer
 
 cdef extern from "mpds/datatypes/image.hpp" namespace "mpds":
     cdef enum ImageFormat "mpds::ImageFormat":
@@ -15,17 +16,14 @@ cdef extern from "mpds/datatypes/image.hpp" namespace "mpds":
 
     cdef cppclass Image "mpds::Image":
         @staticmethod
-        shared_ptr[const Image] cast(shared_ptr[const Image]) except +
+        shared_ptr[const Image] from_tensor(shared_ptr[const Tensor], optional[ImageFormat]) except +
         @staticmethod
-        const Image& cast(const Image&)
-        @staticmethod
-        shared_ptr[const Image] cast(const Tensor&) except +
-        @staticmethod
-        shared_ptr[const Image] cast(shared_ptr[const Tensor]) except +
+        shared_ptr[const Image] from_buffer(Buffer, unsigned int, unsigned int, ImageFormat) except +
         unsigned int width() const
         unsigned int height() const
         ImageFormat format() const
-        shared_ptr[const Tensor] tensor() except +
+        shared_ptr[const Tensor] to_tensor() except +
+        Buffer to_buffer() except +
 
     cdef cppclass TensorImage "mpds::TensorImage"(Image):
         TensorImage(const Tensor&) except +

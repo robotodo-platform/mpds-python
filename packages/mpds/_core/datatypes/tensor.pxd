@@ -4,6 +4,9 @@ from cpython.pycapsule cimport PyCapsule_GetPointer
 from libc.stddef cimport size_t
 from libc.stdint cimport int64_t, uint8_t, uint16_t, uint64_t
 from libcpp.memory cimport shared_ptr
+from libcpp.optional cimport optional
+from libcpp.vector cimport vector
+from mpds._core.device cimport DeviceSpec
 
 
 cdef extern from "dlpack/dlpack.h":
@@ -34,6 +37,7 @@ cdef extern from "dlpack/dlpack.h":
 
     ctypedef struct DLManagedTensorVersioned:
         void (*deleter)(DLManagedTensorVersioned*)
+        DLTensor dl_tensor
 
 
 cdef extern from "<span>" namespace "std":
@@ -42,18 +46,37 @@ cdef extern from "<span>" namespace "std":
         const int64_t& operator[](size_t) const
 
 
+cdef extern from "mpds/datatypes/buffer.hpp" namespace "mpds":
+    cdef cppclass Buffer:
+        @staticmethod
+        Buffer from_vector(vector[uint8_t]) except +
+        const uint8_t* data() except +
+        size_t size() const
+
 cdef extern from "mpds/datatypes/tensor.hpp" namespace "mpds":
+    cdef enum TensorDTypeCode "mpds::TensorDTypeCode":
+        TensorDTypeCode_Int "mpds::TensorDTypeCode::Int"
+        TensorDTypeCode_UInt "mpds::TensorDTypeCode::UInt"
+        TensorDTypeCode_Float "mpds::TensorDTypeCode::Float"
+        TensorDTypeCode_Complex "mpds::TensorDTypeCode::Complex"
+        TensorDTypeCode_Bool "mpds::TensorDTypeCode::Bool"
+
+    cdef cppclass TensorDType:
+        TensorDTypeCode code
+        uint8_t bits
+        uint16_t lanes
+
     cdef cppclass Tensor "mpds::Tensor":
         @staticmethod
         shared_ptr[const Tensor] from_dlpack(DLManagedTensor*) except +
         @staticmethod
         shared_ptr[const Tensor] from_dlpack(DLManagedTensorVersioned*) except +
         DLManagedTensorVersioned* to_dlpack() except +
-        DLManagedTensor* to_legacy_dlpack() except +
-        shared_ptr[const Tensor] to_cpu() except +
+        DLManagedTensor* to_dlpack_legacy() except +
+        shared_ptr[const Tensor] copy(optional[DeviceSpec], bint) except +
+        Buffer to_buffer() except +
         TensorShape shape() const
-        DLDataType dtype() const
-        const DLTensor& view() const
+        TensorDType dtype() const
 
 
 ctypedef const Tensor ConstTensor

@@ -15,7 +15,7 @@ def test_sparse_iteration_and_conversions(dataset):
     np.testing.assert_array_equal(np.asarray(dataset.index), [0, 2, 5, 9])
 
 
-def test_append_requires_explicit_coordinate(dataset):
+def test_append_backend_can_require_explicit_coordinate(dataset):
     with pytest.raises(ValueError):
         dataset.append({"a": 999})
     assert dataset.to_list() == [row for _, row in ROWS]

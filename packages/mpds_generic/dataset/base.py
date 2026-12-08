@@ -94,7 +94,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
     def append(
         self,
         data: Mapping[Key, Value],
-        time: Coord | NA = NA,
+        time: Coord | NA | None = NA,
     ) -> None:
         r"""
         Append data to this dataset.
@@ -103,17 +103,14 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             A mapping of feature keys to feature data.
 
         :param time:
-            The coordinate of the datum. It must be specified explicitly.
-            Implementations may accept values that convert exactly to the
-            declared index type; they must not silently round timestamps.
+            The coordinate of the datum. If omitted (or None), the backend
+            determines the coordinate, if automatic coordinates are supported.
 
         :raises UnsupportedOperationError:
             If the dataset does not support appending (e.g. a read-only dataset).
         """
 
-        if time is NA:
-            raise ValueError("append requires an explicit coordinate for V2")
-        self.__mpdataset_write__(time, dict(data))
+        self.__mpdataset_write__(NA if time is None else time, dict(data))
 
     def count(self):
         return self.__mpdataset_count__()

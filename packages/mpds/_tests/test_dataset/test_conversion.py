@@ -99,7 +99,7 @@ def test_image_and_python_object_values_cross_binding(tmp_path):
         result = reader[Fraction(0)]
         camera = result["camera"]
         assert isinstance(camera, Image)
-        assert isinstance(camera.tensor(), Tensor)
+        assert isinstance(camera.to_tensor(), Tensor)
         assert result["annotations"] == {"label": "first"}
         assert np.asarray(camera).shape == (64, 64)
     finally:
@@ -117,7 +117,8 @@ def test_image_and_python_object_values_cross_binding(tmp_path):
         ("gstreamer:svtav1enc", "gstreamer:dav1ddec"),
     ],
 )
-def test_baseline_video_roundtrip(tmp_path, encoder, decoder):
+@pytest.mark.parametrize("time_base", [None, Fraction(1, 30)])
+def test_baseline_video_roundtrip(tmp_path, encoder, decoder, time_base):
     path = tmp_path / "baseline.mp4"
     spec = {
         "index": {"type": "fraction"},
@@ -129,23 +130,33 @@ def test_baseline_video_roundtrip(tmp_path, encoder, decoder):
         column_options={
             "camera": ColumnCreateOptions(
                 encoder=encoder,
+                time_base=time_base,
             )
         },
     )
     with Dataset.create(path, create) as writer:
         writer.append({"camera": pixels}, time=0)
+        writer.append({"camera": pixels + 40})
+        writer.append({"camera": pixels + 80})
     options = OpenOptions(
         column_options={"camera": ColumnOpenOptions(decoder=decoder)}
     )
     with Dataset.open(path, options) as reader:
         assert reader.spec["columns"]["camera"] == {"type": "image"}
-        decoded = np.asarray(reader[0, "camera"])
-        assert decoded.shape == pixels.shape
-        np.testing.assert_allclose(decoded, pixels, atol=12)
+        step = time_base if time_base is not None else Fraction(1, 1000000)
+        expected = [i * step for i in range(3)]
+        assert reader.index.to_list() == expected
+        for i, coord in enumerate(expected):
+            decoded = np.asarray(reader[coord, "camera"])
+            assert decoded.shape == pixels.shape
+            np.testing.assert_allclose(decoded, pixels + 40 * i, atol=12)
 
 
-def test_native_tensor_with_python_numpy_codec(tmp_path):
+@pytest.mark.parametrize("reverse", [False, True])
+def test_native_tensor_with_python_numpy_codec(tmp_path, reverse):
     original = np.arange(12, dtype=np.int16).reshape(3, 4)
+    if reverse:
+        original = original[::-1, ::-1]
     path = str(tmp_path / "native-tensor.mp4")
     spec = {
         "index": {"type": "fraction"},
@@ -162,8 +173,11 @@ def test_native_tensor_with_python_numpy_codec(tmp_path):
         reader.close()
 
 
-def test_dataset_auto_converts_tensor_and_image_arrays(tmp_path):
+@pytest.mark.parametrize("reverse", [False, True])
+def test_dataset_auto_converts_tensor_and_image_arrays(tmp_path, reverse):
     array = np.arange(12, dtype=np.int16).reshape(3, 4)
+    if reverse:
+        array = array[::-1, ::-1]
     pixels = np.full((32, 32, 3), 67, dtype=np.uint8)
     gray_pixels = np.full((32, 32), 91, dtype=np.uint8)
     metadata = {"label": "front"}
@@ -215,7 +229,7 @@ def test_dataset_accepts_image_and_tensor_interchangeably(tmp_path):
     writer = Dataset.create(path, CreateOptions(spec, column_options={"array": ColumnCreateOptions(encoder="arraycodec")}))
     writer.__mpdataset_write__(Fraction(0), {
         "camera": Tensor(pixels),
-        "array": Image.cast(pixels),
+        "array": Image.from_tensor(pixels),
     })
     writer.close()
     reader = Dataset.open(path)

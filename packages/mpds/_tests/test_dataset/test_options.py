@@ -65,6 +65,8 @@ def test_native_option_fields_preserve_missing_and_empty():
     assert create.time_base == 0
     assert ColumnCreateOptions().encoder is None
     assert ColumnCreateOptions().time_base is None
+    assert not ColumnCreateOptions().time_rounding
+    assert ColumnCreateOptions(time_rounding=True).time_rounding
     open_options = ColumnOpenOptions(decoder="", decoder_options={})
     assert open_options.decoder == ""
     assert open_options.decoder_options == {}

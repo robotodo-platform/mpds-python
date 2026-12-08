@@ -43,7 +43,7 @@ def test_tensor_dlpack_and_strided_owner():
 
 def test_tensor_cpu_view_is_zero_copy():
     original = np.arange(6, dtype=np.float64)
-    assert np.shares_memory(np.asarray(Tensor(original).to_cpu()), original)
+    assert np.shares_memory(np.asarray(Tensor(original).copy(device="cpu")), original)
 
 
 @pytest.mark.parametrize('array', [np.asarray(7, dtype=np.int32), np.empty((0, 3), dtype=np.float64), np.arange(12, dtype=np.int16).reshape(3, 4)[:, ::2]])
@@ -159,3 +159,21 @@ def test_native_capsule_retains_original_tensor_after_reinitialization():
     np.testing.assert_array_equal(
         np.asarray(Tensor._from_native_capsule(capsule)), [0, 1, 2]
     )
+
+
+@pytest.mark.parametrize("array", [np.arange(12, dtype=np.int16)[::-1],
+                                   np.arange(12, dtype=np.int16).reshape(3, 4)[::-1, ::-1]])
+def test_negative_strides(array):
+    tensor = Tensor.from_dlpack(array)
+    assert tensor.strides == tuple(s // array.itemsize for s in array.strides)
+    assert np.shares_memory(np.asarray(tensor.copy()), array)
+    np.testing.assert_array_equal(np.asarray(tensor), array)
+    assert tensor.to_buffer() == array.tobytes()
+    with pytest.raises(RuntimeError, match="deep tensor copies"):
+        tensor.copy(deep=True)
+
+
+def test_from_buffer():
+    data = bytes(range(6))
+    tensor = Tensor.from_buffer(data, np.uint8, (6,), strides=(-1,), byte_offset=5)
+    assert tensor.to_buffer() == data[::-1]

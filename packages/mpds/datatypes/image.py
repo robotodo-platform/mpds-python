@@ -14,6 +14,10 @@ from cython.cimports.cpython.pycapsule import (
     PyCapsule_GetPointer,
 )
 from cython.cimports.libcpp.memory import shared_ptr, make_shared
+from cython.cimports.libcpp.optional import optional
+from cython.cimports.libcpp.vector import vector
+from cython.cimports.libc.stdint import uint8_t
+from cython.cimports.cpython.bytes import PyBytes_FromStringAndSize
 import cython.cimports.mpds._core.datatypes.tensor as core_tensor
 from mpds.datatypes.tensor import Tensor
 
@@ -55,16 +59,27 @@ class Image:
             raise RuntimeError("Image is not initialized")
 
     @staticmethod
-    def cast(source: object) -> "Image":
-        if isinstance(source, Image):
-            cython.cast(Image, source)._require_initialized()
-            return source
+    def from_tensor(source, format=None) -> "Image":
         native_tensor: shared_ptr[core_tensor.ConstTensor] = (
-            core_tensor.tensor_from_capsule(
-                Tensor.cast(source)._native_capsule()
-            )
+            core_tensor.tensor_from_capsule(Tensor(source)._native_capsule())
         )
-        return Image._from_cpp(core_image.Image.cast(native_tensor))
+        selected: optional[core_image.ImageFormat] = optional[core_image.ImageFormat]()
+        if format is not None:
+            selected = cython.cast(core_image.ImageFormat, cython.cast(cython.int, ImageFormat(format)))
+        return Image._from_cpp(core_image.Image.from_tensor(native_tensor, selected))
+
+    @staticmethod
+    def from_buffer(buffer, width: int, height: int, format) -> "Image":
+        data: vector[uint8_t] = bytes(buffer)
+        selected: cython.int = int(ImageFormat(format))
+        return Image._from_cpp(core_image.Image.from_buffer(
+            core_tensor.Buffer.from_vector(data), width, height,
+            cython.cast(core_image.ImageFormat, selected)))
+
+    def to_buffer(self) -> bytes:
+        self._require_initialized()
+        buffer: core_tensor.Buffer = self._value.get().to_buffer()
+        return PyBytes_FromStringAndSize(cython.cast(cython.p_const_char, buffer.data()), buffer.size())
 
     @staticmethod
     @cython.cfunc
@@ -133,10 +148,10 @@ class Image:
     def _repr_html_(self) -> str:
         return ViewableMixin._repr_html_(self)
 
-    def tensor(self) -> Tensor:
+    def to_tensor(self) -> Tensor:
         self._require_initialized()
         return Tensor._from_native_capsule(
-            core_tensor.tensor_capsule(self._value.get().tensor())
+            core_tensor.tensor_capsule(self._value.get().to_tensor())
         )
 
     def __array__(
@@ -144,7 +159,7 @@ class Image:
         dtype: numpy.typing.DTypeLike | None = None,
         copy: bool | None = None,
     ) -> numpy.typing.NDArray[Any]:
-        return self.tensor().__array__(dtype=dtype, copy=copy)
+        return self.to_tensor().__array__(dtype=dtype, copy=copy)
 
 
 @cython.cclass
@@ -159,7 +174,7 @@ class TensorImage(Image):
     ) -> None:
         native_tensor: shared_ptr[core_tensor.ConstTensor] = (
             core_tensor.tensor_from_capsule(
-                Tensor.cast(source)._native_capsule()
+                Tensor(source)._native_capsule()
             )
         )
         selected_format: cython.int

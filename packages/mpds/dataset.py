@@ -68,8 +68,10 @@ class ColumnCreateOptions:
         encoder_options: Mapping[str, str] | None = None,
         device: DeviceSpec | str | None = None,
         time_base: Fraction | int | float | str | None = None,
+        time_rounding: bool = False,
     ) -> None:
         self._value = core_dataset.ColumnCreateOptions()
+        self._value.time_rounding = time_rounding
         if encoder is not None:
             self._value.encoder = cython.cast(string, encoder)
         if encoder_options is not None:
@@ -114,11 +116,17 @@ class ColumnCreateOptions:
         return core_fraction.python_fraction(self._value.time_base.value())
 
 
+    @property
+    def time_rounding(self) -> bool:
+        return self._value.time_rounding
+
+
 class _ColumnCreateSettings(TypedDict, total=False):
     encoder: str | None
     encoder_options: Mapping[str, str]
     device: DeviceSpec | str | None
     time_base: Fraction | int | float | str | None
+    time_rounding: bool
 
 
 @cython.cclass
@@ -307,7 +315,7 @@ def _to_native_row(
             else:
                 row[name] = core_dataset.Value(
                     core_tensor.tensor_from_capsule(
-                        Tensor.cast(value)._native_capsule()
+                        Tensor(value)._native_capsule()
                     )
                 )
         else:
@@ -402,7 +410,11 @@ def _validate_stream(resource: BinaryIO, *, writable: bool) -> None:
 
 
 class Dataset(BaseDataset[Coord, Key, Value]):
-    """High-level dataset with direct Cython-to-core storage access."""
+    """High-level dataset with direct Cython-to-core storage access.
+
+    Appending without a coordinate starts each column at zero and advances
+    independently by its effective time base.
+    """
 
     def __init__(
         self,
@@ -669,7 +681,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         )
 
     def __mpdataset_write__(
-        self, coord: Coord, values: Mapping[Key, Value]
+        self, coord: Coord | NA, values: Mapping[Key, Value]
     ) -> None:
         if self._source is not None:
             raise TypeError("cannot write to a dataset view")
@@ -677,17 +689,13 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         row: core_dataset.Row = _to_native_row(
             dict(values), cython.address(native.spec())
         )
-        timestamp: core_fraction.Fraction = core_fraction.fraction(
-            Fraction(coord)
-        )
+        timestamp: optional[core_fraction.Fraction] = optional[core_fraction.Fraction]()
+        if coord is not NA:
+            timestamp = core_fraction.fraction(Fraction(coord))
         entry: core_dataset.Row.const_iterator = row.cbegin()
-        sample: core_dataset.DatasetSample = core_dataset.DatasetSample()
         while entry != row.cend():
-            sample.coord = timestamp
-            sample.key = dereference(entry).first
-            sample.value = dereference(entry).second
             with cython.nogil:
-                native.write_sample(sample).get()
+                native.write_sample(timestamp, dereference(entry).first, dereference(entry).second).get()
             preincrement(entry)
 
     def __mpdataset_finalize__(self) -> None:

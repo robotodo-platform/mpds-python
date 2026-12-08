@@ -8,6 +8,7 @@ from typing import Any, Generic, Literal, Protocol, TypeAlias, TypeVar
 from typing_extensions import NotRequired, TypedDict
 
 from mpds_generic.primitives.interval import Interval
+from mpds_generic.primitives.null import NA
 
 
 Coord = TypeVar("Coord")
@@ -146,7 +147,7 @@ class DatasetProtocol(Protocol[Coord, Key, Value]):
 
     def __mpdataset_write__(
         self,
-        coord: Coord,
+        coord: Coord | NA,
         values: Mapping[Key, Value],
     ) -> None: ...
 

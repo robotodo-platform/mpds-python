@@ -90,6 +90,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         cppmap[string, string] encoder_options
         optional[DeviceSpec] device
         optional[Fraction] time_base
+        bint time_rounding
 
     cdef cppclass ColumnOpenOptions "mpds::ColumnOpenOptions":
         ColumnOpenOptions() noexcept
@@ -149,6 +150,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         Task[unique_ptr[Dataset]] open(shared_ptr[FileIO] file,
                                           OpenOptions options) except + nogil
         Task[void] write_sample(DatasetSample sample) except + nogil
+        Task[void] write_sample(optional[Fraction] coord, string key, Value value) except + nogil
         DatasetIterator read_samples(Selection selection) except + nogil
         CoordIterator read_coords(Selection selection) except + nogil
         Task[void] close() except + nogil
