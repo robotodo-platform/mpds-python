@@ -44,6 +44,15 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
     assert retained_spec == {"version": "2.0.0", **spec}
 
 
+@pytest.mark.parametrize("key", [1, 1.5, True, None, b"value", ("value",)])
+def test_create_options_rejects_non_string_schema_keys(key):
+    with pytest.raises(TypeError, match="Column keys must be strings"):
+        CreateOptions({
+            "index": {"type": "fraction"},
+            "columns": {key: {"type": "object"}},
+        })
+
+
 def test_dataset_create_accepts_schema_dictionary(tmp_path):
     schema = {
         "index": {"type": "fraction"},

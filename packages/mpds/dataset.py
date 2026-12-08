@@ -194,6 +194,11 @@ class CreateOptions:
     ) -> None:
         if not isinstance(spec, dict):
             raise TypeError("spec must be a schema dictionary")
+        columns = spec.get("columns")
+        if isinstance(columns, dict) and any(
+            not isinstance(key, str) for key in columns
+        ):
+            raise TypeError("Column keys must be strings")
         native_setting: ColumnCreateOptions
         self._value = core_dataset.CreateOptions()
         self._value.spec = core_dataset.DatasetSpec.parse(
