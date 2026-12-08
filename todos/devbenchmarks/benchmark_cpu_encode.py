@@ -61,7 +61,7 @@ else:
             'format': 'gray' if a.gray else 'rgb24',
         }},
     }, column_options={'camera': ColumnCreateOptions(
-        encoder='gstreamer:x264enc', device=DeviceSpec(DeviceType.CPU), timescale=25000,
+        encoder='gstreamer:x264enc', device=DeviceSpec(DeviceType.CPU), time_base=Fraction(1, 25),
         encoder_options={'speed-preset': a.preset, 'pass': 'qual', 'quantizer': str(a.crf),
                          'threads': '1', 'bframes': str(a.bframes), 'key-int-max': '60',
                          'framerate': '25/1'},
@@ -112,7 +112,7 @@ if a.callgrind:
     subprocess.run(['callgrind_control', '-i', 'off', str(os.getpid())], check=True, stdout=sys.stderr)
 # Independent validation uses the same PyAV decoder for each produced file.
 # Decoder work is outside the encoding benchmark, including finalization.
-sys.path.append(str(Path(__file__).resolve().parents[1] / 'build/pypi-benchmark/baseline'))
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'build/pypi-benchmark/baseline'))
 import av
 with av.open(str(output)) as container:
     stream = container.streams.video[0]

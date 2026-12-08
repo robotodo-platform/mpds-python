@@ -19,7 +19,7 @@ p.add_argument("--explicit-decoder", action="store_true")
 a = p.parse_args()
 if a.warmup < 1 or a.rounds < 1:
     p.error("warmup and rounds must be positive")
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 output = root / a.output
 output.parent.mkdir(parents=True, exist_ok=True)
 fixtures = {
@@ -37,7 +37,7 @@ with output.open("w") as f:
                     versions.reverse()
                 for version, package in versions:
                     iterations = 20 if label == "episode" and case in ("oneshot", "scan") else 40
-                    cmd = [sys.executable, str(root / "tools/benchmark_pypi.py"),
+                    cmd = [sys.executable, str(Path(__file__).with_name("benchmark_pypi.py")),
                            "--package-root", str(root / package), "--fixture", str(fixture),
                            "--cpu", "--threads", "1", "--case", case, "--coord", "0" if label == "episode" else "3/100",
                            "--warmup", str(a.warmup), "--iterations", str(iterations)]

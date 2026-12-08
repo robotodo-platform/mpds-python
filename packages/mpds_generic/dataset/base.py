@@ -626,6 +626,8 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         from mpds_generic.dataset.viewers.default import DatasetColumnViewer
 
         return DatasetColumnViewer(self, **viewer_kwds)
+
+        
 class DatasetIndex(Generic[Coord, Key, Value], ViewableMixin):
     def __init__(
         self,

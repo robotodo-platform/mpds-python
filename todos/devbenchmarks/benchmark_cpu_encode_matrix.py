@@ -18,7 +18,7 @@ p.add_argument('--rounds', type=int, default=3)
 a = p.parse_args()
 if min(a.warmup, a.rounds) < 1:
     p.error('warmups and rounds must be positive')
-r = Path(__file__).resolve().parents[1]
+r = Path(__file__).resolve().parents[2]
 env = dict(os.environ, PYTHONPATH=str((r / a.runtime_root).resolve()))
 output = r / a.output
 output.parent.mkdir(parents=True, exist_ok=True)
@@ -29,7 +29,7 @@ with output.open('w') as f:
             if repeat % 2:
                 versions.reverse()
             for version, package in versions:
-                cmd = [sys.executable, str(r / 'tools/benchmark_cpu_encode.py'),
+                cmd = [sys.executable, str(Path(__file__).with_name('benchmark_cpu_encode.py')),
                        '--package-root', str((r / package).resolve()),
                        '--output', str(output.parent / f'encode/{version}-{frames}-{gray}-{bframes}.mp4'),
                        '--frames', str(frames), '--bframes', str(bframes),
