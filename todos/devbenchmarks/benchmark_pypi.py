@@ -6,6 +6,7 @@ import gc
 import hashlib
 import json
 import os
+import resource
 import subprocess
 from pathlib import Path
 import sys
@@ -17,7 +18,7 @@ p.add_argument('--package-root', required=True)
 p.add_argument('--native-library', help='Select an explicit candidate core build before importing extensions')
 p.add_argument('--runtime-root', help='Runtime package root required with --native-library')
 p.add_argument('--fixture', required=True)
-p.add_argument('--case', choices=['open', 'point', 'json', 'oneshot', 'scan'], default='oneshot')
+p.add_argument('--case', choices=['open', 'index', 'point', 'json', 'oneshot', 'scan'], default='oneshot')
 p.add_argument('--iterations', type=int, default=40)
 p.add_argument('--callgrind', action='store_true', help='Enable Callgrind only after warmups')
 p.add_argument('--warmup', type=int, default=5)
@@ -89,12 +90,15 @@ def materialize(value):
 
 
 def run():
+    cpu0 = time.process_time_ns()
     t0 = time.perf_counter_ns()
     d = Dataset.open(a.fixture, **kwargs)
     t1 = time.perf_counter_ns()
     try:
         if a.case == 'open':
             value = None
+        elif a.case == 'index':
+            value = list(d.timeline if legacy else d.index)
         elif a.case == 'point':
             value = d[Fraction(a.coord)]
         elif a.case == 'json':
@@ -106,6 +110,7 @@ def run():
         if a.materialize:
             value = materialize(value)
         t2 = time.perf_counter_ns()
+        cpu2 = time.process_time_ns()
         # Force image/tensor access after timing to verify lazy wrappers have data.
         if isinstance(value, dict):
             counts = {k: len(v) if isinstance(v, list) else 1 for k, v in value.items()}
@@ -119,7 +124,8 @@ def run():
         d.close()
     t3 = time.perf_counter_ns()
     return {'open_ms': (t1-t0)/1e6, 'read_ms': (t2-t1)/1e6,
-            'combined_ms': (t2-t0)/1e6, 'close_and_check_ms': (t3-t2)/1e6}, counts
+            'combined_ms': (t2-t0)/1e6, 'cpu_ms': (cpu2-cpu0)/1e6,
+            'close_and_check_ms': (t3-t2)/1e6}, counts
 
 for _ in range(a.warmup):
     run()
@@ -152,6 +158,7 @@ native_hashes = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
                  for path in native_libraries}
 print(json.dumps({'native_libraries': native_libraries, 'native_hashes': native_hashes, 'library_paths': library_paths, 'warmup': a.warmup,
                   'package': mpds.__file__, 'legacy': legacy, 'import_ms': import_ns/1e6,
+                  'peak_rss_kib': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                   'case': a.case, 'fixture': a.fixture, 'cpu': a.cpu, 'device': a.device, 'threads': a.threads, 'decoder': a.decoder, 'decoder_options': a.decoder_option, 'materialize': a.materialize, 'counts': counts, 'rows': rows}))
 
 if legacy_device is not None:

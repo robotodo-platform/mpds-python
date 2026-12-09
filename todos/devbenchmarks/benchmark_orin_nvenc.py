@@ -32,13 +32,13 @@ columns = {k: {'type': 'image', 'shape': [a.height, a.width, 3], 'format': 'rgb2
 columns.update({'imu': {'type': 'tensor', 'shape': [6], 'dtype': 'float32'},
                 'joints': {'type': 'tensor', 'shape': [12], 'dtype': 'float32'},
                 'status': {'type': 'object'}})
-settings = {'framerate': '30/1', 'num-B-Frames': '0', 'iframeinterval': '30', 'idrinterval': '30', 'bitrate': '4000000'}
+settings = {'num-B-Frames': '0', 'iframeinterval': '30', 'idrinterval': '30', 'bitrate': '4000000'}
 create_options = CreateOptions({'index': {'type': 'fraction'}, 'columns': columns},
     column_options={
         **{k: ColumnCreateOptions(encoder='gstreamer:nvv4l2h264enc',
-                                 device=DeviceSpec(DeviceType.CUDA, 0), timescale=30000,
+                                 device=DeviceSpec(DeviceType.CUDA, 0), time_base=Fraction(1, 30),
                                  encoder_options=settings) for k in cameras},
-        **{k: ColumnCreateOptions(timescale=30000) for k in ['imu', 'joints', 'status']},
+        **{k: ColumnCreateOptions(time_base=Fraction(1, 100)) for k in ['imu', 'joints', 'status']},
     })
 read_options = OpenOptions(column_options={
     k: ColumnOpenOptions(decoder='gstreamer:avdec_h264', device=DeviceSpec(DeviceType.CPU),
@@ -89,7 +89,7 @@ def run():
     try:
         for timestamp, row in rows:
             begin = time.perf_counter_ns()
-            writer.__mpdataset_write__(timestamp, row)
+            writer.append(row, time=timestamp)
             latencies.append((time.perf_counter_ns()-begin)/1e6)
         t2 = time.perf_counter_ns()
     finally:

@@ -15,6 +15,7 @@ p.add_argument('--runtime-root', default='build/perf-fix/runtime-p0')
 p.add_argument('--output', default='build/perf-fix/cpu-encode-p0-final.jsonl')
 p.add_argument('--warmup', type=int, default=5)
 p.add_argument('--rounds', type=int, default=3)
+p.add_argument('--iterations', type=int, help='Override iterations per case')
 a = p.parse_args()
 if min(a.warmup, a.rounds) < 1:
     p.error('warmups and rounds must be positive')
@@ -33,7 +34,7 @@ with output.open('w') as f:
                        '--package-root', str((r / package).resolve()),
                        '--output', str(output.parent / f'encode/{version}-{frames}-{gray}-{bframes}.mp4'),
                        '--frames', str(frames), '--bframes', str(bframes),
-                       '--warmup', str(a.warmup), '--iterations', '20' if frames > 1 else '40']
+                       '--warmup', str(a.warmup), '--iterations', str(a.iterations or (20 if frames > 1 else 40))]
                 if gray:
                     cmd.append('--gray')
                 proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=180)

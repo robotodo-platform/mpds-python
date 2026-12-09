@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from mpds_generic.primitives.interval import Interval
+from mpds_generic.dataset.protocol import DatasetSample
 
 
 def test_sparse_shape_counts_and_index(dataset):
@@ -18,3 +19,21 @@ def test_empty_dataset_attributes(dataset_type):
     assert empty.shape == (0, 0)
     assert empty.index.to_list() == []
     assert empty.index.range.is_empty
+
+
+def test_row_iteration_merges_per_column_ordered_streams(dataset_type):
+    dataset = dataset_type.open([
+        DatasetSample(0, "a", 10),
+        DatasetSample(2, "a", 12),
+        DatasetSample(0, "b", 20),
+        DatasetSample(5, "b", 25),
+        DatasetSample(9, "a", 19),
+        DatasetSample(9, "b", 29),
+    ])
+
+    assert list(dataset.enumerate()) == [
+        (0, {"a": 10, "b": 20}),
+        (2, {"a": 12}),
+        (5, {"b": 25}),
+        (9, {"a": 19, "b": 29}),
+    ]

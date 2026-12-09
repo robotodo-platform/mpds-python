@@ -7,6 +7,7 @@ import gc
 import hashlib
 import json
 import os
+import resource
 import subprocess
 from pathlib import Path
 import runpy
@@ -63,8 +64,7 @@ else:
     }, column_options={'camera': ColumnCreateOptions(
         encoder='gstreamer:x264enc', device=DeviceSpec(DeviceType.CPU), time_base=Fraction(1, 25),
         encoder_options={'speed-preset': a.preset, 'pass': 'qual', 'quantizer': str(a.crf),
-                         'threads': '1', 'bframes': str(a.bframes), 'key-int-max': '60',
-                         'framerate': '25/1'},
+                         'threads': '1', 'bframes': str(a.bframes), 'key-int-max': '60'},
     )})
 # Deterministic moving texture; all input construction is outside the timer.
 y, x = np.indices((a.height, a.width), dtype=np.uint16)
@@ -83,6 +83,7 @@ output = Path(a.output).resolve()
 output.parent.mkdir(parents=True, exist_ok=True)
 
 def run():
+    cpu0 = time.process_time_ns()
     t0 = time.perf_counter_ns()
     if legacy:
         writer = mpds.MPDataset.create(str(output), metadata=options)
@@ -94,13 +95,14 @@ def run():
             if legacy:
                 writer.append(time=timestamp, data={'camera': frame})
             else:
-                writer.__mpdataset_write__(timestamp, {'camera': frame})
+                writer.append({'camera': frame}, time=timestamp)
         t2 = time.perf_counter_ns()
     finally:
         writer.close()
     t3 = time.perf_counter_ns()
     return {'create_ms': (t1-t0)/1e6, 'write_ms': (t2-t1)/1e6,
-            'finalize_ms': (t3-t2)/1e6, 'combined_ms': (t3-t0)/1e6}
+            'finalize_ms': (t3-t2)/1e6, 'combined_ms': (t3-t0)/1e6,
+            'cpu_ms': (time.process_time_ns()-cpu0)/1e6}
 
 for _ in range(a.warmup):
     run()
@@ -145,6 +147,7 @@ print(json.dumps({'package': mpds.__file__, 'legacy': legacy, 'device': 'cpu',
                   'input_sha256': hashlib.sha256(b''.join(v.tobytes() for _, v in frames)).hexdigest(),
                   'native_libraries': cores, 'library_paths': library_paths,
                   'native_hashes': {v: hashlib.sha256(Path(v).read_bytes()).hexdigest() for v in cores},
-                  'validation': info, 'rows': rows}))
+                  'validation': info, 'rows': rows,
+                  'peak_rss_kib': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}))
 if legacy:
     device_scope.__exit__(None, None, None)

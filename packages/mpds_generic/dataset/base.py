@@ -2,6 +2,7 @@
 
 import abc
 from functools import cached_property
+from heapq import merge
 from typing import Callable
 
 from mpds_generic.dataset.protocol import (
@@ -148,10 +149,17 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             and `data` is a mapping of feature keys to feature data.
         """
 
+        # Sample streams are ordered within each column, not across columns.
+        # Merge the per-column streams here because row iteration groups equal
+        # coordinates and therefore needs a global coordinate order.
+        streams = [
+            self.__mpdataset_read__(Selection(keys=[key]))
+            for key in self.spec["columns"]
+        ]
         missing = object()
         previous = missing
         row = {}
-        for datum in self.__mpdataset_read__():
+        for datum in merge(*streams, key=lambda sample: sample.coord):
             if previous is not missing and datum.coord != previous:
                 yield previous, row
                 row = {}

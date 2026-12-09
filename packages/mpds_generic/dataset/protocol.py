@@ -143,7 +143,12 @@ class DatasetProtocol(Protocol[Coord, Key, Value]):
     def __mpdataset_read__(
         self,
         selection: Selection[Coord, Key] | None = None,
-    ) -> Iterable[DatasetSample[Coord, Key, Value]]: ...
+    ) -> Iterable[DatasetSample[Coord, Key, Value]]:
+        """Read samples in coordinate order within each selected column.
+
+        Ordering between different columns is unspecified.
+        """
+        ...
 
     def __mpdataset_read_coords__(
         self,

@@ -13,11 +13,11 @@ from mpds_generic.primitives.interval import Interval
 @pytest.mark.parametrize(
     ("inclusive", "expected"),
     [
-        ((True, True), [(Fraction(0), "camera"), (Fraction(0), "state"),
-                        (Fraction(1, 2), "state"), (Fraction(1), "camera")]),
+        ((True, True), [(Fraction(0), "camera"), (Fraction(1), "camera"),
+                        (Fraction(0), "state"), (Fraction(1, 2), "state")]),
         ((True, False), [(Fraction(0), "camera"), (Fraction(0), "state"),
                          (Fraction(1, 2), "state")]),
-        ((False, True), [(Fraction(1, 2), "state"), (Fraction(1), "camera")]),
+        ((False, True), [(Fraction(1), "camera"), (Fraction(1, 2), "state")]),
         ((False, False), [(Fraction(1, 2), "state")]),
     ],
 )
@@ -26,7 +26,13 @@ def test_interval_selection_crosses_native_boundary(dataset_path, inclusive, exp
     try:
         interval = Interval(Fraction(0), Fraction(1), inclusive=inclusive)
         samples = list(reader.__mpdataset_read__(Selection(interval)))
-        assert [(sample.coord, sample.key) for sample in samples] == expected
+        observed = {}
+        for sample in samples:
+            observed.setdefault(sample.key, []).append(sample.coord)
+        expected_by_column = {}
+        for coord, key in expected:
+            expected_by_column.setdefault(key, []).append(coord)
+        assert observed == expected_by_column
         assert all(isinstance(sample.coord, Fraction) for sample in samples)
         counts = reader.__mpdataset_count__(Selection(interval))
         assert counts == {
