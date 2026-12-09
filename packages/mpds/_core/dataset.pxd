@@ -125,8 +125,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         string key
         Value value
 
-    cdef cppclass DatasetIterator "mpds::Dataset::AsyncIterator":
-        DatasetIterator(const DatasetIterator&) except + nogil
+    cdef cppclass DatasetIterator "mpds::Dataset::SampleIterator":
         Task[optional[DatasetSample]] next() except + nogil
 
     cdef cppclass CoordIterator "mpds::Dataset::CoordIterator":
