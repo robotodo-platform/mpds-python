@@ -90,6 +90,15 @@ def test_single_public_dataset_class_inherits_generic_api(dataset_path):
             (Fraction(1, 2), {"state": 1}),
             (Fraction(1), {"camera": "end"}),
         ]
+        assert list(reader[[Fraction(1), Fraction(0), Fraction(1)]].enumerate()) == [
+            (Fraction(0), {"camera": "start", "state": 0}),
+            (Fraction(1), {"camera": "end"}),
+        ]
+        assert list(reader[:, ["state"]].enumerate()) == [
+            (Fraction(0), {"state": 0}),
+            (Fraction(1, 2), {"state": 1}),
+        ]
+        assert list(reader[[]].enumerate()) == []
         assert reader[Fraction(0), "camera"] == "start"
         assert reader[Fraction(1, 2)] == {"state": 1}
 

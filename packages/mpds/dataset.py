@@ -568,14 +568,14 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         return cls(_dataset=owner, _name=name)
 
     def _read_samples_native(
-        self, selection: Selection[Coord, Key] | None
+        self, selection: Selection[Coord, Key] | None, sort_coord: cython.bint = False
     ) -> _DatasetIterator:
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
         selected: core_dataset.Selection = _native_selection(selection)
         result: _DatasetIterator = _DatasetIterator.__new__(_DatasetIterator)
         with cython.nogil:
             result._iterator = make_unique[core_dataset.DatasetIterator](
-                native.read_samples(selected)
+                native.read_samples(selected, sort_coord)
             )
         result._owner = self._dataset
         return result
@@ -602,6 +602,15 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                 if selected.contains(sample.coord, [sample.key])
             )
         return self._read_samples_native(selection)
+
+    def _read_ordered(self, selection=None):
+        if self._source is not None:
+            if self._transform is not None:
+                return super()._read_ordered(selection)
+            return self._source._read_ordered(
+                compose_selections(self._selection, selection)
+            )
+        return self._read_samples_native(selection, True)
 
     def __mpdataset_read_coords__(
         self, selection: Selection[Coord, Key] | None = None

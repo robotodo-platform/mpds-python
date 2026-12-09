@@ -7,7 +7,7 @@ from typing import Callable
 
 from mpds_generic.dataset.protocol import (
     Coord, Key, Value, DatasetProtocol, DatasetSample, DatasetSpec,
-    Selection,
+    Selection, compose_selections,
 )
 from typing import Any, Generic, IO, TypeAlias
 from typing_extensions import Self, overload
@@ -132,6 +132,14 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
     # def extend(self, data):
     #     raise NotImplementedError
 
+    def _read_ordered(self, selection=None):
+        # Generic backends only guarantee per-column ordering.
+        streams = [
+            self.__mpdataset_read__(compose_selections(selection, Selection(keys=[key])))
+            for key in self.spec["columns"]
+        ]
+        return merge(*streams, key=lambda sample: sample.coord)
+
     def enumerate(self) -> Iterator[
         tuple[
             Coord,
@@ -149,17 +157,10 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             and `data` is a mapping of feature keys to feature data.
         """
 
-        # Sample streams are ordered within each column, not across columns.
-        # Merge the per-column streams here because row iteration groups equal
-        # coordinates and therefore needs a global coordinate order.
-        streams = [
-            self.__mpdataset_read__(Selection(keys=[key]))
-            for key in self.spec["columns"]
-        ]
         missing = object()
         previous = missing
         row = {}
-        for datum in merge(*streams, key=lambda sample: sample.coord):
+        for datum in self._read_ordered():
             if previous is not missing and datum.coord != previous:
                 yield previous, row
                 row = {}

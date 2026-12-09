@@ -150,7 +150,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
                                           OpenOptions options) except + nogil
         Task[void] write_sample(DatasetSample sample) except + nogil
         Task[void] write_sample(optional[Fraction] coord, string key, Value value) except + nogil
-        DatasetIterator read_samples(Selection selection) except + nogil
+        DatasetIterator read_samples(Selection selection, bint sort_coord) except + nogil
         CoordIterator read_coords(Selection selection) except + nogil
         Task[void] close() except + nogil
 
