@@ -4,7 +4,14 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from typing import Generic, TypeVar
 
-from mpds_generic.interpolators.base import BaseInterpolator, X, Y, Unavailable, InterpolationOutOfBoundsError, _OrderedPeekable
+from mpds_generic.interpolators.base import (
+    BaseInterpolator,
+    InterpolationOutOfBoundsError,
+    Missing,
+    X,
+    Y,
+    _OrderedPeekable,
+)
 
 
 class NearestInterpolator(BaseInterpolator[X, Y]):
@@ -17,26 +24,26 @@ class NearestInterpolator(BaseInterpolator[X, Y]):
         self._xs = _OrderedPeekable(xs)
         self._distance_func = distance_func
 
-        self._prev_input: tuple[X, Y, X | Unavailable] | Unavailable = (
-            Unavailable
-        )
-        self._outputs: deque[tuple[X, Y]] = deque()
+        self._prev_input: tuple[
+            X, Y | Missing, X | Missing
+        ] | Missing = Missing
+        self._outputs: deque[tuple[X, Y | Missing]] = deque()
         self._finished = False
 
     def push(
         self,
         x: X,
-        y: Y,
-        x_next: X | Unavailable = Unavailable,
+        y: Y | Missing = Missing,
+        x_next: X | Missing = Missing,
     ):
         if self._finished:
             raise RuntimeError("cannot push after finish()")
 
-        if self._prev_input is Unavailable:
+        if self._prev_input is Missing:
             # Anything before or exactly at the first input is nearest
             # to this first input.
             while (
-                (requested_x := self._xs.peek()) is not Unavailable
+                (requested_x := self._xs.peek()) is not Missing
                 and requested_x <= x
             ):
                 self._outputs.append((requested_x, y))
@@ -48,12 +55,12 @@ class NearestInterpolator(BaseInterpolator[X, Y]):
             if x < prev_x:
                 raise ValueError("pushed xs must be ordered")
 
-            if prev_x_next is not Unavailable and x != prev_x_next:
+            if prev_x_next is not Missing and x != prev_x_next:
                 raise ValueError("x does not match previous x_next")
 
             # Resolve requested coordinates between prev_x and x.
             while (
-                (requested_x := self._xs.peek()) is not Unavailable
+                (requested_x := self._xs.peek()) is not Missing
                 and requested_x < x
             ):
                 self._outputs.append((
@@ -74,7 +81,7 @@ class NearestInterpolator(BaseInterpolator[X, Y]):
 
     def pop(self):
         if not self._outputs:
-            return Unavailable
+            return Missing
         return self._outputs.popleft()
 
     def finish(self):
@@ -83,8 +90,8 @@ class NearestInterpolator(BaseInterpolator[X, Y]):
 
         self._finished = True
 
-        if self._prev_input is Unavailable:
-            if self._xs.peek() is not Unavailable:
+        if self._prev_input is Missing:
+            if self._xs.peek() is not Missing:
                 raise InterpolationOutOfBoundsError(
                     "nearest interpolation requires at least one input"
                 )
@@ -93,6 +100,6 @@ class NearestInterpolator(BaseInterpolator[X, Y]):
         _, last_y, _ = self._prev_input
 
         # Everything remaining is nearest to the final input.
-        while (requested_x := self._xs.peek()) is not Unavailable:
+        while (requested_x := self._xs.peek()) is not Missing:
             self._outputs.append((requested_x, last_y))
             self._xs.pop()

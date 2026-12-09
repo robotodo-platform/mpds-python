@@ -20,11 +20,15 @@ from mpds_generic.primitives.null import NA
 from mpds_generic.primitives.interval import Interval
 from mpds_generic.display import ViewableMixin
 from mpds_generic.interpolators.default import InterpolatorSpec, resolve_interpolator, BaseInterpolator
+from mpds_generic.interpolators.base import Missing
 
 
 Transform: TypeAlias = Callable[
-    [Selection[Coord, Key] | None, Iterable[DatasetSample[Coord, Key, Value]]],
-    Iterable[DatasetSample[Coord, Key, Value]],
+    [
+        Selection[Coord, Key] | None,
+        Iterable[DatasetSample[Coord, Key, Value | Missing]],
+    ],
+    Iterable[DatasetSample[Coord, Key, Value | Missing]],
 ]
 
 class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
@@ -43,9 +47,17 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                            transform: Transform[Coord, Key, Value] | None = None) -> Self:
         """Create a lazy view of this dataset."""
 
-    def _read_selection(self, selection=None, include_value=True):
-        for sample in self.__mpdataset_read__(selection):
-            yield sample if include_value else DatasetSample(sample.coord, sample.key, NA)
+    def _read_selection(self, selection=None):
+        yield from self.__mpdataset_read__(selection)
+
+    def __mpdataset_read_coords__(
+        self, selection: Selection[Coord, Key] | None = None
+    ) -> Iterable[tuple[Coord, Key]]:
+        """Read selected coordinate/key pairs; backends may avoid value reads."""
+        return (
+            (sample.coord, sample.key)
+            for sample in self.__mpdataset_read__(selection)
+        )
 
     def __enter__(self):
         return self
@@ -655,11 +667,10 @@ class DatasetIndex(Generic[Coord, Key, Value], ViewableMixin):
     @cached_property
     def _coords(self):
         coords = set()
-        for datum in self._dataset._read_selection(
-            selection=self._selection,
-            include_value=False,
+        for coord, _ in self._dataset.__mpdataset_read_coords__(
+            self._selection
         ):
-            coords.add(datum.coord)
+            coords.add(coord)
         return sorted(coords)
 
     def count(self):

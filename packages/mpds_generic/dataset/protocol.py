@@ -145,6 +145,11 @@ class DatasetProtocol(Protocol[Coord, Key, Value]):
         selection: Selection[Coord, Key] | None = None,
     ) -> Iterable[DatasetSample[Coord, Key, Value]]: ...
 
+    def __mpdataset_read_coords__(
+        self,
+        selection: Selection[Coord, Key] | None = None,
+    ) -> Iterable[tuple[Coord, Key]]: ...
+
     def __mpdataset_write__(
         self,
         coord: Coord | NA,

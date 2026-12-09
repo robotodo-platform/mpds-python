@@ -16,7 +16,7 @@ X = TypeVar("X", bound=SupportsLessThan)
 Y = TypeVar("Y")
 
 
-Unavailable = Sentinel("Unavailable")
+Missing = Sentinel("Missing")
 
 
 class InterpolationOutOfBoundsError(ValueError):
@@ -32,13 +32,13 @@ class BaseInterpolator(Generic[X, Y], abc.ABC):
     def push(
         self,
         x: X,
-        y: Y,
-        x_next: X | Unavailable = Unavailable,
+        y: Y | Missing = Missing,
+        x_next: X | Missing = Missing,
     ) -> None:
         ...
 
     @abc.abstractmethod
-    def pop(self) -> tuple[X, Y] | Unavailable:
+    def pop(self) -> tuple[X, Y | Missing] | Missing:
         ...
 
     @abc.abstractmethod
@@ -46,14 +46,14 @@ class BaseInterpolator(Generic[X, Y], abc.ABC):
         ...
 
     def drain(self):
-        while (output := self.pop()) is not Unavailable:
+        while (output := self.pop()) is not Missing:
             yield output
 
 
 class _OrderedPeekable(Generic[X]):
     def __init__(self, xs: Iterable[X]) -> None:
         self._iterator = iter(xs)
-        self._next = next(self._iterator, Unavailable)
+        self._next = next(self._iterator, Missing)
 
     def peek(self):
         return self._next
@@ -61,12 +61,12 @@ class _OrderedPeekable(Generic[X]):
     def pop(self):
         current = self._next
 
-        if current is Unavailable:
-            return Unavailable
+        if current is Missing:
+            return Missing
 
-        next_ = next(self._iterator, Unavailable)
+        next_ = next(self._iterator, Missing)
 
-        if next_ is not Unavailable and next_ < current:
+        if next_ is not Missing and next_ < current:
             raise ValueError("xs must be ordered")
 
         self._next = next_

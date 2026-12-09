@@ -41,6 +41,7 @@ from mpds_generic.dataset.protocol import (
     Selection,
     compose_selections,
 )
+from mpds_generic.interpolators.base import Missing
 
 
 @cython.cfunc
@@ -602,6 +603,32 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             )
         return self._read_samples_native(selection)
 
+    def __mpdataset_read_coords__(
+        self, selection: Selection[Coord, Key] | None = None
+    ) -> Iterable[tuple[Coord, Key]]:
+        if self._source is not None:
+            selected = compose_selections(self._selection, selection)
+            if self._transform is None:
+                return self._source.__mpdataset_read_coords__(selected)
+            stream = (
+                DatasetSample(coord, key, Missing)
+                for coord, key in self._source.__mpdataset_read_coords__(
+                    Selection(keys=selected.keys)
+                )
+            )
+            if selected.coords is not None and not isinstance(
+                selected.coords, Interval
+            ):
+                selected = Selection(
+                    sorted(set(selected.coords)), selected.keys
+                )
+            return (
+                (sample.coord, sample.key)
+                for sample in self._transform(selected, stream)
+                if selected.contains(sample.coord, [sample.key])
+            )
+        return self._read_coords_native(selection)
+
     def _read_coords_native(
         self, selection: Selection[Coord, Key] | None
     ) -> Iterator[tuple[Coord, Key]]:
@@ -630,8 +657,8 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                 for key in self.__mpdataset_spec__["columns"]
                 if selected.keys is None or key in selected.keys
             }
-            for sample in self.__mpdataset_read__(selection):
-                counts[sample.key] += 1
+            for _, key in self.__mpdataset_read_coords__(selection):
+                counts[key] += 1
             return counts
         keys = None if selection is None else selection.keys
         result = {
@@ -655,15 +682,15 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             if self._transform is None:
                 return self._source.__mpdataset_get_coord_range__(selected)
             ranges = {}
-            for sample in self.__mpdataset_read__(selection):
-                previous = ranges.get(sample.key)
-                ranges[sample.key] = (
+            for coord, key in self.__mpdataset_read_coords__(selection):
+                previous = ranges.get(key)
+                ranges[key] = (
                     Interval(
-                        min(previous.begin, sample.coord),
-                        max(previous.end, sample.coord),
+                        min(previous.begin, coord),
+                        max(previous.end, coord),
                     )
                     if previous is not None
-                    else Interval(sample.coord, sample.coord)
+                    else Interval(coord, coord)
                 )
             return ranges
         result = {}
