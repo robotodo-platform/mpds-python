@@ -49,7 +49,7 @@ import numpy as np
 from mpds import Dataset
 
 spec = {
-    "index": {"type": "fraction"},
+    "coords": {"type": "fraction"},
     "columns": {
         "camera": {"type": "image", "shape": [64, 64, 3], "format": "rgb24"},
         "imu": {"type": "tensor", "shape": [3], "dtype": "float32"},
@@ -60,8 +60,8 @@ with Dataset.create("example.mpds.mp4", spec, column_options={
     "camera": {"encoder": "gstreamer:x264enc", "time_base": Fraction(1, 30)},
     "imu": {"time_base": Fraction(1, 100)},
 }) as dataset:
-    dataset.append({"camera": np.zeros((64, 64, 3), dtype=np.uint8)}, time=Fraction(1, 30))
-    dataset.append({"imu": np.array([0.1, 0.2, 0.3], dtype=np.float32)}, time=Fraction(1, 100))
+    dataset.append({"camera": np.zeros((64, 64, 3), dtype=np.uint8)}, coord=Fraction(1, 30))
+    dataset.append({"imu": np.array([0.1, 0.2, 0.3], dtype=np.float32)}, coord=Fraction(1, 100))
 
 with Dataset.open("example.mpds.mp4") as dataset:
     print(dataset.spec)

@@ -46,7 +46,7 @@ def main():
         if a.elements:
             columns['array'] = {'type': 'tensor', 'shape': [a.elements], 'dtype': 'float32'}
             column_options['array'] = ColumnCreateOptions(encoder='arraycodec', time_base=Fraction(1, 1000))
-        options = CreateOptions({'index': {'type': 'fraction'}, 'columns': columns}, column_options=column_options)
+        options = CreateOptions({'coords': {'type': 'fraction'}, 'columns': columns}, column_options=column_options)
 
     a.output.parent.mkdir(parents=True, exist_ok=True)
     order = random.Random(0).sample(range(a.rows), min(32, a.rows))
@@ -62,7 +62,10 @@ def main():
         d = Dataset.create(str(a.output), metadata=options) if legacy else Dataset.create(str(a.output), options)
         try:
             for coord, row in zip(coords, values):
-                d.append(data=row, time=coord)
+                if legacy:
+                    d.append(data=row, time=coord)
+                else:
+                    d.append(row, coord=coord)
         finally:
             d.close()
 
@@ -81,7 +84,7 @@ def main():
             if case == 'open':
                 return None
             if case == 'index':
-                return list(d.timeline if legacy else d.index)
+                return list(d.timeline if legacy else d.coords)
             if case == 'point':
                 return [row_arrays(d[coords[i]]) for i in order]
             return [(t, row_arrays(row)) for t, row in d.enumerate()]

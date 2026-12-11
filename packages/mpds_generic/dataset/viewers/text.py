@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from mpds_generic._utils.imports import check_imports
-from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetIndex
+from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetCoords
 from mpds_generic.errors import UnsupportedError
 
 
@@ -32,12 +32,12 @@ class DatasetTextViewer:
             import rich.table
             import rich.text
 
-        try: num_rows = self._dataset.index.count()
+        try: num_rows = self._dataset.coords.count()
         except UnsupportedError:
             num_rows = "?"
         num_columns = len(self._dataset.spec["columns"])
 
-        feature_keys = self._dataset.spec["columns"].keys()
+        keys = self._dataset.spec["columns"].keys()
 
         rendered_table = rich.table.Table(
             title=rich.text.Text(str(self._dataset.name)),
@@ -47,8 +47,8 @@ class DatasetTextViewer:
         )
 
         rendered_table.add_column(no_wrap=True)
-        for feature_key in feature_keys:
-            rendered_table.add_column(rich.text.Text(str(feature_key)), no_wrap=False)
+        for key in keys:
+            rendered_table.add_column(rich.text.Text(str(key)), no_wrap=False)
 
         _display_rows = 0
         _display_max_rows = 10
@@ -56,13 +56,13 @@ class DatasetTextViewer:
         if None is not None:
             raise NotImplementedError
 
-        for timestamp, data in self._dataset.enumerate():
+        for coord, data in self._dataset.enumerate():
             rendered_table.add_row(
-                rich.text.Text(str(timestamp)),
+                rich.text.Text(str(coord)),
                 *[
-                    rich.text.Text(str(data.get(feature_key, None)))
-                    if data.get(feature_key, None) is not None else None
-                    for feature_key in feature_keys
+                    rich.text.Text(str(data.get(key, None)))
+                    if data.get(key, None) is not None else None
+                    for key in keys
                 ]
             )
 
@@ -73,7 +73,7 @@ class DatasetTextViewer:
                         rich.text.Text("..."),
                         *[
                             rich.text.Text("...")
-                            for _ in feature_keys
+                            for _ in keys
                         ]
                     )
                     break
@@ -90,21 +90,21 @@ class DatasetTextViewer:
 class DatasetColumnTextViewer:
     def __init__(
         self,
-        data_sequence: DatasetColumn,
+        column: DatasetColumn,
     ):
-        self._data_sequence = data_sequence
+        self._column = column
 
     def __rich__(self):
         with check_imports(["rich"]):
             import rich.table
             import rich.text
 
-        try: num_rows = self._data_sequence.count()
+        try: num_rows = self._column.count()
         except UnsupportedError:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
-            title=str(self._data_sequence.name),
+            title=str(self._column.name),
             title_justify="left",
             caption=f"Shape: {num_rows} rows",
             caption_justify="left",
@@ -117,9 +117,9 @@ class DatasetColumnTextViewer:
         _display_rows = 0
         _display_max_rows = 10
 
-        for time_interval, data in self._data_sequence.enumerate():
+        for coord, data in self._column.enumerate():
             rendered_table.add_row(
-                rich.text.Text(str(time_interval)),
+                rich.text.Text(str(coord)),
                 rich.text.Text(str(data)),
             )
 
@@ -141,28 +141,28 @@ class DatasetColumnTextViewer:
         return self.__str__()
 
 
-class DatasetIndexTextViewer:
+class DatasetCoordsTextViewer:
     def __init__(
         self,
-        data_index: DatasetIndex,
+        coords: DatasetCoords,
     ):
-        self._data_index = data_index
+        self._coords = coords
 
     def __rich__(self):
         with check_imports(["rich"]):
             import rich.table
             import rich.text
 
-        try: num_rows = self._data_index.count()
+        try: num_rows = self._coords.count()
         except UnsupportedError:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
-            title=str(self._data_index.name),
+            title=str(self._coords.name),
             title_justify="left",
             caption="\n".join((
                 f"Shape: {num_rows} rows",
-                f"Range: {self._data_index.range.math_repr()}"
+                f"Range: {self._coords.range.math_repr()}"
             )),
             caption_justify="left",
             show_header=False,
@@ -173,9 +173,9 @@ class DatasetIndexTextViewer:
         _display_rows = 0
         _display_max_rows = 10
 
-        for timestamp in self._data_index:
+        for coord in self._coords:
             rendered_table.add_row(
-                rich.text.Text(str(timestamp)),
+                rich.text.Text(str(coord)),
             )
 
             if _display_max_rows is not None:

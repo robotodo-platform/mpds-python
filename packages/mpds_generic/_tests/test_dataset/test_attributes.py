@@ -5,14 +5,14 @@ from mpds_generic.dataset.protocol import DatasetSample
 
 def test_sparse_shape_counts_and_index(dataset):
     assert dataset.shape == (4, 2)
-    assert list(dataset.index) == [0, 2, 5, 9]
-    assert dataset.index.range == Interval(0, 9)
+    assert list(dataset.coords) == [0, 2, 5, 9]
+    assert dataset.coords.range == Interval(0, 9)
     column = dataset[:, "a"]
     assert column.count() == 3
-    assert list(column.index) == [0, 2, 9]
-    assert column.index.range == Interval(0, 9)
+    assert list(column.coords) == [0, 2, 9]
+    assert column.coords.range == Interval(0, 9)
 
-def test_index_construction_does_not_read_coordinates(dataset, monkeypatch):
+def test_coords_construction_does_not_read_coordinates(dataset, monkeypatch):
     def unexpected_read(*args, **kwargs):
         raise AssertionError("constructing an index must not read dataset metadata or samples")
 
@@ -21,19 +21,19 @@ def test_index_construction_does_not_read_coordinates(dataset, monkeypatch):
         for name in ("__mpdataset_get_coord_range__", "__mpdataset_count__",
                      "__mpdataset_read_coords__", "__mpdataset_read__"):
             patch.setattr(type(dataset), name, unexpected_read)
-        assert dataset.index is dataset.index
-        assert column.index is column.index
+        assert dataset.coords is dataset.coords
+        assert column.coords is column.coords
 
-    assert dataset.index.range == Interval(0, 9)
-    assert list(column.index) == [0, 2, 9]
+    assert dataset.coords.range == Interval(0, 9)
+    assert list(column.coords) == [0, 2, 9]
 
 
 
 def test_empty_dataset_attributes(dataset_type):
     empty = dataset_type.open([])
     assert empty.shape == (0, 0)
-    assert empty.index.to_list() == []
-    assert empty.index.range.is_empty
+    assert empty.coords.to_list() == []
+    assert empty.coords.range.is_empty
 
 
 def test_row_iteration_merges_per_column_ordered_streams(dataset_type):

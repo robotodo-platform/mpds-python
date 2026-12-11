@@ -77,14 +77,14 @@ def test_discrete_selection_and_empty_results(dataset_path):
 
 
 def test_single_public_dataset_class_inherits_generic_api(dataset_path):
-    from mpds_generic.dataset.base import DatasetColumn, DatasetIndex
+    from mpds_generic.dataset.base import DatasetColumn, DatasetCoords
 
 
     reader = Dataset.open(str(dataset_path))
     try:
         assert reader.shape == (3, 2)
-        assert isinstance(reader.index, DatasetIndex)
-        assert reader.index.range == Interval(Fraction(0), Fraction(1))
+        assert isinstance(reader.coords, DatasetCoords)
+        assert reader.coords.range == Interval(Fraction(0), Fraction(1))
         assert list(reader.enumerate()) == [
             (Fraction(0), {"camera": "start", "state": 0}),
             (Fraction(1, 2), {"state": 1}),
@@ -144,11 +144,11 @@ def test_subclass_state_is_preserved_in_views(dataset_path):
             self.initialized = True
 
     with CustomDataset.create(str(dataset_path.with_name("subclass.mp4")), CreateOptions({
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {"state": {"type": "object"}},
     })) as writer:
         assert writer.initialized
-        writer.append({"state": 0}, time=Fraction(0))
+        writer.append({"state": 0}, coord=Fraction(0))
 
     with CustomDataset.open(str(dataset_path)) as reader:
         view = reader[Interval(Fraction(0), Fraction(1)), ["state"]]
@@ -165,10 +165,10 @@ def test_subclass_state_is_preserved_in_views(dataset_path):
 
 def test_native_dataset_restores_generic_api_and_numeric_time_inputs(tmp_path):
     path = str(tmp_path / "numeric-coordinates.mp4")
-    spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    spec = {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
     with Dataset.create(path, CreateOptions(spec)) as writer:
         for coord, value in [(0, "start"), (0.25, "middle"), (1, "end")]:
-            writer.append({"value": value}, time=coord)
+            writer.append({"value": value}, coord=coord)
 
     with Dataset.open(path) as reader:
         assert reader[0, "value"] == "start"

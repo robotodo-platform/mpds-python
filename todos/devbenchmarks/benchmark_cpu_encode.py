@@ -45,7 +45,7 @@ else:
     from mpds import CreateOptions, ColumnCreateOptions
     from mpds.device import DeviceSpec, DeviceType
     options = CreateOptions({
-        'index': {'type': 'fraction'}, 'columns': {'camera': {
+        'coords': {'type': 'fraction'}, 'columns': {'camera': {
             'type': 'image', 'shape': [a.height, a.width] if a.gray else [a.height, a.width, 3],
             'format': 'gray' if a.gray else 'rgb24',
         }},
@@ -83,7 +83,7 @@ def run():
             if legacy:
                 writer.append(time=timestamp, data={'camera': frame})
             else:
-                writer.append({'camera': frame}, time=timestamp)
+                writer.append({'camera': frame}, coord=timestamp)
         t2 = time.perf_counter_ns()
     finally:
         writer.close()

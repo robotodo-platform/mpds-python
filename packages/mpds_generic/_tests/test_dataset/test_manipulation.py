@@ -12,7 +12,9 @@ def test_sparse_iteration_and_conversions(dataset):
     assert dataset.to_dict() == {"a": [100, 102, 109], "b": [200, 205, 209]}
     assert list(dataset[:, "a"].enumerate()) == [(0, 100), (2, 102), (9, 109)]
     np.testing.assert_array_equal(np.asarray(dataset[:, "a"], dtype=np.int16), [100, 102, 109])
-    np.testing.assert_array_equal(np.asarray(dataset.index), [0, 2, 5, 9])
+    np.testing.assert_array_equal(np.asarray(dataset.coords), [0, 2, 5, 9])
+    np.testing.assert_array_equal(dataset[:, "a"].to_numpy(), [100, 102, 109])
+    np.testing.assert_array_equal(dataset.coords.to_numpy(), [0, 2, 5, 9])
 
 
 def test_append_backend_can_require_explicit_coordinate(dataset):
@@ -24,8 +26,9 @@ def test_append_backend_can_require_explicit_coordinate(dataset):
 def test_dataframe_and_series_preserve_sparse_coordinates(dataset):
     pd = pytest.importorskip("pandas")
     expected = pd.DataFrame({"a": [100, 102, np.nan, 109], "b": [200, np.nan, 205, 209]}, index=[0, 2, 5, 9])
-    pd.testing.assert_frame_equal(dataset.to_dataframe(), expected)
-    pd.testing.assert_series_equal(dataset[:, "a"].to_series(), pd.Series([100, 102, 109], index=[0, 2, 9], name="a"))
-    empty = dataset[[], "a"].to_series()
+    pd.testing.assert_frame_equal(dataset.to_pandas(), expected)
+    pd.testing.assert_series_equal(dataset[:, "a"].to_pandas(), pd.Series([100, 102, 109], index=[0, 2, 9], name="a"))
+    pd.testing.assert_index_equal(dataset.coords.to_pandas(), pd.Index([0, 2, 5, 9], name=dataset.name))
+    empty = dataset[[], "a"].to_pandas()
     assert empty.empty
     assert empty.name == "a"

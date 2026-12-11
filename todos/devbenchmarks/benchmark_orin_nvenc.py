@@ -33,7 +33,7 @@ columns.update({'imu': {'type': 'tensor', 'shape': [6], 'dtype': 'float32'},
                 'joints': {'type': 'tensor', 'shape': [12], 'dtype': 'float32'},
                 'status': {'type': 'object'}})
 settings = {'num-B-Frames': '0', 'iframeinterval': '30', 'idrinterval': '30', 'bitrate': '4000000'}
-create_options = CreateOptions({'index': {'type': 'fraction'}, 'columns': columns},
+create_options = CreateOptions({'coords': {'type': 'fraction'}, 'columns': columns},
     column_options={
         **{k: ColumnCreateOptions(encoder='gstreamer:nvv4l2h264enc',
                                  device=DeviceSpec(DeviceType.CUDA, 0), time_base=Fraction(1, 30),
@@ -89,7 +89,7 @@ def run():
     try:
         for timestamp, row in rows:
             begin = time.perf_counter_ns()
-            writer.append(row, time=timestamp)
+            writer.append(row, coord=timestamp)
             latencies.append((time.perf_counter_ns()-begin)/1e6)
         t2 = time.perf_counter_ns()
     finally:

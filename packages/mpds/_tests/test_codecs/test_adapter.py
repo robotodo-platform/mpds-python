@@ -29,7 +29,7 @@ def test_sync_codec_flush_from_running_event_loop(tmp_path):
     registry = DatasetCodecRegistry()
     registry.register_encoder("buffered-json", BufferedJsonEncoder, ["urn:ietf:rfc:8259"])
     path = str(tmp_path / "flush.mp4")
-    spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    spec = {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
 
     async def workflow():
         writer = Dataset.create(path, CreateOptions(
@@ -57,7 +57,7 @@ def test_async_python_flush_is_rejected(tmp_path):
     registry = DatasetCodecRegistry()
     registry.register_encoder("async-json", AsyncFlushEncoder, ["urn:ietf:rfc:8259"])
     registry.register_decoder("async-json", AsyncFlushDecoder, ["urn:ietf:rfc:8259"])
-    spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    spec = {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
 
     writer = Dataset.create(str(tmp_path / "invalid.mp4"), CreateOptions(
         spec, codec_registry=registry,
@@ -94,16 +94,16 @@ def test_python_codec_errors_cross_native_boundary(tmp_path, operation):
     registry.register_encoder("failing", FailingEncoder, ["urn:ietf:rfc:8259"])
     registry.register_decoder("failing", FailingDecoder, ["urn:ietf:rfc:8259"])
     path = str(tmp_path / "callback-error.mp4")
-    spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    spec = {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
     if operation == "encode":
         writer = Dataset.create(path, CreateOptions(spec, codec_registry=registry, column_options={"value": ColumnCreateOptions(encoder="failing")}))
         with pytest.raises(RuntimeError, match="user codec failed"):
-            writer.append({"value": 7}, time=Fraction(0))
+            writer.append({"value": 7}, coord=Fraction(0))
         with pytest.raises(RuntimeError):
             writer.close()
     else:
         with Dataset.create(path, CreateOptions(spec)) as writer:
-            writer.append({"value": 7}, time=Fraction(0))
+            writer.append({"value": 7}, coord=Fraction(0))
         with Dataset.open(path, OpenOptions(codec_registry=registry, column_options={"value": ColumnOpenOptions(decoder="failing")})) as reader:
             with pytest.raises(RuntimeError, match="user codec failed"):
                 reader[Fraction(0)]

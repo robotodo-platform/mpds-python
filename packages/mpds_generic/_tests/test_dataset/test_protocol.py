@@ -47,7 +47,7 @@ def test_generic_dataset_preserves_coordinate_key_and_value_types(coords, reques
                for i, coord in enumerate(coords) for j, key in enumerate(keys)]
     dataset = dataset_type.open(samples)
     assert dataset[coords[0], keys[0]] == values[0]
-    assert dataset.index.to_list() == coords
+    assert dataset.coords.to_list() == coords
     assert dataset.to_dict() == {key: values[j::2] for j, key in enumerate(keys)}
     assert list(dataset.enumerate())[1] == (coords[1], dict(zip(keys, values[2:4])))
 
@@ -65,5 +65,5 @@ def test_generic_dataset_preserves_coordinate_key_and_value_types(coords, reques
     assert selected[1].value == values[2]
 
     writer = dataset_type.create(None, dataset.spec)
-    writer.append({keys[0]: values[0]}, time=coords[0])
+    writer.append({keys[0]: values[0]}, coord=coords[0])
     assert writer[coords[0], keys[0]] == values[0]

@@ -83,8 +83,8 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         return self.__mpdataset_spec__
 
     @cached_property
-    def index(self) -> "DatasetIndex[Coord, Key, Value]":
-        return DatasetIndex(
+    def coords(self) -> "DatasetCoords[Coord, Key, Value]":
+        return DatasetCoords(
             dataset=self,
             name=self.name,
         )
@@ -96,7 +96,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         """
 
         try:
-            num_rows = self.index.count()
+            num_rows = self.coords.count()
         except UnsupportedError:
             num_rows = NA
         num_columns = len(self.spec["columns"])
@@ -105,23 +105,23 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
     def append(
         self,
         data: Mapping[Key, Value],
-        time: Coord | NA | None = NA,
+        coord: Coord | NA | None = NA,
     ) -> None:
         r"""
         Append data to this dataset.
 
         :param data:
-            A mapping of feature keys to feature data.
+            A row mapping column keys to values.
 
-        :param time:
-            The coordinate of the datum. If omitted (or None), the backend
+        :param coord:
+            The coordinate of the row. If omitted (or None), the backend
             determines the coordinate, if automatic coordinates are supported.
 
         :raises UnsupportedError:
             If the dataset does not support appending (e.g. a read-only dataset).
         """
 
-        self.__mpdataset_write__(NA if time is None else time, dict(data))
+        self.__mpdataset_write__(NA if coord is None else coord, dict(data))
 
     def count(self):
         return self.__mpdataset_count__()
@@ -137,36 +137,35 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         ]
     ]:
         r"""
-        Iterate over the timestamps and the datums in this dataset.
+        Iterate over coordinates and rows in this dataset.
 
         :raises UnsupportedError:
             If the dataset does not support iteration (e.g. a write-only dataset).
         :returns:
-            An iterable of `(timestamp, data)` tuples,
-            where `timestamp` is the time of the datum
-            and `data` is a mapping of feature keys to feature data.
+            An iterator of `(coord, row)` tuples in coordinate order.
+            Each row maps column keys to values present at that coordinate.
         """
 
         missing = object()
         previous = missing
         row = {}
-        for datum in self.__mpdataset_read__(sort_coord=True):
-            if previous is not missing and datum.coord != previous:
+        for sample in self.__mpdataset_read__(sort_coord=True):
+            if previous is not missing and sample.coord != previous:
                 yield previous, row
                 row = {}
-            previous = datum.coord
-            row[datum.key] = datum.value
+            previous = sample.coord
+            row[sample.key] = sample.value
         if previous is not missing:
             yield previous, row
 
     def __iter__(self):
         r"""
-        Iterate over the datums in this dataset.
+        Iterate over the rows in this dataset.
 
         :raises UnsupportedError:
             If the dataset does not support iteration (e.g. a write-only dataset).
         :returns:
-            An iterable of datums, where each datum is a mapping of feature keys to feature data.
+            An iterator of rows in coordinate order. Each row maps column keys to values.
         """
 
         for _, data in self.enumerate():
@@ -207,14 +206,14 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
             Can be one of the following:
 
-            - ``dataset[begin:end]``: Select a time range.
-            - ``dataset[begin:end, feature]``: Select a time range and a subset of features or a single feature.
-            - ``dataset[time]``: Retrieve a datum at a specific time.
-            - ``dataset[time, feature]``: Retrieve a datum at a specific time
-                for a subset of features or a single feature.
+            - ``dataset[begin:end]``: Select a coordinate range.
+            - ``dataset[begin:end, key]``: Select a coordinate range and a subset of columns or a single column.
+            - ``dataset[coord]``: Retrieve a row at a specific coordinate.
+            - ``dataset[coord, key]``: Retrieve data at a specific coordinate
+                for a subset of columns or a single column.
 
         :returns:
-            The selected dataset view, data sequence, or feature data, depending on :param:`subscript`.
+            The selected dataset view, column view, row, or value, depending on :param:`subscript`.
         """
 
         def _resolve_coord_selection(
@@ -230,7 +229,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                 case slice() as _slice:
                     if _slice.step is not None:
                         # TODO implement
-                        raise NotImplementedError("Step is not implemented for time slicing, yet", _slice)
+                        raise NotImplementedError("Step is not implemented for coordinate slicing, yet", _slice)
 
                     bounds = (
                         self._selection_bounds()
@@ -249,66 +248,66 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                     raise ValueError(_unknown)
 
         match subscript:
-            case list() | Interval() | slice() as _time_interval_or_slice:
+            case list() | Interval() | slice() as _coord_selection:
                 return self.__mpdataset_view__(
                     selection=Selection(
-                        coords=_resolve_coord_selection(_time_interval_or_slice)
+                        coords=_resolve_coord_selection(_coord_selection)
                     ),
                 )
 
-            case list() | Interval() | slice() as _time_interval_or_slice, list() as _feature_keys:
+            case list() | Interval() | slice() as _coord_selection, list() as _keys:
                 return self.__mpdataset_view__(
                     selection=Selection(
-                        coords=_resolve_coord_selection(_time_interval_or_slice),
-                        keys=_feature_keys,
+                        coords=_resolve_coord_selection(_coord_selection),
+                        keys=_keys,
                     ),
                 )
 
-            case list() | Interval() | slice() as _time_interval_or_slice, _feature_key:
+            case list() | Interval() | slice() as _coord_selection, _key:
                 return DatasetColumn(
                     dataset=self,
                     selection=Selection(
-                        coords=_resolve_coord_selection(_time_interval_or_slice),
-                        keys=[_feature_key],
+                        coords=_resolve_coord_selection(_coord_selection),
+                        keys=[_key],
                     ),
-                    name=_feature_key,
+                    name=_key,
                 )
 
-            case _time, list() as _feature_keys:
+            case _coord, list() as _keys:
                 result = {
-                    _datum.key: _datum.value
-                    for _datum in self.__mpdataset_read__(
+                    _sample.key: _sample.value
+                    for _sample in self.__mpdataset_read__(
                         selection=Selection(
-                            coords=[_time],
-                            keys=_feature_keys,
+                            coords=[_coord],
+                            keys=_keys,
                         ),
                     )
                 }
-                if (missing_keys := set(_feature_keys) - set(result.keys())):
+                if (missing_keys := set(_keys) - set(result.keys())):
                     raise KeyError(*missing_keys)
                 return result
 
-            case _time, _feature_key:
-                for _datum in self.__mpdataset_read__(
+            case _coord, _key:
+                for _sample in self.__mpdataset_read__(
                     selection=Selection(
-                        coords=[_time],
-                        keys=[_feature_key],
+                        coords=[_coord],
+                        keys=[_key],
                     ),
                 ):
-                    return _datum.value
-                raise KeyError(_time, _feature_key)
+                    return _sample.value
+                raise KeyError(_coord, _key)
 
-            case _time:
+            case _coord:
                 result = {
-                    _datum.key: _datum.value
-                    for _datum in self.__mpdataset_read__(
+                    _sample.key: _sample.value
+                    for _sample in self.__mpdataset_read__(
                         selection=Selection(
-                            coords=[_time],
+                            coords=[_coord],
                         ),
                     )
                 }
                 if not result:
-                    raise KeyError(_time)
+                    raise KeyError(_coord)
                 return result
 
     def interpolate(self, method: InterpolatorSpec | Mapping[Key, InterpolatorSpec]) -> Self:
@@ -341,35 +340,35 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
         def _interpolation_transform(
             selection: Selection[Coord, Key] | None,
-            datum_stream: Iterable[DatasetSample[Coord, Key, Value]],
+            sample_stream: Iterable[DatasetSample[Coord, Key, Value]],
         ) -> Iterable[DatasetSample[Coord, Key, Value]]:
             if selection is None:
-                yield from datum_stream
+                yield from sample_stream
                 return
 
             match selection.coords:
                 case Interval() | None:
-                    yield from datum_stream
+                    yield from sample_stream
                     return
                 case _ as requested_coords:
                     requested_coords = requested_coords
 
             interpolators: dict[Key, BaseInterpolator | None] = dict()
 
-            for datum in datum_stream:
-                if datum.key not in interpolators:
-                    interpolators[datum.key] = _create_interpolator(datum.key, requested_coords)
+            for sample in sample_stream:
+                if sample.key not in interpolators:
+                    interpolators[sample.key] = _create_interpolator(sample.key, requested_coords)
 
-                interpolator = interpolators[datum.key]
+                interpolator = interpolators[sample.key]
                 if interpolator is None:
-                    yield datum
+                    yield sample
                     continue
 
-                interpolator.push(datum.coord, datum.value)
+                interpolator.push(sample.coord, sample.value)
                 for coord, value in interpolator.drain():
                     yield DatasetSample(
                         coord=coord,
-                        key=datum.key,
+                        key=sample.key,
                         value=value,
                     )
 
@@ -387,51 +386,50 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
         def _ordered_interpolation_transform(
             selection: Selection[Coord, Key] | None,
-            datum_stream: Iterable[DatasetSample[Coord, Key, Value]],
+            sample_stream: Iterable[DatasetSample[Coord, Key, Value]],
         ) -> Iterable[DatasetSample[Coord, Key, Value]]:
-            result = _interpolation_transform(selection, datum_stream)
+            result = _interpolation_transform(selection, sample_stream)
             if selection is None or selection.coords is None or isinstance(selection.coords, Interval):
                 return result
             return sorted(
-                (datum for datum in result if selection.contains(datum.coord, [datum.key])),
-                key=lambda datum: datum.coord,
+                (sample for sample in result if selection.contains(sample.coord, [sample.key])),
+                key=lambda sample: sample.coord,
             )
 
         return self.__mpdataset_view__(transform=_ordered_interpolation_transform)
 
     def to_dict(self):
         r"""
-        Convert the dataset to a mapping of feature keys to data sequences.
+        Convert the dataset to a mapping of column keys to value lists.
 
-        Data points are collected in traversal order. Timestamps are not
-        included in the result; use :meth:`traverse` or :meth:`to_dataframe`
-        when timestamps are required.
+        Values are collected in column traversal order. Coordinates are not
+        included; use :meth:`enumerate` or :meth:`to_pandas` when coordinates
+        are required.
 
         :returns:
-            A mapping from each encountered feature key to a list of its data
-            points.
+            A mapping from each encountered column key to a list of values.
         :raises UnsupportedError:
-            If the dataset does not support traversal.
+            If the dataset does not support iteration.
         """
 
-        result_by_feature: dict[Key, list[Value]] = dict()
+        result_by_key: dict[Key, list[Value]] = dict()
 
-        for datum in self.__mpdataset_read__():
-            if datum.key not in result_by_feature:
-                result_by_feature[datum.key] = []
-            result_by_feature[datum.key].append(datum.value)
+        for sample in self.__mpdataset_read__():
+            if sample.key not in result_by_key:
+                result_by_key[sample.key] = []
+            result_by_key[sample.key].append(sample.value)
 
-        return result_by_feature
+        return result_by_key
 
     def to_list(self):
         r"""
-        Convert the dataset to a list of datums.
+        Convert the dataset to a list of rows.
 
-        Each item is a mapping of feature keys to feature data, equivalent to
-        materializing :meth:`__iter__`. The timestamps are not included.
+        Each row maps column keys to values, equivalent to materializing
+        :meth:`__iter__`. Coordinates are not included.
 
         :returns:
-            A list of datum mappings in timestamp order.
+            A list of rows in coordinate order.
         :raises UnsupportedError:
             If the dataset does not support iteration.
         """
@@ -439,7 +437,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         return list(self)
 
     # TODO impl
-    def to_ndarray(self, dtype=None, copy=None):
+    def to_numpy(self, dtype=None, copy=None):
         r"""
         Convert the dataset to a NumPy array.
 
@@ -449,7 +447,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             Whether the returned array must be a copy. ``None`` leaves the
             copy behavior to the implementation.
         :returns:
-            A NumPy array representing the datums in this dataset.
+            A NumPy array representing the rows in this dataset.
         :raises UnsupportedError:
             If this dataset implementation cannot be converted to a NumPy
             array.
@@ -458,19 +456,17 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         raise NotImplementedError
 
     def __array__(self, dtype=None, copy=None):
-        return self.to_ndarray(dtype=dtype, copy=copy)
+        return self.to_numpy(dtype=dtype, copy=copy)
 
-    def to_dataframe(self):
+    def to_pandas(self):
         r"""
         Convert the dataset to a pandas DataFrame.
 
-        The result has one row per timestamp and one column per feature key.
-        Its cells contain the corresponding feature data. Timestamps that do
-        not contain a value for a feature are represented as missing values.
+        The result has one row per coordinate and one column per encountered key.
+        Absent samples are represented as missing values.
 
         :returns:
-            A pandas DataFrame indexed by timestamp and with feature keys as
-            columns.
+            A pandas DataFrame indexed by coordinate, with column keys as columns.
         :raises OptionalImportError:
             If pandas is not installed.
         :raises UnsupportedError:
@@ -482,13 +478,13 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
         return (
             pandas.DataFrame.from_records(
-                ((datum.coord, datum.key, datum.value) for datum in self.__mpdataset_read__()),
-                columns=["timestamp", "feature_key", "feature_data"],
+                ((sample.coord, sample.key, sample.value) for sample in self.__mpdataset_read__()),
+                columns=["coord", "key", "value"],
             )
             .pivot(
-                index="timestamp",
-                columns="feature_key",
-                values="feature_data",
+                index="coord",
+                columns="key",
+                values="value",
             )
             .rename_axis(index=None, columns=None)
         )
@@ -527,8 +523,8 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         return self._name
 
     @cached_property
-    def index(self) -> "DatasetIndex[Coord, Key, Value]":
-        return DatasetIndex(
+    def coords(self) -> "DatasetCoords[Coord, Key, Value]":
+        return DatasetCoords(
             dataset=self._dataset,
             selection=self._selection,
             name=self.name,
@@ -554,38 +550,38 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
     #     raise NotImplementedError
 
     def enumerate(self):
-        for datum in self._dataset.__mpdataset_read__(selection=self._selection):
-            yield datum.coord, datum.value
+        for sample in self._dataset.__mpdataset_read__(selection=self._selection):
+            yield sample.coord, sample.value
 
     def __iter__(self):
-        for datum in self._dataset.__mpdataset_read__(selection=self._selection):
-            yield datum.value
+        for sample in self._dataset.__mpdataset_read__(selection=self._selection):
+            yield sample.value
 
     def to_list(self):
         r"""
-        Convert this data sequence to a list.
+        Convert this column to a list.
 
         :returns:
-            A list of data points in sequence order. Timestamps are not
+            A list of values in column order. Coordinates are not
             included.
         :raises UnsupportedError:
-            If the sequence does not support iteration.
+            If the column does not support iteration.
         """
 
         return list(self)
 
-    def to_ndarray(self, dtype=None, copy=None):
+    def to_numpy(self, dtype=None, copy=None):
         r"""
-        Convert this data sequence to a NumPy array.
+        Convert this column to a NumPy array.
 
         :param dtype:
             Optional NumPy data type for the returned array.
         :param copy:
             Whether to copy the data. When ``None``, a copy is made.
         :returns:
-            A NumPy array containing the data points in sequence order.
+            A NumPy array containing the values in column order.
         :raises UnsupportedError:
-            If the sequence does not support iteration.
+            If the column does not support iteration.
         """
 
         return numpy.array(
@@ -595,7 +591,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         )
 
     def __array__(self, dtype=None, copy=None):
-        return self.to_ndarray(dtype=dtype, copy=copy)
+        return self.to_numpy(dtype=dtype, copy=copy)
 
     def __dlpack__(self, **dlpack_kwds):
         return self.__array__().__dlpack__(**dlpack_kwds)
@@ -605,19 +601,19 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         # TODO seealso https://data-apis.org/array-api/2025.12/API_specification/generated/array_api.array.__dlpack_device__.html
         return (1, 0)
 
-    def to_series(self):
+    def to_pandas(self):
         r"""
-        Convert this data sequence to a pandas Series.
+        Convert this column to a pandas Series.
 
-        The Series index contains the timestamps returned by :meth:`enumerate`
-        and its name is the sequence name.
+        The Series index contains the coordinates returned by :meth:`enumerate`
+        and its name is the column key.
 
         :returns:
-            A pandas Series indexed by timestamp.
+            A pandas Series indexed by coordinate.
         :raises OptionalImportError:
             If pandas is not installed.
         :raises UnsupportedError:
-            If the sequence does not support enumeration.
+            If the column does not support enumeration.
         """
 
         with check_imports(["pandas"]):
@@ -638,7 +634,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         return DatasetColumnViewer(self, **viewer_kwds)
 
         
-class DatasetIndex(Generic[Coord, Key, Value], ViewableMixin):
+class DatasetCoords(Generic[Coord, Key, Value], ViewableMixin):
     def __init__(
         self,
         dataset: BaseDataset[Coord, Key, Value],
@@ -683,7 +679,7 @@ class DatasetIndex(Generic[Coord, Key, Value], ViewableMixin):
     def to_list(self):
         return list(self)
 
-    def to_ndarray(self, dtype=None, copy=None):
+    def to_numpy(self, dtype=None, copy=None):
         return numpy.array(
             list(self),
             dtype=dtype,
@@ -691,7 +687,7 @@ class DatasetIndex(Generic[Coord, Key, Value], ViewableMixin):
         )
 
     def __array__(self, dtype=None, copy=None):
-        return self.to_ndarray(dtype=dtype, copy=copy)
+        return self.to_numpy(dtype=dtype, copy=copy)
 
     def __dlpack__(self, **dlpack_kwds):
         return self.__array__().__dlpack__(**dlpack_kwds)
@@ -701,15 +697,15 @@ class DatasetIndex(Generic[Coord, Key, Value], ViewableMixin):
         # TODO seealso https://data-apis.org/array-api/2025.12/API_specification/generated/array_api.array.__dlpack_device__.html
         return (1, 0)
 
-    def to_index(self):
+    def to_pandas(self):
         with check_imports(["pandas"]):
             import pandas
-        return pandas.Index(self.to_ndarray(), name=self.name)
+        return pandas.Index(self.to_numpy(), name=self.name)
 
     def __repr__(self):
         return f"""<{self.__class__.__qualname__} {repr(self.name) if self.name is not None else hex(id(self))} {self.range.math_repr()}>"""
 
     def show(self, **viewer_kwds):
-        from mpds_generic.dataset.viewers.default import DatasetIndexViewer
+        from mpds_generic.dataset.viewers.default import DatasetCoordsViewer
 
-        return DatasetIndexViewer(self, **viewer_kwds)
+        return DatasetCoordsViewer(self, **viewer_kwds)

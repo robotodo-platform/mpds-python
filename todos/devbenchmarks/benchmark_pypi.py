@@ -85,7 +85,7 @@ def run():
         if a.case == 'open':
             value = None
         elif a.case == 'index':
-            value = list(d.timeline if legacy else d.index)
+            value = list(d.timeline if legacy else d.coords)
         elif a.case == 'point':
             value = d[Fraction(a.coord)]
         elif a.case == 'json':

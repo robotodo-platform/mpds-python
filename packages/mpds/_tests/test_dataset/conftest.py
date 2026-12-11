@@ -10,7 +10,7 @@ from mpds import CreateOptions, Dataset
 def dataset_path(tmp_path):
     path = tmp_path / "dataset-protocol.mp4"
     writer = Dataset.create(str(path), CreateOptions({
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {"state": {"type": "object"}, "camera": {"type": "object"}},
     }))
     writer.__mpdataset_write__(Fraction(0), {"state": 0, "camera": "start"})

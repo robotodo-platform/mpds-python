@@ -8,21 +8,21 @@ import pytest
 from mpds import Dataset
 
 
-SPEC = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+SPEC = {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
 
 
 def test_bytesio_roundtrip_and_replacement():
     buffer = io.BytesIO(b"x" * 65536)
     buffer.seek(20)
     with Dataset.create(buffer, spec=SPEC) as writer:
-        writer.append({"value": "saved"}, time=Fraction(1, 4))
+        writer.append({"value": "saved"}, coord=Fraction(1, 4))
     writer.close()
     assert not buffer.closed
     assert len(buffer.getvalue()) < 65536
 
     buffer.seek(0, io.SEEK_END)
     with Dataset.open(buffer) as reader:
-        assert reader.index.to_list() == [Fraction(1, 4)]
+        assert reader.coords.to_list() == [Fraction(1, 4)]
         assert reader[Fraction(1, 4), "value"] == "saved"
     assert not buffer.closed
 
@@ -31,14 +31,14 @@ def test_binary_files_interoperate_with_paths(tmp_path):
     path = tmp_path / "dataset.mp4"
     with path.open("w+b") as handle:
         with Dataset.create(handle, spec=SPEC) as writer:
-            writer.append({"value": 42}, time=0)
+            writer.append({"value": 42}, coord=0)
         assert not handle.closed
 
     with Dataset.open(path) as reader:
         assert reader[0, "value"] == 42
 
     with Dataset.create(path, spec=SPEC) as writer:
-        writer.append({"value": 43}, time=0)
+        writer.append({"value": 43}, coord=0)
 
     with path.open("rb") as handle:
         with Dataset.open(handle) as reader:
@@ -72,8 +72,8 @@ class ShortTransferStream:
 def test_short_transfers_and_interleaved_iterators_retain_stream():
     buffer = ShortTransferStream()
     with Dataset.create(buffer, spec=SPEC) as writer:
-        writer.append({"value": "first"}, time=0)
-        writer.append({"value": "second"}, time=1)
+        writer.append({"value": "first"}, coord=0)
+        writer.append({"value": "second"}, coord=1)
     del writer
 
     reader = Dataset.open(buffer)
@@ -130,7 +130,7 @@ def test_stream_flush_error_reaches_close():
 
     buffer = FailingFlush()
     writer = Dataset.create(buffer, spec=SPEC)
-    writer.append({"value": "saved"}, time=0)
+    writer.append({"value": "saved"}, coord=0)
     with pytest.raises(RuntimeError, match="flush: destination unavailable"):
         writer.close()
     assert not buffer.closed

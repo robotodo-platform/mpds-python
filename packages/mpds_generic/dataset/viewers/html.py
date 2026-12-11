@@ -4,7 +4,7 @@ import html
 from typing import Any
 
 from mpds_generic._utils.imports import check_imports
-from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetIndex
+from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetCoords
 from mpds_generic.errors import UnsupportedError
 
 
@@ -37,12 +37,12 @@ class DatasetHTMLViewer:
 
     def _repr_html_(self) -> str:
         try:
-            num_rows = self._dataset.index.count()
+            num_rows = self._dataset.coords.count()
         except UnsupportedError:
             num_rows = "?"
 
         num_columns = len(self._dataset.spec["columns"])
-        feature_keys = tuple(self._dataset.spec["columns"].keys())
+        keys = tuple(self._dataset.spec["columns"].keys())
 
         display_rows = 0
         display_max_rows = 10
@@ -58,19 +58,19 @@ class DatasetHTMLViewer:
         parts.append("<thead>")
         parts.append("<tr>")
         parts.append("<th></th>")
-        for feature_key in feature_keys:
-            parts.append(f"<th>{html.escape(str(feature_key))}</th>")
+        for key in keys:
+            parts.append(f"<th>{html.escape(str(key))}</th>")
         parts.append("</tr>")
         parts.append("</thead>")
 
         parts.append("<tbody>")
 
-        for time_interval, data in self._dataset.enumerate():
+        for coord, data in self._dataset.enumerate():
             parts.append("<tr>")
-            parts.append(f"<td>{_ipython_format_html(time_interval)}</td>")
+            parts.append(f"<td>{_ipython_format_html(coord)}</td>")
 
-            for feature_key in feature_keys:
-                value = data.get(feature_key, None)
+            for key in keys:
+                value = data.get(key, None)
                 if value is not None:
                     parts.append(f"<td>{_ipython_format_html(value)}</td>")
                 else:
@@ -83,7 +83,7 @@ class DatasetHTMLViewer:
                 if display_rows >= display_max_rows:
                     parts.append("<tr>")
                     parts.append("<td>&hellip;</td>")
-                    for _ in feature_keys:
+                    for _ in keys:
                         parts.append("<td>&hellip;</td>")
                     parts.append("</tr>")
                     break
@@ -109,13 +109,13 @@ class DatasetHTMLViewer:
 class DatasetColumnHTMLViewer:
     def __init__(
         self,
-        data_sequence: DatasetColumn,
+        column: DatasetColumn,
     ):
-        self._data_sequence = data_sequence
+        self._column = column
 
     def _repr_html_(self) -> str:
         try:
-            num_rows = self._data_sequence.count()
+            num_rows = self._column.count()
         except UnsupportedError:
             num_rows = "?"
 
@@ -127,14 +127,14 @@ class DatasetColumnHTMLViewer:
         parts.append("<table>")
 
         parts.append('<caption style="text-align: left;">')
-        parts.append(html.escape(str(self._data_sequence.name)))
+        parts.append(html.escape(str(self._column.name)))
         parts.append("</caption>")
 
         parts.append("<tbody>")
 
-        for time_interval, data in self._data_sequence.enumerate():
+        for coord, data in self._column.enumerate():
             parts.append("<tr>")
-            parts.append(f"<td>{_ipython_format_html(time_interval)}</td>")
+            parts.append(f"<td>{_ipython_format_html(coord)}</td>")
             parts.append(f"<td>{_ipython_format_html(data)}</td>")
             parts.append("</tr>")
 
@@ -164,12 +164,12 @@ class DatasetColumnHTMLViewer:
         return "".join(parts)
 
 
-class DatasetIndexHTMLViewer:
+class DatasetCoordsHTMLViewer:
     def __init__(
         self,
-        data_index: DatasetIndex,
+        coords: DatasetCoords,
     ):
-        self._data_index = data_index
+        self._coords = coords
 
     def _repr_html_(self) -> str:
         display_rows = 0
@@ -180,13 +180,13 @@ class DatasetIndexHTMLViewer:
         parts.append("<table>")
 
         parts.append('<caption style="text-align: left;">')
-        parts.append(html.escape(str(self._data_index.name)))
+        parts.append(html.escape(str(self._coords.name)))
         parts.append("</caption>")
 
         parts.append("<tbody>")
-        for timestamp in self._data_index:
+        for coord in self._coords:
             parts.append("<tr>")
-            parts.append(f"<td>{_ipython_format_html(timestamp)}</td>")
+            parts.append(f"<td>{_ipython_format_html(coord)}</td>")
             parts.append("</tr>")
 
             if display_max_rows is not None:
@@ -203,14 +203,14 @@ class DatasetIndexHTMLViewer:
         parts.append("<tr>")
         parts.append(
             '<td style="text-align: left;">'
-            f"Shape: {_ipython_format_html(self._data_index.count())} rows"
+            f"Shape: {_ipython_format_html(self._coords.count())} rows"
             "</td>"
         )
         parts.append("</tr>")
         parts.append("<tr>")
         parts.append(
             '<td style="text-align: left;">'
-            f"Range: {_ipython_format_html(self._data_index.range.math_repr())}"
+            f"Range: {_ipython_format_html(self._coords.range.math_repr())}"
             "</td>"
         )
         parts.append("</tr>")

@@ -104,12 +104,12 @@ class _ImageSpec(TypedDict):
 _ValueSpec: TypeAlias = _ScalarSpec | _TensorSpec | _ImageSpec
 
 
-_IndexSpec: TypeAlias = _ScalarSpec
+_CoordsSpec: TypeAlias = _ScalarSpec
 
 
 class DatasetSpec(TypedDict, Generic[Key]):
     version: NotRequired[str]
-    index: _IndexSpec
+    coords: _CoordsSpec
     columns: dict[Key, _ValueSpec]
 
 

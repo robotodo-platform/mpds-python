@@ -23,7 +23,7 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
     name = "méta_数据"
     path = str(tmp_path / "données-数据.mp4")
     spec = DatasetSpec({
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {name: {"type": "object"}},
     })
     writer = Dataset.create(path, CreateOptions(spec, userdata={"session": "数据"}))
@@ -49,14 +49,14 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
 def test_create_options_rejects_non_string_schema_keys(key):
     with pytest.raises(TypeError, match="Column keys must be strings"):
         CreateOptions({
-            "index": {"type": "fraction"},
+            "coords": {"type": "fraction"},
             "columns": {key: {"type": "object"}},
         })
 
 
 def test_dataset_create_accepts_schema_dictionary(tmp_path):
     schema = {
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {
             "value": {"type": "object"},
             "status": {"type": "object"},
@@ -84,7 +84,7 @@ def test_dataset_create_accepts_schema_dictionary(tmp_path):
 
 def test_image_and_python_object_values_cross_binding(tmp_path):
     spec = DatasetSpec({
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {
             "camera": {
                 "type": "image",
@@ -131,7 +131,7 @@ def test_image_and_python_object_values_cross_binding(tmp_path):
 def test_baseline_video_roundtrip(tmp_path, encoder, decoder, time_base):
     path = tmp_path / "baseline.mp4"
     spec = {
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {"camera": {"type": "image"}},
     }
     pixels = np.full((64, 96, 3), 80, dtype=np.uint8)
@@ -146,7 +146,7 @@ def test_baseline_video_roundtrip(tmp_path, encoder, decoder, time_base):
     )
     try:
         with Dataset.create(path, create) as writer:
-            writer.append({"camera": pixels}, time=0)
+            writer.append({"camera": pixels}, coord=0)
             writer.append({"camera": pixels + 40})
             writer.append({"camera": pixels + 80})
         options = OpenOptions(
@@ -156,7 +156,7 @@ def test_baseline_video_roundtrip(tmp_path, encoder, decoder, time_base):
             assert reader.spec["columns"]["camera"] == {"type": "image"}
             step = time_base if time_base is not None else Fraction(1, 1000000)
             expected = [i * step for i in range(3)]
-            assert reader.index.to_list() == expected
+            assert reader.coords.to_list() == expected
             for i, coord in enumerate(expected):
                 decoded = np.asarray(reader[coord, "camera"])
                 assert decoded.shape == pixels.shape
@@ -172,7 +172,7 @@ def test_native_tensor_with_python_numpy_codec(tmp_path, reverse):
         original = original[::-1, ::-1]
     path = str(tmp_path / "native-tensor.mp4")
     spec = {
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {"array": {"type": "tensor"}},
     }
     writer = Dataset.create(path, CreateOptions(spec))
@@ -196,7 +196,7 @@ def test_dataset_auto_converts_tensor_and_image_arrays(tmp_path, reverse):
     metadata = {"label": "front"}
     path = str(tmp_path / "auto-conversion.mp4")
     spec = {
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {
             "array": {"type": "tensor"},
             "camera": {"type": "image"},
@@ -233,7 +233,7 @@ def test_dataset_accepts_image_and_tensor_interchangeably(tmp_path):
     pixels = np.full((32, 32), 63, dtype=np.uint8)
     path = str(tmp_path / "image-tensor.mp4")
     spec = {
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {
             "camera": {"type": "image", "format": "gray"},
             "array": {"type": "tensor"},
@@ -260,7 +260,7 @@ def test_object_column_uses_selected_numpy_plugin(tmp_path):
     original = np.arange(6, dtype=np.int16)
     path = str(tmp_path / "numpy-as-object.mp4")
     spec = {
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {"value": {"type": "object"}},
     }
     writer = Dataset.create(path, CreateOptions(spec, column_options={"value": ColumnCreateOptions(encoder="numpy")}))
@@ -280,7 +280,7 @@ def test_python_registered_codec_through_dataset_binding(tmp_path):
     registry.register_decoder("python-json", JsonDecoder, ["urn:ietf:rfc:8259"])
     path = str(tmp_path / "registered.mpds.mp4")
     spec = DatasetSpec({
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {"annotations": {"type": "object"}},
     })
     original = {"label": "café", "values": [1, None, True]}

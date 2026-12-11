@@ -3,12 +3,12 @@
 from mpds_generic.dataset.viewers.text import (
     DatasetTextViewer,
     DatasetColumnTextViewer,
-    DatasetIndexTextViewer,
+    DatasetCoordsTextViewer,
 )
 from mpds_generic.dataset.viewers.html import (
     DatasetHTMLViewer,
     DatasetColumnHTMLViewer,
-    DatasetIndexHTMLViewer,
+    DatasetCoordsHTMLViewer,
 )
 
 
@@ -26,5 +26,5 @@ class DatasetColumnViewer(DatasetColumnTextViewer, DatasetColumnHTMLViewer):
     pass
 
 
-class DatasetIndexViewer(DatasetIndexTextViewer, DatasetIndexHTMLViewer):
+class DatasetCoordsViewer(DatasetCoordsTextViewer, DatasetCoordsHTMLViewer):
     pass

@@ -36,9 +36,9 @@ writes and leaves the stream open for reuse.
     from mpds import Dataset
 
     buffer = BytesIO()
-    spec = {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    spec = {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
     with Dataset.create(buffer, spec=spec) as writer:
-        writer.append({"value": {"label": "saved"}}, time=0)
+        writer.append({"value": {"label": "saved"}}, coord=0)
 
     with Dataset.open(buffer) as reader:
         assert reader[0, "value"] == {"label": "saved"}
@@ -51,6 +51,8 @@ Attributes/Analytics
 
     mpds.Dataset.name
     mpds.Dataset.spec
+    mpds.Dataset.coords
+    mpds.Dataset.shape
     
     mpds.Dataset.count
 
@@ -74,7 +76,7 @@ Conversion
 
     mpds.Dataset.to_dict
     mpds.Dataset.to_list
-    mpds.Dataset.to_dataframe
+    mpds.Dataset.to_pandas
 
 
 Visualization

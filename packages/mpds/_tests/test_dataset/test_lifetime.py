@@ -20,7 +20,7 @@ def test_dataset_requires_native_factories():
 def test_protocol_arguments_and_native_iterator_lifetime(tmp_path):
     path = str(tmp_path / "read-api.mp4")
     writer = Dataset.create(path, CreateOptions({
-        "index": {"type": "fraction"},
+        "coords": {"type": "fraction"},
         "columns": {"value": {"type": "object"}},
     }))
     with pytest.raises(TypeError):

@@ -41,7 +41,7 @@ def test_plugin_options_are_forwarded_to_native_registry(tmp_path):
     assert setting.device is None
     path = str(tmp_path / "options.mp4")
     writer = Dataset.create(path, CreateOptions(
-        {"index": {"type": "fraction"}, "columns": {"value": {"type": "object"}}},
+        {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}},
         column_options={"value": setting}, codec_registry=registry,
     ))
     writer.__mpdataset_write__(Fraction(0), {"value": {"label": "bound"}})
@@ -76,27 +76,27 @@ def test_native_option_fields_preserve_missing_and_empty():
     assert (device.type, device.id) == (DeviceType.CUDA, 2)
     selected = DeviceSpec(DeviceType.CPU)
     create_options = CreateOptions(
-        {"index": {"type": "fraction"}, "columns": {}},
+        {"coords": {"type": "fraction"}, "columns": {}},
         device=selected,
     )
     assert create_options.device.type == DeviceType.CPU
-    assert CreateOptions({"index": {"type": "fraction"}, "columns": {}}).device is None
+    assert CreateOptions({"coords": {"type": "fraction"}, "columns": {}}).device is None
     open_options = OpenOptions(device=DeviceSpec(DeviceType.AUTO))
     assert open_options.device.type == DeviceType.AUTO
     assert OpenOptions().device is None
     with pytest.raises(TypeError):
-        CreateOptions({"index": {"type": "fraction"}, "columns": {}}, column_options={"x": "json"})
+        CreateOptions({"coords": {"type": "fraction"}, "columns": {}}, column_options={"x": "json"})
     with pytest.raises(TypeError):
         OpenOptions(column_options={"x": "json"})
 
 
 def test_dataset_device_is_forwarded(tmp_path):
-    spec = {"index": {"type": "fraction"}, "columns": {
+    spec = {"coords": {"type": "fraction"}, "columns": {
         "value": {"type": "object"},
     }}
     path = tmp_path / "device.mpds.mp4"
     with Dataset.create(path, {"spec": spec}, device="cpu") as writer:
-        writer.append({"value": {"x": 1}}, time=Fraction(0))
+        writer.append({"value": {"x": 1}}, coord=Fraction(0))
     with Dataset.open(path, {"device": DeviceSpec(DeviceType.AUTO)},
                       device="cpu") as reader:
         assert reader[Fraction(0)]["value"] == {"x": 1}
@@ -139,7 +139,7 @@ def test_device_spec(value, canonical, kind, id):
     assert DeviceSpec.parse(canonical) == device
     assert ColumnCreateOptions(device=value).device == device
     assert ColumnOpenOptions(device=value).device == device
-    assert CreateOptions({"index": {"type": "fraction"}, "columns": {}}, device=value).device == device
+    assert CreateOptions({"coords": {"type": "fraction"}, "columns": {}}, device=value).device == device
     assert OpenOptions(device=value).device == device
 
 

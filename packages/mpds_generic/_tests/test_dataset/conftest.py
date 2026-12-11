@@ -22,7 +22,7 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
         self._selection = selection
         self._transform = transform
         self._spec = spec if spec is not None else {
-            "index": {"type": "object"},
+            "coords": {"type": "object"},
             "columns": {sample.key: {"type": "object"} for sample in self._samples},
         }
 
