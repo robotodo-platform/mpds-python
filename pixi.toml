@@ -36,8 +36,7 @@ python -m build --outdir "$tmp" \
   -Ccmake.build-type=Release \
   -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
   -C"wheel.force-include.$package_staging/lib=mpds/_bindings/runtime/lib" \
-  # TODO fix when mpds-gst is ready
-  # -C"wheel.force-include.$package_staging/opt=mpds/_bindings/runtime/opt" \
+  -C"wheel.force-include.$package_staging/opt=mpds/_bindings/runtime/opt"
 
 auditwheel repair --strip --exclude '*' -w "$tmp/dist" "$tmp"/*.whl
 wheel=$(echo "$tmp"/dist/*.whl)

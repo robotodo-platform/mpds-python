@@ -22,8 +22,8 @@ environments:
     - https://pypi.org/simple
     packages:
       linux-64:
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev90+g1e8872944-f0e0797_1796967257.conda
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev90+g1e8872944-779e840_1796967257.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev91+g135fb9828.d20261211-186c3ee_1796987653.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev91+g135fb9828.d20261211-5fc57aa_1796987653.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/alsa-lib-1.2.16.1-h7cc23a3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aom-3.15.3-pl5321h57e6904_0.conda
@@ -54,11 +54,11 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/gmp-6.3.0-hfd2156b_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/graphite2-1.3.15-h54a6638_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-libav-1.28.9-h8c955a7_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-bad-1.28.9-pl5321h05df6aa_1.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-base-1.28.9-hf162f37_2.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-good-1.28.9-h867766c_2.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-ugly-1.28.9-h4d27ff2_1.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/gstreamer-1.28.9-h00814a1_2.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-bad-1.28.9-pl5321h05df6aa_2.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-base-1.28.9-h529f21b_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-good-1.28.9-h0de7bac_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-ugly-1.28.9-h4d27ff2_2.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/gstreamer-1.28.9-h00814a1_4.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/gxx-15.3.0-hc6a0c74_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/gxx_impl_linux-64-15.3.0-h90d9265_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/icu-79.1-py314hb486520_0.conda
@@ -68,7 +68,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/json-c-0.19-hebe6cf0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/keyutils-1.6.3-h7cc23a3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/krb5-1.22.2-hbc21106_2.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/lame-4.0-h770b6ad_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/lame-4.0-h8e310b3_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/lcms2-2.20-h9073bf1_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ld_impl_linux-64-2.46.1-bootstrap_ha15bf96_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/lerc-4.3.0-he78707d_0.conda
@@ -85,7 +85,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libdav1d7-1.5.5-hebe6cf0_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libdeflate-1.27-h3e2fecd_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libdovi-3.4.0-h39d0f39_1.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/libdrm-2.4.129-h7cc23a3_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/libdrm-2.4.134-h7cc23a3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libedit-3.1.20260512-pl5321h373387f_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libegl-1.7.0-ha4b6fd6_5.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libev-4.33-h280c20c_3.conda
@@ -138,7 +138,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libpsl-0.23.1-h7fe8442_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/librsvg-2.62.4-ha427ee3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libsanitizer-15.3.0-h54950a5_7.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/libsndfile-1.2.2-hbc6d301_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/libsndfile-1.2.2-ha73b389_4.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libsoup-3.8.1-h39492af_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libsqlite-3.54.1-hf739112_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libssh2-1.11.1-h6154650_2.conda
@@ -163,7 +163,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libxml2-16-2.15.4-h8e18bcb_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libxml2-2.15.4-he62e462_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/mpg123-1.33.7-h877a99e_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/mpg123-1.34.1-h877a99e_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ninja-1.13.2-h171cf75_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/nlohmann_json-3.12.0-h54a6638_2.conda
@@ -449,13 +449,13 @@ environments:
     - url: https://conda.anaconda.org/conda-forge/
     packages:
       linux-64:
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev90+g1e8872944-portable_11faa6f_1796967257.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev91+g135fb9828.d20261211-portable_6fe3dba_1796987653.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/nlohmann_json-abi-3.12.0-h0f90c79_2.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-gst-1.28.9-hb0f4dca_1.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-gst-1.28.9-hb0f4dca_2.conda
       linux-aarch64:
       - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-aarch64/mpds-core-0.1.dev76+g7c3d6c93a.d20261202-portable_a6ffe9b_10.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/nlohmann_json-abi-3.12.0-h0f90c79_2.conda
@@ -469,8 +469,8 @@ environments:
     - https://pypi.org/simple
     packages:
       linux-64:
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev90+g1e8872944-f0e0797_1796967257.conda
-      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev90+g1e8872944-779e840_1796967257.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev91+g135fb9828.d20261211-186c3ee_1796987653.conda
+      - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev91+g135fb9828.d20261211-5fc57aa_1796987653.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/alsa-lib-1.2.16.1-h7cc23a3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aom-3.15.3-pl5321h57e6904_0.conda
@@ -872,51 +872,51 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/46/2a/f9697576603dae937727827505a6126a066affb227034e77e6f9068910da/pyelftools-0.33-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/78/33/475398f5eb069aa20910ec8486bdc62a87deadd8229494cbc80a1ddbf740/auditwheel-6.8.2-py3-none-any.whl
 packages:
-- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev90+g1e8872944-f0e0797_1796967257.conda
+- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev91+g135fb9828.d20261211-186c3ee_1796987653.conda
   subdir: linux-64
-  sha256: e869b5e7d250a833b189a8ee841bb8234fddb82264b1f660d9ce96aa48d00131
-  md5: 166b0923dfd0f0d388dbdfb184c468ba
+  sha256: 77512b3a1945e22527294f5c3296144eafcc177c7a218e14f1dafb22efc67f3a
+  md5: 8f1f48f2579dec820741ae9ba6c01ff1
   depends:
   - libgcc
   - libstdcxx
-  - nlohmann_json-abi ==3.12.0
-  - gstreamer >=1.28.9,<1.29.0a0
-  - gst-plugins-bad >=1.28.9,<1.29.0a0
-  - gst-libav >=1.28.9,<1.29.0a0
-  - gst-plugins-ugly >=1.28.9,<1.29.0a0
   - gst-plugins-base >=1.28.9,<1.29.0a0
+  - nlohmann_json-abi ==3.12.0
   - gst-plugins-good >=1.28.9,<1.29.0a0
+  - gst-plugins-bad >=1.28.9,<1.29.0a0
+  - gst-plugins-ugly >=1.28.9,<1.29.0a0
+  - gstreamer >=1.28.9,<1.29.0a0
+  - gst-libav >=1.28.9,<1.29.0a0
   channel: file:///home/sysadmin/lab/mpds/mpds-core/dist
-  size: 2446732
-  timestamp: 1796967257422
-  indexed_timestamp: 1796970466865
-- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev90+g1e8872944-portable_11faa6f_1796967257.conda
+  size: 2422834
+  timestamp: 1796987653589
+  indexed_timestamp: 1796987721539
+- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-0.1.dev91+g135fb9828.d20261211-portable_6fe3dba_1796987653.conda
   subdir: linux-64
-  sha256: 5bdd466d840448fe6832ef336801036a39da56c33b2ffa56673d8c426be45a3d
-  md5: 605c4299b6edf3f61e55b173e3036503
+  sha256: d650058bae4fbabbe5e04db9a0e1d830eeb0de1084fce5a6f03479ca92b02237
+  md5: cf9cb36439e795099a059bd1c14139bc
   depends:
   - libgcc
   - libstdcxx
-  - mpds-gst ==1.28.9 hb0f4dca_1
+  - mpds-gst ==1.28.9 hb0f4dca_2
   - nlohmann_json-abi ==3.12.0
   channel: file:///home/sysadmin/lab/mpds/mpds-core/dist
   track_features:
   - mpds-core-p-0
-  size: 2422026
-  timestamp: 1796967257422
-  indexed_timestamp: 1796970466865
-- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev90+g1e8872944-779e840_1796967257.conda
+  size: 2396726
+  timestamp: 1796987653589
+  indexed_timestamp: 1796987739197
+- conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-64/mpds-core-devel-0.1.dev91+g135fb9828.d20261211-5fc57aa_1796987653.conda
   subdir: linux-64
-  sha256: d72191959dd4d24c3459e748697c12c0e291962f84a66c6bf16e849fae64d9c4
-  md5: 6ff64311db3c4d78fe2d8809aa97ae44
+  sha256: c4cd99618d46998993c1a4add7ef4291a29b000a57eb4bf673ad0163d032030a
+  md5: 0eea5076a02a8501105d885235a20d1f
   depends:
-  - mpds-core ==0.1.dev90+g1e8872944 f0e0797_1796967257
+  - mpds-core ==0.1.dev91+g135fb9828.d20261211 186c3ee_1796987653
   - dlpack 1.0.*
   - nlohmann_json
   channel: file:///home/sysadmin/lab/mpds/mpds-core/dist
-  size: 3025838
-  timestamp: 1796967257422
-  indexed_timestamp: 1796970466865
+  size: 3183463
+  timestamp: 1796987653589
+  indexed_timestamp: 1796987741152
 - conda: /home/sysadmin/lab/mpds/mpds-core/dist/linux-aarch64/mpds-core-0.1.dev76+g7c3d6c93a.d20261202-e4d214f_10.conda
   subdir: linux-aarch64
   sha256: ceb8cb0917715dbceea6d1b962b43b955bc5724894172d1449a23475d57cb3af
@@ -1634,43 +1634,6 @@ packages:
     - gst-libav >=1.28.9,<1.29.0a0
   size: 161290
   timestamp: 1794071815363
-- conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-bad-1.28.9-pl5321h05df6aa_1.conda
-  sha256: 9947e831896793a64f476eca9473ecdb94b30c864dfc090e7f482ee28c5aebf5
-  md5: 338d003aaa9958313aa1ed07ade46040
-  depends:
-  - gstreamer ==1.28.9
-  - libgcc >=15
-  - libstdcxx >=15
-  - __glibc >=2.17,<3.0.a0
-  - xorg-libx11 >=1.8.14,<2.0a0
-  - gst-plugins-base >=1.28.9,<1.29.0a0
-  - xorg-libxrender >=0.9.13,<0.10.0a0
-  - xorg-libxfixes >=6.0.2,<7.0a0
-  - gstreamer >=1.28.9,<1.29.0a0
-  - xorg-libxau >=1.0.12,<2.0a0
-  - libxcb >=1.17.0,<2.0a0
-  - libiconv >=1.18,<2.0a0
-  - xorg-libxdamage >=1.1.6,<2.0a0
-  - libexpat >=2.9.0,<3.0a0
-  - openssl >=3.5.9,<4.0a0
-  - libdrm >=2.4.129,<2.5.0a0
-  - libsndfile >=1.2.2,<1.3.0a0
-  - libopus >=1.6.1,<2.0a0
-  - xorg-libxxf86vm >=1.1.7,<2.0a0
-  - libegl >=1.7.0,<2.0a0
-  - libxml2
-  - libxml2-16 >=2.15.4
-  - libzlib >=1.3.2,<2.0a0
-  - libgl >=1.7.0,<2.0a0
-  - xorg-libxext >=1.3.7,<2.0a0
-  - libglib >=2.90.0,<3.0a0
-  license: LGPL-2.1-or-later
-  purls: []
-  run_exports:
-    weak:
-    - gst-plugins-bad >=1.28.9,<1.29.0a0
-  size: 4213265
-  timestamp: 1794073257692
 - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-bad-1.28.9-pl5321h05df6aa_2.conda
   sha256: 207f67ddaea82d7322a732f56a98bc515b3016ab3f6a5ad5bf68595c29e4903c
   md5: a8b768451c8113fc12a449ccc8f7a455
@@ -1747,45 +1710,6 @@ packages:
     - gst-plugins-base >=1.28.9,<1.29.0a0
   size: 3301171
   timestamp: 1796650405987
-- conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-base-1.28.9-hf162f37_2.conda
-  sha256: 1f5e5dcdc677b0eed49018f76564e77dcddef67f77646adc11ca1f2020f8b0a3
-  md5: e6a9d262bed8b4167a5e4736b2de8fb8
-  depends:
-  - gstreamer ==1.28.9 h00814a1_2
-  - libgcc >=15
-  - libstdcxx >=15
-  - __glibc >=2.17,<3.0.a0
-  - libpango >=1.58.2,<2.0a0
-  - libopus >=1.6.1,<2.0a0
-  - libharfbuzz >=15.0.0
-  - alsa-lib >=1.2.16.1,<1.3.0a0
-  - libexpat >=2.9.0,<3.0a0
-  - xorg-libxshmfence >=1.3.3,<2.0a0
-  - libdrm >=2.4.129,<2.5.0a0
-  - xorg-libxau >=1.0.12,<2.0a0
-  - libglib >=2.90.0,<3.0a0
-  - xorg-libxxf86vm >=1.1.7,<2.0a0
-  - libegl >=1.7.0,<2.0a0
-  - libgl >=1.7.0,<2.0a0
-  - libxcb >=1.17.0,<2.0a0
-  - libzlib >=1.3.2,<2.0a0
-  - xorg-libxrender >=0.9.13,<0.10.0a0
-  - libpng >=1.6.59,<1.7.0a0
-  - xorg-libxext >=1.3.7,<2.0a0
-  - xorg-libx11 >=1.8.14,<2.0a0
-  - xorg-libxfixes >=6.0.2,<7.0a0
-  - xorg-libxdamage >=1.1.6,<2.0a0
-  - libogg >=1.3.5,<1.4.0a0
-  - libvorbis >=1.3.7,<1.4.0a0
-  - gstreamer >=1.28.9,<1.29.0a0
-  license: LGPL-2.0-or-later
-  license_family: LGPL
-  purls: []
-  run_exports:
-    weak:
-    - gst-plugins-base >=1.28.9,<1.29.0a0
-  size: 3300935
-  timestamp: 1794071430778
 - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-good-1.28.9-h0de7bac_4.conda
   sha256: 88d48134cd8e7f985c964f536328a79cb9a62f7866f619d093ac6a4314d86f81
   md5: 900556849a7c7ec6151e50cf907539d6
@@ -1836,88 +1760,6 @@ packages:
     - gst-plugins-good >=1.28.9,<1.29.0a0
   size: 2900106
   timestamp: 1796650405987
-- conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-good-1.28.9-h867766c_2.conda
-  sha256: 0f4c40d3f22f529217b1cb2c83aaa274c4a2d96f560f4cce7cc20486cd69d7ee
-  md5: 20b1ef81ea36050286d02c92b87e5fcb
-  depends:
-  - gstreamer ==1.28.9 h00814a1_2
-  - gst-plugins-base ==1.28.9 hf162f37_2
-  - libsoup
-  - glib-networking
-  - xorg-libxfixes
-  - xorg-libxdamage
-  - libgcc >=15
-  - libstdcxx >=15
-  - __glibc >=2.17,<3.0.a0
-  - libxml2
-  - libxml2-16 >=2.15.4
-  - libegl >=1.7.0,<2.0a0
-  - xorg-libxshmfence >=1.3.3,<2.0a0
-  - bzip2 >=1.0.8,<2.0a0
-  - openssl >=3.5.9,<4.0a0
-  - gst-plugins-base >=1.28.9,<1.29.0a0
-  - xorg-libxext >=1.3.7,<2.0a0
-  - libpng >=1.6.59,<1.7.0a0
-  - xorg-libxdamage >=1.1.6,<2.0a0
-  - pulseaudio-client >=17.0,<17.1.0a0
-  - xorg-libxrender >=0.9.13,<0.10.0a0
-  - libxcb >=1.17.0,<2.0a0
-  - libgl >=1.7.0,<2.0a0
-  - libdrm >=2.4.129,<2.5.0a0
-  - lame >=4.0,<4.1.0a0
-  - libjpeg-turbo >=3.2.1,<4.0a0
-  - libexpat >=2.9.0,<3.0a0
-  - jack >=1.9.22,<1.10.0a0
-  - xorg-libxau >=1.0.12,<2.0a0
-  - xorg-libxxf86vm >=1.1.7,<2.0a0
-  - libglib >=2.90.0,<3.0a0
-  - xorg-libx11 >=1.8.14,<2.0a0
-  - libsoup >=3.8.1,<4.0a0
-  - libvpx >=1.17.0,<1.18.0a0
-  - xorg-libxfixes >=6.0.2,<7.0a0
-  - libzlib >=1.3.2,<2.0a0
-  - mpg123 >=1.33.7,<1.34.0a0
-  - gstreamer >=1.28.9,<1.29.0a0
-  license: LGPL-2.0-or-later
-  license_family: LGPL
-  purls: []
-  run_exports:
-    weak:
-    - gst-plugins-good >=1.28.9,<1.29.0a0
-  size: 2900356
-  timestamp: 1794071430778
-- conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-ugly-1.28.9-h4d27ff2_1.conda
-  sha256: 8b80069be0ecbff8323a0c62dab894634c5cc1d30ab39ba748716362caa02070
-  md5: 6a843ad7f2317a9e8144d9ea735afbed
-  depends:
-  - gstreamer 1.28.9.*
-  - libgcc >=15
-  - __glibc >=2.17,<3.0.a0
-  - libdrm >=2.4.129,<2.5.0a0
-  - gstreamer >=1.28.9,<1.29.0a0
-  - gst-plugins-base >=1.28.9,<1.29.0a0
-  - libxcb >=1.17.0,<2.0a0
-  - libgl >=1.7.0,<2.0a0
-  - libglib >=2.90.0,<3.0a0
-  - libegl >=1.7.0,<2.0a0
-  - xorg-libx11 >=1.8.14,<2.0a0
-  - libexpat >=2.9.0,<3.0a0
-  - x264 >=1!164.3095,<1!165
-  - xorg-libxdamage >=1.1.6,<2.0a0
-  - libzlib >=1.3.2,<2.0a0
-  - xorg-libxxf86vm >=1.1.7,<2.0a0
-  - xorg-libxau >=1.0.12,<2.0a0
-  - xorg-libxext >=1.3.7,<2.0a0
-  - libiconv >=1.18,<2.0a0
-  - xorg-libxrender >=0.9.13,<0.10.0a0
-  - xorg-libxfixes >=6.0.2,<7.0a0
-  license: LGPL-2.1-or-later
-  purls: []
-  run_exports:
-    weak:
-    - gst-plugins-ugly >=1.28.9,<1.29.0a0
-  size: 203151
-  timestamp: 1794074027703
 - conda: https://conda.anaconda.org/conda-forge/linux-64/gst-plugins-ugly-1.28.9-h4d27ff2_2.conda
   sha256: d58c25b0f3c912398cc3edf3f26b963b3462d17333420f1dd4f2450afde9e5be
   md5: 9277a6c81edc298f34d58903553de98a
@@ -1950,25 +1792,6 @@ packages:
     - gst-plugins-ugly >=1.28.9,<1.29.0a0
   size: 203738
   timestamp: 1796427122483
-- conda: https://conda.anaconda.org/conda-forge/linux-64/gstreamer-1.28.9-h00814a1_2.conda
-  sha256: ed2d2bdca0883811309adb980cb6f9a41c48fb3afdce43d4fc62674b06813d83
-  md5: 5cb5294fb853cd14b192ba62bf0790d9
-  depends:
-  - glib >=2.90.0,<3.0a0
-  - libgcc >=15
-  - __glibc >=2.17,<3.0.a0
-  - libstdcxx >=15
-  - libiconv >=1.18,<2.0a0
-  - libzlib >=1.3.2,<2.0a0
-  - libglib >=2.90.0,<3.0a0
-  license: LGPL-2.0-or-later
-  license_family: LGPL
-  purls: []
-  run_exports:
-    weak:
-    - gstreamer >=1.28.9,<1.29.0a0
-  size: 2366673
-  timestamp: 1794071430778
 - conda: https://conda.anaconda.org/conda-forge/linux-64/gstreamer-1.28.9-h00814a1_4.conda
   sha256: f540e7b40fdcda50d29e08e731c0110f4e0346150f7b74d9bcd1551804136564
   md5: 11eadc3c8ffa29e35df7946113dab14d
@@ -2143,21 +1966,6 @@ packages:
     - krb5 >=1.22.3,<1.23.0a0
   size: 1397282
   timestamp: 1796349453632
-- conda: https://conda.anaconda.org/conda-forge/linux-64/lame-4.0-h770b6ad_1.conda
-  sha256: 560a8561c5cc1f3c05b1e91d93436eb14fe55beb29c27e02623b42960d64d91f
-  md5: 5aecb65b6ecfee6f878e6789a8a779de
-  depends:
-  - __glibc >=2.17,<3.0.a0
-  - libgcc >=14
-  - mpg123 >=1.33.7,<1.34.0a0
-  license: LGPL-2.0-only
-  license_family: LGPL
-  purls: []
-  run_exports:
-    weak:
-    - lame >=4.0,<4.1.0a0
-  size: 304210
-  timestamp: 1786292506120
 - conda: https://conda.anaconda.org/conda-forge/linux-64/lame-4.0-h8e310b3_2.conda
   sha256: 08c2412964323d469222c5973b250b4e3fc7465b424306f69e1ffb07709fbc30
   md5: 283e3050e062cde530b8713cbeb8f30e
@@ -2439,21 +2247,6 @@ packages:
     - libdovi >=3.4.0,<4.0a0
   size: 405118
   timestamp: 1789725215433
-- conda: https://conda.anaconda.org/conda-forge/linux-64/libdrm-2.4.129-h7cc23a3_0.conda
-  sha256: ea46b0ca0fa16af1f8b329b740e6cd8b4577c5378fa8717b28a885f70668633d
-  md5: 64cc91512b6278c315349dc13c53f680
-  depends:
-  - __glibc >=2.17,<3.0.a0
-  - libgcc >=15
-  - libpciaccess >=0.19,<0.20.0a0
-  license: MIT
-  license_family: MIT
-  purls: []
-  run_exports:
-    weak:
-    - libdrm >=2.4.129,<2.5.0a0
-  size: 313461
-  timestamp: 1786684701973
 - conda: https://conda.anaconda.org/conda-forge/linux-64/libdrm-2.4.134-h7cc23a3_0.conda
   sha256: 670145ee5beb3babe4cf9870bd41a228542cc8df78a08c3c08f29cae8b6e57df
   md5: 9a0d49d0891cd0072d9b6d8f7ad24652
@@ -3756,26 +3549,6 @@ packages:
     - libsndfile >=1.2.2,<1.3.0a0
   size: 386250
   timestamp: 1796641656246
-- conda: https://conda.anaconda.org/conda-forge/linux-64/libsndfile-1.2.2-hbc6d301_3.conda
-  sha256: 3503121a77d76e33f668916b69d4b20cb6a21f62aa4351d1506271ae9d184c61
-  md5: a2bc10137c845d9c45067f3c53aad6e5
-  depends:
-  - __glibc >=2.17,<3.0.a0
-  - libgcc >=14
-  - libstdcxx >=14
-  - libvorbis >=1.3.7,<1.4.0a0
-  - libopus >=1.6.1,<2.0a0
-  - lame >=4.0,<4.1.0a0
-  - mpg123 >=1.33.7,<1.34.0a0
-  - libogg >=1.3.5,<1.4.0a0
-  - libflac >=1.5.0,<1.6.0a0
-  license: LGPL-2.1-or-later
-  purls: []
-  run_exports:
-    weak:
-    - libsndfile >=1.2.2,<1.3.0a0
-  size: 387942
-  timestamp: 1786538522787
 - conda: https://conda.anaconda.org/conda-forge/linux-64/libsoup-3.8.1-h39492af_0.conda
   sha256: d9e35a1fd4511502915bcdd61fc8052d64b515fdd20a851c5e4c65b6ce5bbdb5
   md5: 32b92aeff557f289d3228355364026bd
@@ -4268,21 +4041,6 @@ packages:
     - libzlib >=1.3.2,<2.0a0
   size: 64244
   timestamp: 1796315740249
-- conda: https://conda.anaconda.org/conda-forge/linux-64/mpg123-1.33.7-h877a99e_1.conda
-  sha256: 5afc3265622de6663f4179bc9023e1c1cac06b9c8620a0bf54aa0a0c232cf15a
-  md5: e7cc06dba8d5fb83d9ae033225ffa458
-  depends:
-  - __glibc >=2.17,<3.0.a0
-  - libgcc >=15
-  - libstdcxx >=15
-  license: LGPL-2.1-only
-  license_family: LGPL
-  purls: []
-  run_exports:
-    weak:
-    - mpg123 >=1.33.7,<1.34.0a0
-  size: 491351
-  timestamp: 1787311495359
 - conda: https://conda.anaconda.org/conda-forge/linux-64/mpg123-1.34.1-h877a99e_0.conda
   sha256: c7d5853fc24bf4ede2260ad936fb4e3c02e9add2bbc37924da14b4af22a7606c
   md5: e2872fa406f0d01b9e41e748a3fd0b1f
@@ -9195,9 +8953,9 @@ packages:
   run_exports: {}
   size: 24190
   timestamp: 1779159948016
-- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-gst-1.28.9-hb0f4dca_1.conda
-  sha256: e955998c73c3cbcd13ecb8e29129e31f3deb19aa5605911a94dc4057287a2f0a
-  md5: e05a483b1042d9dc4bed44c620f48d30
+- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-gst-1.28.9-hb0f4dca_2.conda
+  sha256: 1f9f7b7b4c30a7b6df63ac8c55ee84261b8f565138818ebc0fee2631441ce6f0
+  md5: bbd29e0238ab483f25e61ea3b9ab14aa
   constrains:
   - gstreamer <0.0a0
   - gst-plugins-base <0.0a0
@@ -9206,8 +8964,8 @@ packages:
   - gst-plugins-ugly <0.0a0
   - gst-libav <0.0a0
   - gst-plugins-rs <0.0a0
-  size: 321354561
-  timestamp: 1796379667640
+  size: 321361640
+  timestamp: 1796981308922
 - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-gst-1.28.9-he8cfe8b_0.conda
   sha256: 90c9dc1bb9870aa7fe3834f3d90768bc8654fe0193c090e2747b9ae2a05b1b67
   md5: 8c7c3ebc3f7383d165eeefa9734fd1be
