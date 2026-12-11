@@ -56,10 +56,9 @@ Keep the existing standard pieces: GStreamer factory ranks/caps, native buffer
 ownership, DLPack capsules required by DLPack, and rational-to-GstClockTime
 conversion. Their presence alone is not evidence of a hack.
 
-Outside core, `_gst._load_runtime` remains a global native preload and namespace
-path scan. Review build/install search paths, including editable installs, before
-removing it; moving the same preload into another module is not a substantive
-fix. The companion runtime also stages every SDK plugin. Select required pipeline
+The Python wheel now uses relative native library search paths rather than a
+global native preload or namespace path scan. The bundled runtime stages every
+runtime plugin. Select required pipeline
 capabilities rather than all plugins, then retain their real dependencies.
 The current libav build directly needs X11, so deleting those libraries would
 break it even after display plugins are excluded.
@@ -74,7 +73,7 @@ parameter declarations alone do not express the complete Python contract.
 
 | Files | Keep this responsibility | Required cleanup |
 | --- | --- | --- |
-| `_core/**/*.pxd` | Private declarations matching actual C++ headers. | Audit signatures and ownership against core; no Python behavior or fabricated native APIs. |
+| `_bindings/**/*.pxd` | Private declarations matching actual C++ headers. | Audit signatures and ownership against core; no Python behavior or fabricated native APIs. |
 | `datatypes/{image,tensor}.py` (pure Cython mode), `device.py`, `codecs/common.py` | Native ownership, ABI calls, and Python/native conversion. | Type all public constructors, properties, functions, return values, and nullable arguments. Keep those annotations in the implementation; do not duplicate signatures in stubs. Keep private fields/capsules private. |
 | `dataset.py` | Existing pure-Python-mode Cython adapter and normal initializer path. | Retain this pattern; do not rename it to `.pyx` or add another facade merely for uniformity. Preserve its annotated public generic API without a parallel interface file. |
 | `codecs/*.py`, `mpds_generic/**/*.py`, proposed viewers | Python behavior and presentation. | Annotate public signatures and containers in source; use standard NumPy typing. Do not create a second maintained typing interface. |

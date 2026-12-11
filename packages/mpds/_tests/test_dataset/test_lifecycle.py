@@ -5,18 +5,16 @@ from fractions import Fraction
 import pytest
 
 from mpds import CreateOptions, Dataset
+from mpds_generic.dataset.base import DatasetIndex
 from mpds_generic.primitives.interval import Interval
 
 
-def test_index_is_available_only_after_open(tmp_path):
+def test_index_construction_and_roundtrip(tmp_path):
     path = str(tmp_path / "index.mp4")
     with Dataset.create(path, CreateOptions({"index": {"type": "fraction"}, "columns": {"a": {"type": "object"}}})) as writer:
-        with pytest.raises(RuntimeError):
-            writer.index
-        with pytest.raises(RuntimeError):
-            writer[Interval(Fraction(0), Fraction(1)), "a"].index
-        with pytest.raises(RuntimeError):
-            writer[[]].index
+        assert isinstance(writer.index, DatasetIndex)
+        assert isinstance(writer[Interval(Fraction(0), Fraction(1)), "a"].index, DatasetIndex)
+        assert isinstance(writer[[]].index, DatasetIndex)
         writer.append({"a": 0}, time=0)
         with pytest.raises(ValueError, match="integer multiple of column time_base"):
             writer.append({"a": 2}, time=0.1)

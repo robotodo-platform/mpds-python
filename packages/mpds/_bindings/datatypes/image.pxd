@@ -5,7 +5,7 @@ from libcpp.memory cimport shared_ptr
 from libcpp.optional cimport optional
 
 
-from mpds._core.datatypes.tensor cimport Tensor, Buffer
+from mpds._bindings.datatypes.tensor cimport Tensor, Buffer
 
 cdef extern from "mpds/datatypes/image.hpp" namespace "mpds":
     cdef enum ImageFormat "mpds::ImageFormat":
@@ -34,7 +34,7 @@ cdef extern from "mpds/datatypes/image.hpp" namespace "mpds":
 
 ctypedef const Image ConstImage
 
-cdef extern from "_core/python.hpp" namespace "mpds::python":
+cdef extern from "_bindings/python.hpp" namespace "mpds::python":
     object image_capsule(const shared_ptr[ConstImage]&)
 
 cdef inline shared_ptr[ConstImage] image_from_capsule(object capsule):

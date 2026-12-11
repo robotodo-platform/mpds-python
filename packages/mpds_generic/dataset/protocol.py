@@ -92,11 +92,7 @@ class _ScalarSpec(TypedDict):
 class _TensorSpec(TypedDict):
     type: Literal["tensor"]
     shape: NotRequired[list[int]]
-    dtype: NotRequired[Literal[
-        "bool", "int8", "int16", "int32", "int64",
-        "uint8", "uint16", "uint32", "uint64",
-        "float32", "float64", "fraction", "string", "bytes",
-    ]]
+    dtype: NotRequired[ScalarType]
 
 
 class _ImageSpec(TypedDict):
@@ -128,6 +124,9 @@ class DatasetSample(Generic[Coord, Key, Value]):
 
 class DatasetProtocol(Protocol[Coord, Key, Value]):
     @property
+    def __mpdataset_name__(self) -> Any: ...
+
+    @property
     def __mpdataset_spec__(self) -> DatasetSpec[Key]: ...
 
     def __mpdataset_count__(
@@ -143,11 +142,8 @@ class DatasetProtocol(Protocol[Coord, Key, Value]):
     def __mpdataset_read__(
         self,
         selection: Selection[Coord, Key] | None = None,
+        sort_coord: bool = False,
     ) -> Iterable[DatasetSample[Coord, Key, Value]]:
-        """Read samples in coordinate order within each selected column.
-
-        Ordering between different columns is unspecified.
-        """
         ...
 
     def __mpdataset_read_coords__(

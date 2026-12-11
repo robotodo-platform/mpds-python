@@ -15,8 +15,6 @@ from fractions import Fraction
 
 p = argparse.ArgumentParser()
 p.add_argument('--package-root', required=True)
-p.add_argument('--native-library', help='Select an explicit candidate core build before importing extensions')
-p.add_argument('--runtime-root', help='Runtime package root required with --native-library')
 p.add_argument('--fixture', required=True)
 p.add_argument('--case', choices=['open', 'index', 'point', 'json', 'oneshot', 'scan'], default='oneshot')
 p.add_argument('--iterations', type=int, default=40)
@@ -40,22 +38,11 @@ if a.iterations < 1:
     p.error("--iterations must be at least 1")
 sys.path.insert(0, str(Path(a.package_root).resolve()))
 t_import = time.perf_counter_ns()
-if a.native_library:
-    if not a.runtime_root:
-        p.error('--native-library requires --runtime-root')
-    import ctypes
-    import runpy
-    loader = runpy.run_path(str(Path(a.package_root) / 'mpds/_gst.py'))
-    loader['_load_runtime']([str(Path(a.runtime_root) / 'mpds')])
-    selected_core = ctypes.CDLL(str(Path(a.native_library).resolve()),
-                               mode=ctypes.RTLD_GLOBAL)
 import mpds
 import numpy as np
 import_ns = time.perf_counter_ns() - t_import
 legacy = hasattr(mpds, 'MPDataset')
 Dataset = mpds.MPDataset if legacy else mpds.Dataset
-if legacy and a.native_library:
-    p.error('--native-library is only supported for candidate core builds')
 if legacy and a.device != 'cpu' and not a.cpu:
     p.error('Published v0 has no official CUDA/hwaccel support; benchmark it on CPU only')
 kwargs = {}
@@ -148,12 +135,10 @@ native_libraries = []
 library_paths = {}
 if sys.platform.startswith("linux"):
     native_libraries = sorted({line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines()
-                               if "libmpds_core.so" in line})
+                               if "libmpds-core.so" in line})
     maps = Path("/proc/self/maps").read_text().splitlines()
     for component in ["libgstreamer", "libgstvideo", "libgstcodecparsers", "libgstpbutils", "libgstapp", "liborc-0.4", "libdav1d"]:
         library_paths[component] = sorted({line.split()[-1] for line in maps if component in line})
-if a.native_library and native_libraries != [str(Path(a.native_library).resolve())]:
-    raise RuntimeError(f'Unexpected core library loaded: {native_libraries}')
 native_hashes = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
                  for path in native_libraries}
 print(json.dumps({'native_libraries': native_libraries, 'native_hashes': native_hashes, 'library_paths': library_paths, 'warmup': a.warmup,

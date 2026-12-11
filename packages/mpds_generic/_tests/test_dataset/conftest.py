@@ -6,7 +6,9 @@ import pytest
 from typing_extensions import Self
 
 from mpds_generic.dataset.base import BaseDataset, Transform
-from mpds_generic.dataset.protocol import Coord, Key, Value, DatasetSample, DatasetSpec, Selection, compose_selections
+from mpds_generic.dataset.protocol import (
+    Coord, Key, Value, DatasetSample, DatasetSpec, Selection, compose_selections,
+)
 from mpds_generic.primitives.interval import Interval
 from mpds_generic.primitives.null import NA
 
@@ -23,7 +25,10 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
             "index": {"type": "object"},
             "columns": {sample.key: {"type": "object"} for sample in self._samples},
         }
-        self.__mpdataset_name__ = "memory"
+
+    @property
+    def __mpdataset_name__(self) -> str:
+        return "memory"
 
     @classmethod
     def create(cls, resource: Any, spec: DatasetSpec[Key]) -> Self:
@@ -41,14 +46,16 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
             if selected.keys is None or key in selected.keys
         }}
 
-    def __mpdataset_read__(self, selection: Selection[Coord, Key] | None = None
+    def __mpdataset_read__(self, selection: Selection[Coord, Key] | None = None,
+                           sort_coord: bool = False
                            ) -> Iterable[DatasetSample[Coord, Key, Value]]:
         selected = compose_selections(self._selection, selection)
         stream = (sample for sample in self._samples
                   if selected.keys is None or sample.key in selected.keys)
         if self._transform is not None:
             stream = self._transform(selected, stream)
-        return (sample for sample in stream if selected.contains(sample.coord, [sample.key]))
+        result = (sample for sample in stream if selected.contains(sample.coord, [sample.key]))
+        return sorted(result, key=lambda sample: sample.coord) if sort_coord else result
 
     def __mpdataset_count__(self, selection: Selection[Coord, Key] | None = None
                             ) -> Mapping[Key, int]:

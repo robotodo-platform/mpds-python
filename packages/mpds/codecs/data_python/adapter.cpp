@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "adapter.hpp"
-#include "../../_core/python.hpp"
+#include "../../_bindings/python.hpp"
 
 #include <initializer_list>
 #include <stdexcept>

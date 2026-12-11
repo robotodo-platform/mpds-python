@@ -16,13 +16,12 @@ license = "Apache-2.0"
 license-files = ["LICENSE.txt"]
 dependencies = [
     "numpy",
-    "sortedcontainers",
     "typing-extensions>=4.15",
 ]
 
 [project.optional-dependencies]
 display = ["pillow"]
-test = ["pytest>=8", "pillow", "pandas", "rich"]
+test = ["pillow", "pandas", "rich"]
 lint = [
     "ruff",
 ]

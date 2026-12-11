@@ -3,6 +3,7 @@
 
 """Typed Cython binding for the native MPDS Dataset."""
 
+import heapq
 import io
 import json
 import os
@@ -14,11 +15,11 @@ from typing_extensions import Self
 
 import cython
 from cython.operator import dereference, preincrement
-import cython.cimports.mpds._core.dataset as core_dataset
-import cython.cimports.mpds._core.device as core_device
-import cython.cimports.mpds._core.datatypes.image as core_image
-import cython.cimports.mpds._core.datatypes.tensor as core_tensor
-import cython.cimports.mpds._core.utils.fraction as core_fraction
+import cython.cimports.mpds._bindings.dataset as core_dataset
+import cython.cimports.mpds._bindings.device as core_device
+import cython.cimports.mpds._bindings.datatypes.image as core_image
+import cython.cimports.mpds._bindings.datatypes.tensor as core_tensor
+import cython.cimports.mpds._bindings.utils.fraction as core_fraction
 from cython.cimports.cpython.ref import PyObject
 from cython.cimports.libcpp.memory import make_unique, shared_ptr, unique_ptr
 from cython.cimports.libcpp.optional import optional
@@ -334,7 +335,6 @@ def _to_native_row(
 @cython.cclass
 class _DatasetOwner:
     _dataset: unique_ptr[core_dataset.Dataset]
-    _readable: cython.bint
 
     def __cinit__(self) -> None:
         self._dataset = unique_ptr[core_dataset.Dataset]()
@@ -437,7 +437,11 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         self._source = _source
         self._selection = _selection
         self._transform = _transform
-        self.__mpdataset_name__ = _name
+        self._name = _name
+
+    @property
+    def __mpdataset_name__(self) -> Any | None:
+        return self._name
 
     @property
     def __mpdataset_spec__(self) -> DatasetSpec[Key]:
@@ -564,29 +568,24 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                 owner._dataset = core_dataset.Dataset.open(
                     native_file, native_options._value
                 ).get()
-        owner._readable = True
         return cls(_dataset=owner, _name=name)
 
-    def _read_samples_native(
-        self, selection: Selection[Coord, Key] | None, sort_coord: cython.bint = False
-    ) -> _DatasetIterator:
-        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
-        selected: core_dataset.Selection = _native_selection(selection)
-        result: _DatasetIterator = _DatasetIterator.__new__(_DatasetIterator)
-        with cython.nogil:
-            result._iterator = make_unique[core_dataset.DatasetIterator](
-                native.read_samples(selected, sort_coord)
-            )
-        result._owner = self._dataset
-        return result
-
     def __mpdataset_read__(
-        self, selection: Selection[Coord, Key] | None = None
+        self,
+        selection: Selection[Coord, Key] | None = None,
+        sort_coord: bool = False,
     ) -> Iterable[DatasetSample[Coord, Key, Value]]:
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:
-                return self._source.__mpdataset_read__(selected)
+                return self._source.__mpdataset_read__(selected, sort_coord)
+            if sort_coord:
+                streams = [
+                    self.__mpdataset_read__(Selection(selected.coords, [key]))
+                    for key in self.spec["columns"]
+                    if selected.keys is None or key in selected.keys
+                ]
+                return heapq.merge(*streams, key=lambda sample: sample.coord)
             stream = self._source.__mpdataset_read__(
                 Selection(keys=selected.keys)
             )
@@ -601,16 +600,16 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                 for sample in self._transform(selected, stream)
                 if selected.contains(sample.coord, [sample.key])
             )
-        return self._read_samples_native(selection)
-
-    def _read_ordered(self, selection=None):
-        if self._source is not None:
-            if self._transform is not None:
-                return super()._read_ordered(selection)
-            return self._source._read_ordered(
-                compose_selections(self._selection, selection)
+        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
+        native_selected: core_dataset.Selection = _native_selection(selection)
+        native_sort_coord: cython.bint = sort_coord
+        result: _DatasetIterator = _DatasetIterator.__new__(_DatasetIterator)
+        with cython.nogil:
+            result._iterator = make_unique[core_dataset.DatasetIterator](
+                native.read_samples(native_selected, native_sort_coord)
             )
-        return self._read_samples_native(selection, True)
+        result._owner = self._dataset
+        return result
 
     def __mpdataset_read_coords__(
         self, selection: Selection[Coord, Key] | None = None
@@ -681,11 +680,6 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_get_coord_range__(
         self, selection: Selection[Coord, Key] | None = None
     ) -> Mapping[Key, Interval[Coord]]:
-        owner: _DatasetOwner = self._dataset
-        if not owner._readable:
-            raise RuntimeError(
-                "index is only available on datasets opened for reading"
-            )
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:

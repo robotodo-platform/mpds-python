@@ -7,8 +7,11 @@ platforms = [
     { name = "linux-aarch64-glibc228", platform = "linux-aarch64", glibc = "2.28" },
 ]
 
+[activation.env]
+PYTHONNOUSERSITE = "1"
+
 [dependencies]
-python = "3.12.*"
+python = "3.10.*"
 pip = "*"
 cxx-compiler = "*"
 cmake = ">=3.26"
@@ -31,18 +34,40 @@ sysroot_linux-aarch64 = "2.28.*"
 [target.linux.pypi-dependencies]
 auditwheel = ">=6.4"
 
-[target.linux.tasks]
-package = '''
-"$PIXI_EXE" install --locked -e runtime &&
-runtime="$PIXI_WORKSPACE_ROOT/.pixi/envs/runtime" &&
-mkdir -p build dist &&
-rm -f dist/mpds-*-linux_*.whl &&
-python -m build --outdir build -Ccmake.build-type=Release -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
-  -C"wheel.force-include.$runtime/lib=mpds/_runtime/lib" \
-  -C"wheel.force-include.$runtime/libexec=mpds/_runtime/libexec" \
-  -C"wheel.force-include.$runtime/share=mpds/_runtime/share" &&
-auditwheel repair --strip --exclude '*' -w dist build/mpds-*-linux_"$(uname -m)".whl &&
-cp build/mpds-*.tar.gz dist/
+[target.linux.tasks.build]
+args = [{ arg = "output", default = "build" }]
+cmd = '''
+set -e
+
+runtime="$("$PIXI_EXE" run -e runtime printenv CONDA_PREFIX)"
+mkdir -p build dist "{{ output }}"
+report="$(mktemp build/.mpds-build-report.XXXXXX)"
+
+python -m build --outdir "{{ output }}" --report "$report" \
+  -Ccmake.build-type=Release \
+  -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
+  -C"wheel.force-include.$runtime/lib=mpds/_bindings/runtime/lib" \
+  -C"wheel.force-include.$runtime/libexec=mpds/_bindings/runtime/libexec" \
+  -C"wheel.force-include.$runtime/share=mpds/_bindings/runtime/share"
+
+wheel="$(python -c 'import json,sys; print(next(a["path"] for a in json.load(open(sys.argv[1]))["artifacts"] if a["kind"] == "wheel"))' "$report")"
+sdist="$(python -c 'import json,sys; print(next(a["path"] for a in json.load(open(sys.argv[1]))["artifacts"] if a["kind"] == "sdist"))' "$report")"
+rm -f -- "$report"
+
+auditwheel repair --strip --exclude '*' -w dist "$wheel"
+python -c 'import pathlib,shutil,sys; src=pathlib.Path(sys.argv[1]); dst=pathlib.Path(sys.argv[2])/src.name; shutil.copy2(src,dst) if src.resolve() != dst.resolve() else None' "$sdist" dist
+'''
+
+[target.linux.tasks.install]
+cmd = '''
+set -e
+
+mkdir -p build
+staging="$(mktemp -d build/mpds-install.XXXXXX)"
+
+"$PIXI_EXE" run build "$staging"
+python -m pip install --force-reinstall "$staging"/*.whl
+rm -rf -- "$staging"
 '''
 
 [feature.runtime]

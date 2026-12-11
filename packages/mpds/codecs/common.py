@@ -11,8 +11,8 @@ import enum
 from fractions import Fraction
 
 import cython
-import cython.cimports.mpds._core.dataset as core_dataset
-import cython.cimports.mpds._core.codecs.common as core_common
+import cython.cimports.mpds._bindings.dataset as core_dataset
+import cython.cimports.mpds._bindings.codecs.common as core_common
 from cython.cimports.cpython.ref import PyObject
 from cython.cimports.libcpp.memory import make_shared, shared_ptr
 

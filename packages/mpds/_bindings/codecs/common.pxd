@@ -6,7 +6,7 @@ from libcpp.string cimport string
 from libcpp.vector cimport vector
 
 
-from mpds._core.dataset cimport DatasetCodecRegistry
+from mpds._bindings.dataset cimport DatasetCodecRegistry
 
 cdef extern from "mpds/codecs/data_arraycodec.hpp" namespace "mpds::codecs":
     void register_data_arraycodec(DatasetCodecRegistry&) except +

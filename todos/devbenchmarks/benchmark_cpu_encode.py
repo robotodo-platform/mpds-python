@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Warmed CPU-only encode benchmark with independent file validation."""
 import argparse
-import ctypes
 from fractions import Fraction
 import gc
 import hashlib
@@ -10,15 +9,12 @@ import os
 import resource
 import subprocess
 from pathlib import Path
-import runpy
 import sys
 import time
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--package-root', required=True)
 p.add_argument('--output', required=True, help='Scratch MP4 overwritten per iteration')
-p.add_argument('--native-library')
-p.add_argument('--runtime-root')
 p.add_argument('--callgrind', action='store_true', help='Enable Callgrind only after warmups')
 p.add_argument('--warmup', type=int, default=5)
 p.add_argument('--iterations', type=int, default=20)
@@ -33,17 +29,9 @@ a = p.parse_args()
 if min(a.warmup, a.iterations, a.frames, a.width, a.height) < 1:
     p.error('warmups, iterations, frames and dimensions must be positive')
 sys.path.insert(0, str(Path(a.package_root).resolve()))
-if a.native_library:
-    if not a.runtime_root:
-        p.error('--native-library requires --runtime-root')
-    loader = runpy.run_path(str(Path(a.package_root) / 'mpds/_gst.py'))
-    loader['_load_runtime']([str(Path(a.runtime_root) / 'mpds')])
-    selected_core = ctypes.CDLL(str(Path(a.native_library).resolve()), mode=ctypes.RTLD_GLOBAL)
 import mpds
 import numpy as np
 legacy = hasattr(mpds, 'MPDataset')
-if legacy and a.native_library:
-    p.error('explicit native library is only valid for the candidate')
 if legacy:
     device_scope = mpds.mp_use_device(None, num_threads=1)
     device_scope.__enter__()
@@ -138,9 +126,7 @@ maps = Path('/proc/self/maps').read_text().splitlines()
 library_paths = {component: sorted({line.split()[-1] for line in maps if component in line})
                  for component in ['libx264', 'libgstvideo', 'liborc-0.4']}
 cores = sorted({line.split()[-1] for line in maps
-                if 'libmpds_core.so' in line})
-if a.native_library and cores != [str(Path(a.native_library).resolve())]:
-    raise RuntimeError(f'Unexpected core loaded: {cores}')
+                if 'libmpds-core.so' in line})
 print(json.dumps({'package': mpds.__file__, 'legacy': legacy, 'device': 'cpu',
                   'threads': 1, 'warmup': a.warmup, 'preset': a.preset, 'crf': a.crf,
                   'bframes': a.bframes, 'gray': a.gray, 'width': a.width, 'height': a.height,

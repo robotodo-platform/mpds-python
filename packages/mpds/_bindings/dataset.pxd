@@ -10,10 +10,10 @@ from libcpp.unordered_map cimport unordered_map
 from libcpp.vector cimport vector
 
 
-from mpds._core.datatypes.tensor cimport Tensor
-from mpds._core.datatypes.image cimport Image
-from mpds._core.device cimport DeviceSpec
-from mpds._core.utils.fraction cimport Fraction
+from mpds._bindings.datatypes.tensor cimport Tensor
+from mpds._bindings.datatypes.image cimport Image
+from mpds._bindings.device cimport DeviceSpec
+from mpds._bindings.utils.fraction cimport Fraction
 
 cdef extern from "mpds/datatypes/common.hpp" namespace "mpds":
     cdef enum DataType "mpds::DataType":
@@ -67,7 +67,7 @@ cdef extern from "mpds/utils/io.hpp" namespace "mpds::utils":
     cdef cppclass FileIO:
         pass
 
-cdef extern from "_core/python_io.hpp" namespace "mpds::python":
+cdef extern from "_bindings/python_io.hpp" namespace "mpds::python":
     shared_ptr[FileIO] python_file_io(PyObject*) except +
 
 
@@ -154,7 +154,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         CoordIterator read_coords(Selection selection) except + nogil
         Task[void] close() except + nogil
 
-cdef extern from "_core/python.hpp" namespace "mpds::python":
+cdef extern from "_bindings/python.hpp" namespace "mpds::python":
     Selection interval_selection(optional[Fraction] begin, optional[Fraction] end,
                                  bint include_begin, bint include_end,
                                  optional[vector[string]] keys) except +
@@ -163,7 +163,7 @@ cdef extern from "_core/python.hpp" namespace "mpds::python":
     Value python_value(PyObject*) except +
     object to_python_value(const Value&) except +
 
-cdef extern from "_core/python.hpp" namespace "mpds::python":
+cdef extern from "_bindings/python.hpp" namespace "mpds::python":
     object registry_capsule(const shared_ptr[DatasetCodecRegistry]&)
 
 cdef inline shared_ptr[DatasetCodecRegistry] registry_from_capsule(object capsule):

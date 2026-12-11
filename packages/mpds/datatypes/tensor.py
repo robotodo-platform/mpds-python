@@ -4,9 +4,9 @@
 import enum
 
 import cython
-import cython.cimports.mpds._core.dataset as core_dataset
-import cython.cimports.mpds._core.datatypes.tensor as core_tensor
-import cython.cimports.mpds._core.device as core_device
+import cython.cimports.mpds._bindings.dataset as core_dataset
+import cython.cimports.mpds._bindings.datatypes.tensor as core_tensor
+import cython.cimports.mpds._bindings.device as core_device
 from cython.cimports.libcpp.optional import optional
 from cython.cimports.libcpp.string import string
 from cython.cimports.cpython.bytes import PyBytes_FromStringAndSize

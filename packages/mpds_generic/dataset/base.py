@@ -2,14 +2,12 @@
 
 import abc
 from functools import cached_property
-from heapq import merge
-from typing import Callable
+from typing import Any, Callable, Generic, IO, TypeAlias
 
 from mpds_generic.dataset.protocol import (
     Coord, Key, Value, DatasetProtocol, DatasetSample, DatasetSpec,
-    Selection, compose_selections,
+    Selection,
 )
-from typing import Any, Generic, IO, TypeAlias
 from typing_extensions import Self, overload
 from collections.abc import Mapping, Iterable, Iterator, Sequence
 
@@ -48,9 +46,6 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                            transform: Transform[Coord, Key, Value] | None = None) -> Self:
         """Create a lazy view of this dataset."""
 
-    def _read_selection(self, selection=None):
-        yield from self.__mpdataset_read__(selection)
-
     def __mpdataset_read_coords__(
         self, selection: Selection[Coord, Key] | None = None
     ) -> Iterable[tuple[Coord, Key]]:
@@ -85,7 +80,6 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
     @cached_property
     def index(self) -> "DatasetIndex[Coord, Key, Value]":
-        self.__mpdataset_get_coord_range__()
         return DatasetIndex(
             dataset=self,
             name=self.name,
@@ -132,14 +126,6 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
     # def extend(self, data):
     #     raise NotImplementedError
 
-    def _read_ordered(self, selection=None):
-        # Generic backends only guarantee per-column ordering.
-        streams = [
-            self.__mpdataset_read__(compose_selections(selection, Selection(keys=[key])))
-            for key in self.spec["columns"]
-        ]
-        return merge(*streams, key=lambda sample: sample.coord)
-
     def enumerate(self) -> Iterator[
         tuple[
             Coord,
@@ -160,7 +146,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         missing = object()
         previous = missing
         row = {}
-        for datum in self._read_ordered():
+        for datum in self.__mpdataset_read__(sort_coord=True):
             if previous is not missing and datum.coord != previous:
                 yield previous, row
                 row = {}
@@ -287,7 +273,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             case _time, list() as _feature_keys:
                 result = {
                     _datum.key: _datum.value
-                    for _datum in self._read_selection(
+                    for _datum in self.__mpdataset_read__(
                         selection=Selection(
                             coords=[_time],
                             keys=_feature_keys,
@@ -299,7 +285,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                 return result
 
             case _time, _feature_key:
-                for _datum in self._read_selection(
+                for _datum in self.__mpdataset_read__(
                     selection=Selection(
                         coords=[_time],
                         keys=[_feature_key],
@@ -311,7 +297,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             case _time:
                 result = {
                     _datum.key: _datum.value
-                    for _datum in self._read_selection(
+                    for _datum in self.__mpdataset_read__(
                         selection=Selection(
                             coords=[_time],
                         ),
@@ -538,7 +524,6 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
 
     @cached_property
     def index(self) -> "DatasetIndex[Coord, Key, Value]":
-        self._dataset.__mpdataset_get_coord_range__(self._selection)
         return DatasetIndex(
             dataset=self._dataset,
             selection=self._selection,
@@ -565,11 +550,11 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
     #     raise NotImplementedError
 
     def enumerate(self):
-        for datum in self._dataset._read_selection(selection=self._selection):
+        for datum in self._dataset.__mpdataset_read__(selection=self._selection):
             yield datum.coord, datum.value
 
     def __iter__(self):
-        for datum in self._dataset._read_selection(selection=self._selection):
+        for datum in self._dataset.__mpdataset_read__(selection=self._selection):
             yield datum.value
 
     def to_list(self):

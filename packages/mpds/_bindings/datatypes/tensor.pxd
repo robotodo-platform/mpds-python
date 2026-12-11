@@ -6,7 +6,7 @@ from libc.stdint cimport int64_t, uint8_t, uint16_t, uint64_t
 from libcpp.memory cimport shared_ptr
 from libcpp.optional cimport optional
 from libcpp.vector cimport vector
-from mpds._core.device cimport DeviceSpec
+from mpds._bindings.device cimport DeviceSpec
 
 
 cdef extern from "dlpack/dlpack.h":
@@ -81,7 +81,7 @@ cdef extern from "mpds/datatypes/tensor.hpp" namespace "mpds":
 
 ctypedef const Tensor ConstTensor
 
-cdef extern from "_core/python.hpp" namespace "mpds::python":
+cdef extern from "_bindings/python.hpp" namespace "mpds::python":
     object tensor_capsule(const shared_ptr[ConstTensor]&)
 
 cdef inline shared_ptr[ConstTensor] tensor_from_capsule(object capsule):

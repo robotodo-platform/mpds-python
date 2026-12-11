@@ -114,7 +114,7 @@ objects, and wraps results.
 
 Registrations live with their codec modules: `register_codecs(registry)` in
 `mpds.codecs.data_json.codec` and `mpds.codecs.data_numpy.codec`. Core's native codec modules
-own their corresponding native registrations. `_core/python.hpp` contains the
+own their corresponding native registrations. `_bindings/python.hpp` contains the
 CPython ownership and DLPack glue required by the bindings; `codecs/data_python`
 contains the Python codec adapter.
 

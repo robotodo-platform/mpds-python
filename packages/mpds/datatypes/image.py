@@ -6,7 +6,7 @@ from typing import Any, TYPE_CHECKING
 import enum
 
 import cython
-import cython.cimports.mpds._core.datatypes.image as core_image
+import cython.cimports.mpds._bindings.datatypes.image as core_image
 import numpy
 import numpy.typing
 
@@ -18,7 +18,7 @@ from cython.cimports.libcpp.optional import optional
 from cython.cimports.libcpp.vector import vector
 from cython.cimports.libc.stdint import uint8_t
 from cython.cimports.cpython.bytes import PyBytes_FromStringAndSize
-import cython.cimports.mpds._core.datatypes.tensor as core_tensor
+import cython.cimports.mpds._bindings.datatypes.tensor as core_tensor
 from mpds.datatypes.tensor import Tensor
 
 from mpds._utils.imports import check_imports

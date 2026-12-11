@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "_core/python.hpp"
+#include "_bindings/python.hpp"
 #include "mpds/utils/io.hpp"
 
 #include <algorithm>

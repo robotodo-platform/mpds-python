@@ -5,7 +5,7 @@ import enum
 
 import cython
 from cython.cimports.libcpp.string import string
-import cython.cimports.mpds._core.device as core_device
+import cython.cimports.mpds._bindings.device as core_device
 
 
 class DeviceType(enum.IntEnum):

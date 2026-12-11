@@ -133,7 +133,7 @@ finally:
     reader.close()
 assert np.asarray(values[cameras[0]][0]).shape == (a.height, a.width, 3)
 paths = sorted({line.split()[-1] for line in Path('/proc/self/maps').read_text().splitlines()
-                if any(name in line for name in ['libmpds_core.so', 'libgstnvvideo4linux2.so', 'libgstnvvidconv.so', 'libgstreamer-1.0'])})
+                if any(name in line for name in ['libmpds-core.so', 'libgstnvvideo4linux2.so', 'libgstnvvidconv.so', 'libgstreamer-1.0'])})
 result = {'device': 'Jetson Orin NVENC 0', 'encoder': 'nvv4l2h264enc',
                   'encoder_options': settings, 'warmup': a.warmup, 'iterations': a.iterations,
                   'width': a.width, 'height': a.height, 'cameras': a.cameras,
