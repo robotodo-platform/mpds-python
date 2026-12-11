@@ -14,7 +14,7 @@ from collections.abc import Mapping, Iterable, Iterator, Sequence
 import numpy
 
 from mpds_generic._utils.imports import check_imports
-from mpds_generic.errors import UnsupportedOperationError
+from mpds_generic.errors import UnsupportedError
 from mpds_generic.primitives.null import NA
 from mpds_generic.primitives.interval import Interval
 from mpds_generic.display import ViewableMixin
@@ -59,7 +59,11 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
-        self.__mpdataset_finalize__()
+        try:
+            self.__mpdataset_finalize__()
+        except Exception:
+            if exc_type is None:
+                raise
 
     def close(self):
         self.__mpdataset_finalize__()
@@ -93,7 +97,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
         try:
             num_rows = self.index.count()
-        except UnsupportedOperationError:
+        except UnsupportedError:
             num_rows = NA
         num_columns = len(self.spec["columns"])
         return (num_rows, num_columns)
@@ -113,7 +117,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             The coordinate of the datum. If omitted (or None), the backend
             determines the coordinate, if automatic coordinates are supported.
 
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the dataset does not support appending (e.g. a read-only dataset).
         """
 
@@ -135,7 +139,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         r"""
         Iterate over the timestamps and the datums in this dataset.
 
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the dataset does not support iteration (e.g. a write-only dataset).
         :returns:
             An iterable of `(timestamp, data)` tuples,
@@ -159,7 +163,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         r"""
         Iterate over the datums in this dataset.
 
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the dataset does not support iteration (e.g. a write-only dataset).
         :returns:
             An iterable of datums, where each datum is a mapping of feature keys to feature data.
@@ -406,7 +410,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         :returns:
             A mapping from each encountered feature key to a list of its data
             points.
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the dataset does not support traversal.
         """
 
@@ -428,7 +432,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
         :returns:
             A list of datum mappings in timestamp order.
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the dataset does not support iteration.
         """
 
@@ -446,7 +450,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             copy behavior to the implementation.
         :returns:
             A NumPy array representing the datums in this dataset.
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If this dataset implementation cannot be converted to a NumPy
             array.
         """
@@ -469,7 +473,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             columns.
         :raises OptionalImportError:
             If pandas is not installed.
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the dataset does not support traversal.
         """
 
@@ -564,7 +568,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         :returns:
             A list of data points in sequence order. Timestamps are not
             included.
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the sequence does not support iteration.
         """
 
@@ -580,7 +584,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
             Whether to copy the data. When ``None``, a copy is made.
         :returns:
             A NumPy array containing the data points in sequence order.
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the sequence does not support iteration.
         """
 
@@ -612,7 +616,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
             A pandas Series indexed by timestamp.
         :raises OptionalImportError:
             If pandas is not installed.
-        :raises UnsupportedOperationError:
+        :raises UnsupportedError:
             If the sequence does not support enumeration.
         """
 

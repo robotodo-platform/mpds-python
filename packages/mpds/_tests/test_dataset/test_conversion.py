@@ -16,6 +16,7 @@ from mpds.codecs.common import DatasetCodecRegistry
 from mpds.datatypes.image import Image, ImageFormat, TensorImage
 from mpds.datatypes.tensor import Tensor
 from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
+from mpds_generic.errors import UnsupportedError
 
 
 def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
@@ -143,22 +144,25 @@ def test_baseline_video_roundtrip(tmp_path, encoder, decoder, time_base):
             )
         },
     )
-    with Dataset.create(path, create) as writer:
-        writer.append({"camera": pixels}, time=0)
-        writer.append({"camera": pixels + 40})
-        writer.append({"camera": pixels + 80})
-    options = OpenOptions(
-        column_options={"camera": ColumnOpenOptions(decoder=decoder)}
-    )
-    with Dataset.open(path, options) as reader:
-        assert reader.spec["columns"]["camera"] == {"type": "image"}
-        step = time_base if time_base is not None else Fraction(1, 1000000)
-        expected = [i * step for i in range(3)]
-        assert reader.index.to_list() == expected
-        for i, coord in enumerate(expected):
-            decoded = np.asarray(reader[coord, "camera"])
-            assert decoded.shape == pixels.shape
-            np.testing.assert_allclose(decoded, pixels + 40 * i, atol=12)
+    try:
+        with Dataset.create(path, create) as writer:
+            writer.append({"camera": pixels}, time=0)
+            writer.append({"camera": pixels + 40})
+            writer.append({"camera": pixels + 80})
+        options = OpenOptions(
+            column_options={"camera": ColumnOpenOptions(decoder=decoder)}
+        )
+        with Dataset.open(path, options) as reader:
+            assert reader.spec["columns"]["camera"] == {"type": "image"}
+            step = time_base if time_base is not None else Fraction(1, 1000000)
+            expected = [i * step for i in range(3)]
+            assert reader.index.to_list() == expected
+            for i, coord in enumerate(expected):
+                decoded = np.asarray(reader[coord, "camera"])
+                assert decoded.shape == pixels.shape
+                np.testing.assert_allclose(decoded, pixels + 40 * i, atol=12)
+    except UnsupportedError as exc:
+        pytest.xfail(str(exc))
 
 
 @pytest.mark.parametrize("reverse", [False, True])

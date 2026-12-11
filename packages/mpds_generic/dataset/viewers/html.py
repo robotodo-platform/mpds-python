@@ -5,7 +5,7 @@ from typing import Any
 
 from mpds_generic._utils.imports import check_imports
 from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetIndex
-from mpds_generic.errors import UnsupportedOperationError
+from mpds_generic.errors import UnsupportedError
 
 
 
@@ -38,7 +38,7 @@ class DatasetHTMLViewer:
     def _repr_html_(self) -> str:
         try:
             num_rows = self._dataset.index.count()
-        except UnsupportedOperationError:
+        except UnsupportedError:
             num_rows = "?"
 
         num_columns = len(self._dataset.spec["columns"])
@@ -116,7 +116,7 @@ class DatasetColumnHTMLViewer:
     def _repr_html_(self) -> str:
         try:
             num_rows = self._data_sequence.count()
-        except UnsupportedOperationError:
+        except UnsupportedError:
             num_rows = "?"
 
         display_rows = 0

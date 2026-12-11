@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+from mpds._bindings.errors cimport translate_exception
 from cpython.pycapsule cimport PyCapsule_GetPointer
 # Native declarations shared by the Cython API modules.
 from libc.stddef cimport size_t
@@ -49,8 +50,8 @@ cdef extern from "<span>" namespace "std":
 cdef extern from "mpds/datatypes/buffer.hpp" namespace "mpds":
     cdef cppclass Buffer:
         @staticmethod
-        Buffer from_vector(vector[uint8_t]) except +
-        const uint8_t* data() except +
+        Buffer from_vector(vector[uint8_t]) except +translate_exception
+        const uint8_t* data() except +translate_exception
         size_t size() const
 
 cdef extern from "mpds/datatypes/tensor.hpp" namespace "mpds":
@@ -68,13 +69,13 @@ cdef extern from "mpds/datatypes/tensor.hpp" namespace "mpds":
 
     cdef cppclass Tensor "mpds::Tensor":
         @staticmethod
-        shared_ptr[const Tensor] from_dlpack(DLManagedTensor*) except +
+        shared_ptr[const Tensor] from_dlpack(DLManagedTensor*) except +translate_exception
         @staticmethod
-        shared_ptr[const Tensor] from_dlpack(DLManagedTensorVersioned*) except +
-        DLManagedTensorVersioned* to_dlpack() except +
-        DLManagedTensor* to_dlpack_legacy() except +
-        shared_ptr[const Tensor] copy(optional[DeviceSpec], bint) except +
-        Buffer to_buffer() except +
+        shared_ptr[const Tensor] from_dlpack(DLManagedTensorVersioned*) except +translate_exception
+        DLManagedTensorVersioned* to_dlpack() except +translate_exception
+        DLManagedTensor* to_dlpack_legacy() except +translate_exception
+        shared_ptr[const Tensor] copy(optional[DeviceSpec], bint) except +translate_exception
+        Buffer to_buffer() except +translate_exception
         TensorShape shape() const
         TensorDType dtype() const
 

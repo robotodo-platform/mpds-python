@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+from mpds._bindings.errors cimport translate_exception
 from cpython.pycapsule cimport PyCapsule_GetPointer
 # Native declarations shared by the Cython API modules.
 from cpython.ref cimport PyObject
@@ -37,30 +38,30 @@ cdef extern from "mpds/datatypes/common.hpp" namespace "mpds":
 
 cdef extern from "mpds/dataset/codec_registry.hpp" namespace "mpds":
     cdef cppclass DatasetCodecRegistry "mpds::DatasetCodecRegistry":
-        DatasetCodecRegistry(bint register_builtins) except +
-        void register_default_encoder(DataType dtype, string selector) except +
-        void register_default_decoder(DataType dtype, string selector) except +
+        DatasetCodecRegistry(bint register_builtins) except +translate_exception
+        void register_default_encoder(DataType dtype, string selector) except +translate_exception
+        void register_default_decoder(DataType dtype, string selector) except +translate_exception
 
 
 cdef extern from "mpds/datatypes/object.hpp" namespace "mpds":
     cdef cppclass Object "mpds::Object":
-        Object() except +
+        Object() except +translate_exception
         @staticmethod
-        Object parse(const string& text) except +
-        string dump() except +
+        Object parse(const string& text) except +translate_exception
+        string dump() except +translate_exception
 
 cdef extern from "mpds/dataset/spec.hpp" namespace "mpds":
     cdef cppclass DatasetSpec "mpds::DatasetSpec":
         DatasetSpec() noexcept
         optional[Object] raw_fields
         @staticmethod
-        DatasetSpec parse(const Object&) except +
-        Object serialize() except +
-        optional[DataType] column_type(const string&) except +
+        DatasetSpec parse(const Object&) except +translate_exception
+        Object serialize() except +translate_exception
+        optional[DataType] column_type(const string&) except +translate_exception
 
 cdef extern from "<filesystem>" namespace "std::filesystem":
     cdef cppclass Path "std::filesystem::path":
-        Path(const string& path) except + nogil
+        Path(const string& path) except +translate_exception nogil
 
 
 cdef extern from "mpds/utils/io.hpp" namespace "mpds::utils":
@@ -68,18 +69,18 @@ cdef extern from "mpds/utils/io.hpp" namespace "mpds::utils":
         pass
 
 cdef extern from "_bindings/python_io.hpp" namespace "mpds::python":
-    shared_ptr[FileIO] python_file_io(PyObject*) except +
+    shared_ptr[FileIO] python_file_io(PyObject*) except +translate_exception
 
 
 cdef extern from "mpds/utils/task.hpp" namespace "mpds::utils":
     cdef cppclass Task[T]:
-        T get() except + nogil
+        T get() except +translate_exception nogil
 
 cdef extern from "mpds/dataset.hpp" namespace "mpds":
     cdef cppclass Value "mpds::Value":
-        Value() except +
-        Value(const shared_ptr[const Tensor]&) except +
-        Value(const shared_ptr[const Image]&) except +
+        Value() except +translate_exception
+        Value(const shared_ptr[const Tensor]&) except +translate_exception
+        Value(const shared_ptr[const Image]&) except +translate_exception
 
 ctypedef unordered_map[string, Value] Row
 
@@ -99,7 +100,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         optional[DeviceSpec] device
 
     cdef cppclass CreateOptions "mpds::CreateOptions":
-        CreateOptions() except +
+        CreateOptions() except +translate_exception
         DatasetSpec spec
         optional[Object] userdata
         cppmap[string, ColumnCreateOptions] column_options
@@ -113,55 +114,55 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         optional[DeviceSpec] device
 
     cdef cppclass Selection "mpds::Selection":
-        Selection() except +
+        Selection() except +translate_exception
 
     cdef cppclass SampleCoord "mpds::SampleCoord":
         Fraction coord
         string key
 
     cdef cppclass DatasetSample "mpds::DatasetSample":
-        DatasetSample() except +
+        DatasetSample() except +translate_exception
         Fraction coord
         string key
         Value value
 
     cdef cppclass DatasetIterator "mpds::Dataset::SampleIterator":
-        Task[optional[DatasetSample]] next() except + nogil
+        Task[optional[DatasetSample]] next() except +translate_exception nogil
 
     cdef cppclass CoordIterator "mpds::Dataset::CoordIterator":
-        CoordIterator(const CoordIterator&) except + nogil
-        Task[optional[SampleCoord]] next() except + nogil
+        CoordIterator(const CoordIterator&) except +translate_exception nogil
+        Task[optional[SampleCoord]] next() except +translate_exception nogil
 
     cdef cppclass Dataset "mpds::Dataset":
         const DatasetSpec& spec() const
-        optional[Object] userdata() except + nogil
-        void set_userdata(optional[Object] value) except + nogil
+        optional[Object] userdata() except +translate_exception nogil
+        void set_userdata(optional[Object] value) except +translate_exception nogil
         @staticmethod
         Task[unique_ptr[Dataset]] create(const Path& path,
-                                            CreateOptions options) except + nogil
+                                            CreateOptions options) except +translate_exception nogil
         @staticmethod
         Task[unique_ptr[Dataset]] create(shared_ptr[FileIO] file,
-                                            CreateOptions options) except + nogil
+                                            CreateOptions options) except +translate_exception nogil
         @staticmethod
         Task[unique_ptr[Dataset]] open(const Path& path,
-                                          OpenOptions options) except + nogil
+                                          OpenOptions options) except +translate_exception nogil
         @staticmethod
         Task[unique_ptr[Dataset]] open(shared_ptr[FileIO] file,
-                                          OpenOptions options) except + nogil
-        Task[void] write_sample(DatasetSample sample) except + nogil
-        Task[void] write_sample(optional[Fraction] coord, string key, Value value) except + nogil
-        DatasetIterator read_samples(Selection selection, bint sort_coord) except + nogil
-        CoordIterator read_coords(Selection selection) except + nogil
-        Task[void] close() except + nogil
+                                          OpenOptions options) except +translate_exception nogil
+        Task[void] write_sample(DatasetSample sample) except +translate_exception nogil
+        Task[void] write_sample(optional[Fraction] coord, string key, Value value) except +translate_exception nogil
+        DatasetIterator read_samples(Selection selection, bint sort_coord) except +translate_exception nogil
+        CoordIterator read_coords(Selection selection) except +translate_exception nogil
+        Task[void] close() except +translate_exception nogil
 
 cdef extern from "_bindings/python.hpp" namespace "mpds::python":
     Selection interval_selection(optional[Fraction] begin, optional[Fraction] end,
                                  bint include_begin, bint include_end,
-                                 optional[vector[string]] keys) except +
+                                 optional[vector[string]] keys) except +translate_exception
     Selection discrete_selection(vector[Fraction] coords,
-                                 optional[vector[string]] keys) except +
-    Value python_value(PyObject*) except +
-    object to_python_value(const Value&) except +
+                                 optional[vector[string]] keys) except +translate_exception
+    Value python_value(PyObject*) except +translate_exception
+    object to_python_value(const Value&) except +translate_exception
 
 cdef extern from "_bindings/python.hpp" namespace "mpds::python":
     object registry_capsule(const shared_ptr[DatasetCodecRegistry]&)

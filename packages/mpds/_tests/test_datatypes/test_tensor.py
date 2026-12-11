@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from mpds.datatypes.tensor import Tensor
+from mpds_generic.errors import UnsupportedError
 
 
 def test_tensor_numpy_interop():
@@ -169,7 +170,7 @@ def test_negative_strides(array):
     assert np.shares_memory(np.asarray(tensor.copy()), array)
     np.testing.assert_array_equal(np.asarray(tensor), array)
     assert tensor.to_buffer() == array.tobytes()
-    with pytest.raises(RuntimeError, match="deep tensor copies"):
+    with pytest.raises(UnsupportedError, match="deep tensor copies"):
         tensor.copy(deep=True)
 
 

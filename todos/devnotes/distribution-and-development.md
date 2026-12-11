@@ -5,7 +5,7 @@ The local `../mpds-core/dist` channel is temporary until Core is published.
 Python consumes the `mpds-core` CMake target and must be rebuilt against the
 matching Core packages after native API or ABI changes.
 
-`pixi run build` creates an sdist and a wheel; `pixi run install` builds and
+`pixi run dist` builds and tests the distribution artifacts; `pixi run pip install .`
 installs the current workspace non-editably. CMake compiles the Cython modules
 against the default Core SDK, and the wheel stages the portable runtime under
 `mpds/_bindings/runtime/`. Native dependencies resolve through the installed

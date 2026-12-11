@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+from mpds._bindings.errors cimport translate_exception
 
 from libcpp.string cimport string
 
@@ -14,5 +15,5 @@ cdef extern from "mpds/device.hpp" namespace "mpds":
         DeviceType type
         int id
         @staticmethod
-        DeviceSpec parse(const string&) except +
-        string serialize() except +
+        DeviceSpec parse(const string&) except +translate_exception
+        string serialize() except +translate_exception

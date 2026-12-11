@@ -2,10 +2,7 @@
 name = "mpds-python"
 # Temporary local mpds-core channel; replace with the published channel later.
 channels = ["../mpds-core/dist", "robotodo-platform/label/dev", "conda-forge"]
-platforms = [
-    { name = "linux-64-glibc228", platform = "linux-64", glibc = "2.28" },
-    { name = "linux-aarch64-glibc228", platform = "linux-aarch64", glibc = "2.28" },
-]
+platforms = ["linux-64", "linux-aarch64"]
 
 [activation.env]
 PYTHONNOUSERSITE = "1"
@@ -13,7 +10,6 @@ PYTHONNOUSERSITE = "1"
 [dependencies]
 python = "3.10.*"
 pip = "*"
-cxx-compiler = "*"
 cmake = ">=3.26"
 ninja = ">=1.5"
 python-build = "*"
@@ -24,59 +20,44 @@ mpds-core-devel = { version = "*", build = "???????_*" }
 binutils = "*"
 patchelf = ">=0.14.5"
 
-# The manylinux 2.28 sysroot is architecture-specific.
-[target.linux-64.dependencies]
-sysroot_linux-64 = "2.28.*"
-
-[target.linux-aarch64.dependencies]
-sysroot_linux-aarch64 = "2.28.*"
-
 [target.linux.pypi-dependencies]
 auditwheel = ">=6.4"
 
-[target.linux.tasks.build]
-args = [{ arg = "output", default = "build" }]
-cmd = '''
-set -e
-
-runtime="$("$PIXI_EXE" run -e runtime printenv CONDA_PREFIX)"
-mkdir -p build dist "{{ output }}"
-report="$(mktemp build/.mpds-build-report.XXXXXX)"
-
-python -m build --outdir "{{ output }}" --report "$report" \
-  -Ccmake.build-type=Release \
-  -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
-  -C"wheel.force-include.$runtime/lib=mpds/_bindings/runtime/lib" \
-  -C"wheel.force-include.$runtime/libexec=mpds/_bindings/runtime/libexec" \
-  -C"wheel.force-include.$runtime/share=mpds/_bindings/runtime/share"
-
-wheel="$(python -c 'import json,sys; print(next(a["path"] for a in json.load(open(sys.argv[1]))["artifacts"] if a["kind"] == "wheel"))' "$report")"
-sdist="$(python -c 'import json,sys; print(next(a["path"] for a in json.load(open(sys.argv[1]))["artifacts"] if a["kind"] == "sdist"))' "$report")"
-rm -f -- "$report"
-
-auditwheel repair --strip --exclude '*' -w dist "$wheel"
-python -c 'import pathlib,shutil,sys; src=pathlib.Path(sys.argv[1]); dst=pathlib.Path(sys.argv[2])/src.name; shutil.copy2(src,dst) if src.resolve() != dst.resolve() else None' "$sdist" dist
-'''
-
-[target.linux.tasks.install]
+[target.linux.tasks.dist]
+args = [{ arg = "dist", default = "dist/" }]
 cmd = '''
 set -e
 
 mkdir -p build
-staging="$(mktemp -d build/mpds-install.XXXXXX)"
+tmp="$(mktemp -d build/XXXXXX)"
 
-"$PIXI_EXE" run build "$staging"
-python -m pip install --force-reinstall "$staging"/*.whl
-rm -rf -- "$staging"
+package_staging="$("$PIXI_EXE" run -e package-staging printenv CONDA_PREFIX)"
+python -m build --outdir "$tmp" \
+  -Ccmake.build-type=Release \
+  -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
+  -C"wheel.force-include.$package_staging/lib=mpds/_bindings/runtime/lib" \
+  # TODO fix when mpds-gst is ready
+  # -C"wheel.force-include.$package_staging/opt=mpds/_bindings/runtime/opt" \
+
+auditwheel repair --strip --exclude '*' -w "$tmp/dist" "$tmp"/*.whl
+wheel=$(echo "$tmp"/dist/*.whl)
+
+python -m venv "$tmp/.venv"
+"$tmp/.venv/bin/python" -m pip install "$wheel[test]" pytest
+"$tmp/.venv/bin/python" -m pytest --pyargs mpds mpds_generic
+
+mkdir -p "{{ dist }}"
+cp "$tmp"/*.tar.gz "$wheel" "{{ dist }}/"
+rm -rf -- "$tmp"
 '''
 
-[feature.runtime]
-platforms = ["linux-64-glibc228", "linux-aarch64-glibc228"]
+[feature.conda-toolchain.dependencies]
+cxx-compiler = "*"
 
-[feature.runtime.dependencies]
+[feature.package-staging.dependencies]
 mpds-core = { version = "*", build = "portable_*" }
-libgcc = "*"
-libstdcxx = "*"
 
 [environments]
-runtime = { features = ["runtime"], no-default-feature = true }
+default = ["conda-toolchain"]
+system-toolchain = []
+package-staging = { features = ["package-staging"], no-default-feature = true }

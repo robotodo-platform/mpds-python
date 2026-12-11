@@ -9,5 +9,5 @@ class InvalidOrderError(Exception):
     pass
 
 
-class UnsupportedOperationError(Exception):
+class UnsupportedError(Exception):
     pass
