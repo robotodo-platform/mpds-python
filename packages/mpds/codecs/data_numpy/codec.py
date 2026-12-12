@@ -13,7 +13,7 @@ from mpds.codecs.common import (
     PythonDataEncoder,
 )
 
-NUMPY_CODEC_URI = "urn:mpds:npy:v1"
+NUMPY_CODEC_URI = "https://numpy.org/neps/nep-0001-npy-format.html"
 
 
 class NumpyEncoder(PythonDataEncoder):
