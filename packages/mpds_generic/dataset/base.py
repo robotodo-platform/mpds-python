@@ -213,7 +213,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                 for a subset of columns or a single column.
 
         :returns:
-            The selected dataset view, column view, row, or value, depending on :param:`subscript`.
+            The selected dataset view, column view, row, or value, depending on ``subscript``.
         """
 
         def _resolve_coord_selection(

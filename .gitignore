@@ -113,6 +113,7 @@ instance/
 
 # Sphinx documentation
 docs/_build/
+docs/content/references/_autosummary/
 docs/_jupyterlite/_output/
 docs/.jupyterlite.doit.db
 

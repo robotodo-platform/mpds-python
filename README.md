@@ -22,6 +22,18 @@ pixi run pip install ".[test]" pytest
 pixi run python -m pytest
 ```
 
+## Documentation
+
+After completing the development setup, activate the Pixi environment:
+
+```sh
+pixi shell
+pip install ".[docs]"
+jupyter-book build docs
+```
+
+See [docs/README.md](docs/README.md) for details.
+
 ## Packaging
 
 ```sh

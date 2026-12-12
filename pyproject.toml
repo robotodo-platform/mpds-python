@@ -20,20 +20,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-display = ["pillow"]
-test = ["pillow", "pandas", "rich"]
+full = ["ipython", "rich", "pillow", "pandas"]
+test = ["mpds[full]"]
 lint = [
     "ruff",
 ]
 
-[dependency-groups]
 docs = [
-    "sphinx>=8,<10",
-    "sphinx-book-theme>=1.1,<2",
-    "myst-nb>=1.2,<2",
-    "jupyterlite-sphinx>=0.23,<1",
-    "jupyterlite-core>=0.8,<1",
-    "jupyterlite-pyodide-kernel>=0.8,<1",
+    "mpds[full]",
+    "jupyter-book>=1,<2",
 ]
 
 [tool.scikit-build]

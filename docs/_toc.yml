@@ -1,0 +1,9 @@
+format: jb-book
+root: content/front-page
+parts:
+  - caption: Tutorials
+    chapters:
+      - glob: content/tutorials/*
+  - caption: References
+    chapters:
+      - glob: content/references/*

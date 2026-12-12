@@ -1,0 +1,21 @@
+title: MPDS Python
+author: MPDS Contributors
+
+execute:
+  execute_notebooks: "off"
+
+exclude_patterns: ["_build", "README.md", ".ipynb_checkpoints"]
+
+sphinx:
+  extra_extensions:
+    - sphinx.ext.autodoc
+    - sphinx.ext.autosummary
+    - sphinx.ext.viewcode
+  config:
+    add_module_names: false
+    autosummary_generate: true
+    # API reference pages are linked by autosummary, not the book TOC.
+    suppress_warnings: [myst.domains, etoc.toctree]
+    autodoc_default_options:
+      members: true
+      show-inheritance: true
