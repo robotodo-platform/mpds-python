@@ -151,7 +151,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
                                           OpenOptions options) except +translate_exception nogil
         Task[void] write_sample(DatasetSample sample) except +translate_exception nogil
         Task[void] write_sample(optional[Fraction] coord, string key, Value value) except +translate_exception nogil
-        DatasetIterator read_samples(Selection selection, bint sort_coord) except +translate_exception nogil
+        DatasetIterator read_samples(Selection selection, bint group_coord) except +translate_exception nogil
         CoordIterator read_coords(Selection selection) except +translate_exception nogil
         Task[void] close() except +translate_exception nogil
 

@@ -19,20 +19,35 @@ class Interval(Generic[_ComparableT]):
     Open/closed interval.
     """
 
-    begin: _ComparableT
-    end: _ComparableT
+    begin: _ComparableT | None
+    end: _ComparableT | None
     inclusive: Tuple[bool, bool] = (True, True)
 
+    def __post_init__(self):
+        if self.begin is None or self.end is None:
+            object.__setattr__(self, "inclusive", (
+                self.begin is not None and self.inclusive[0],
+                self.end is not None and self.inclusive[1],
+            ))
+
     def math_repr(self, repr: Callable[[Any], str] = str) -> str:
-        left_bracket = "[" if self.inclusive[0] else "("
-        right_bracket = "]" if self.inclusive[1] else ")"
-        return f"{left_bracket}{repr(self.begin)}, {repr(self.end)}{right_bracket}"
+        left_bracket = "[" if self.begin is not None and self.inclusive[0] else "("
+        right_bracket = "]" if self.end is not None and self.inclusive[1] else ")"
+        begin = "-∞" if self.begin is None else repr(self.begin)
+        end = "∞" if self.end is None else repr(self.end)
+        return f"{left_bracket}{begin}, {end}{right_bracket}"
+
+    @property
+    def _begin_key(self):
+        return (0, None, False) if self.begin is None else (1, self.begin, not self.inclusive[0])
+
+    @property
+    def _end_key(self):
+        return (2, None, False) if self.end is None else (1, self.end, self.inclusive[1])
 
     @property
     def _order_key(self):
-        left_open = not self.inclusive[0]
-        right_closed = self.inclusive[1]
-        return self.begin, left_open, self.end, right_closed
+        return self._begin_key, self._end_key
 
     def __lt__(self, other: "Interval[_ComparableT] | _ComparableT") -> bool:
         other = self._cast(other)
@@ -73,27 +88,9 @@ class Interval(Generic[_ComparableT]):
         if not intervals:
             raise ValueError("Cannot take convex hull of only empty intervals")
 
-        begin = min(interval.begin for interval in intervals)
-        end = max(interval.end for interval in intervals)
-
-        # The hull includes the left endpoint iff some interval that starts
-        # at the leftmost begin actually includes that endpoint.
-        begin_inclusive = any(
-            interval.begin == begin and interval.inclusive[0]
-            for interval in intervals
-        )
-
-        # Same idea for the right endpoint.
-        end_inclusive = any(
-            interval.end == end and interval.inclusive[1]
-            for interval in intervals
-        )
-
-        return cls(
-            begin=begin,
-            end=end,
-            inclusive=(begin_inclusive, end_inclusive),
-        )
+        left = min(intervals, key=lambda interval: interval._begin_key)
+        right = max(intervals, key=lambda interval: interval._end_key)
+        return cls(left.begin, right.end, (left.inclusive[0], right.inclusive[1]))
 
     @property
     def is_empty(self):
@@ -111,6 +108,8 @@ class Interval(Generic[_ComparableT]):
         True
         """
 
+        if self.begin is None or self.end is None:
+            return False
         return not (self.begin < self.end or (
             self.begin == self.end and all(self.inclusive)
         ))
@@ -153,59 +152,24 @@ class Interval(Generic[_ComparableT]):
         (None, None, Interval(begin=0, end=10, inclusive=(True, True)))
         """
 
-        def _boundary_is_strictly_before(
-            left: tuple[_Comparable, bool],
-            right: tuple[_Comparable, bool],
-        ) -> bool:
-            return left[0] < right[0] or (
-                left[0] == right[0] and not (left[1] and right[1])
-            )
-
         interval = self._cast(interval)
-
-        begin, begin_inclusive = max(
-            (self.begin, self.inclusive[0]),
-            (interval.begin, interval.inclusive[0]),
-            key=lambda x: (x[0], not x[1]),
-        )
-        end, end_inclusive = min(
-            (self.end, self.inclusive[1]),
-            (interval.end, interval.inclusive[1]),
-            key=lambda x: (x[0], x[1]),
-        )
-
-        middle = Interval(
-            begin=begin,
-            end=end,
-            inclusive=(begin_inclusive, end_inclusive),
-        )
-
+        middle = self.intersect(self, interval)
         if middle.is_empty:
-            # interval is completely to the left of self
-            if _boundary_is_strictly_before(
-                (interval.end, interval.inclusive[1]),
-                (self.begin, self.inclusive[0]),
-            ):
-                return None, None, self
+            return (None, None, self) if interval.is_left_of(self) else (self, None, None)
 
-            # interval is completely to the right of self
-            return self, None, None
+        left = None
+        if middle.begin is not None:
+            left = Interval(self.begin, middle.begin,
+                            (self.inclusive[0], not middle.inclusive[0]))
+            if left.is_empty:
+                left = None
 
-        left = Interval(
-            begin=self.begin,
-            end=middle.begin,
-            inclusive=(self.inclusive[0], not middle.inclusive[0]),
-        )
-        if left.is_empty:
-            left = None
-
-        right = Interval(
-            begin=middle.end,
-            end=self.end,
-            inclusive=(not middle.inclusive[1], self.inclusive[1]),
-        )
-        if right.is_empty:
-            right = None
+        right = None
+        if middle.end is not None:
+            right = Interval(middle.end, self.end,
+                             (not middle.inclusive[1], self.inclusive[1]))
+            if right.is_empty:
+                right = None
 
         return left, middle, right
 
@@ -241,16 +205,7 @@ class Interval(Generic[_ComparableT]):
         if self.is_empty:
             return False
 
-        return (
-            not self._boundary_is_strictly_before(
-                (interval.begin, interval.inclusive[0]),
-                (self.begin, self.inclusive[0]),
-            )
-            and not self._boundary_is_strictly_before(
-                (self.end, self.inclusive[1]),
-                (interval.end, interval.inclusive[1]),
-            )
-        )
+        return self._begin_key <= interval._begin_key and interval._end_key <= self._end_key
 
     @classmethod
     def _boundary_is_strictly_before(
@@ -258,6 +213,8 @@ class Interval(Generic[_ComparableT]):
         left: tuple[_ComparableT, bool],
         right: tuple[_ComparableT, bool],
     ) -> bool:
+        if left[0] is None or right[0] is None:
+            return False
         return left[0] < right[0] or (
             left[0] == right[0] and not (left[1] and right[1])
         )
@@ -324,31 +281,13 @@ class Interval(Generic[_ComparableT]):
         if not intervals:
             raise ValueError("At least one interval is required")
 
-        begin, begin_inclusive = max(
-            (
-                (interval.begin, interval.inclusive[0])
-                for interval in intervals
-            ),
-            key=lambda x: (x[0], not x[1]),
-        )
-        end, end_inclusive = min(
-            (
-                (interval.end, interval.inclusive[1])
-                for interval in intervals
-            ),
-            key=lambda x: (x[0], x[1]),
-        )
-
-        if begin == end:
-            begin_inclusive = end_inclusive = (
-                begin_inclusive and end_inclusive
-            )
-
-        return cls(
-            begin=begin,
-            end=end,
-            inclusive=(begin_inclusive, end_inclusive),
-        )
+        left = max(intervals, key=lambda interval: interval._begin_key)
+        right = min(intervals, key=lambda interval: interval._end_key)
+        begin, end = left.begin, right.end
+        begin_inclusive, end_inclusive = left.inclusive[0], right.inclusive[1]
+        if begin is not None and begin == end:
+            begin_inclusive = end_inclusive = begin_inclusive and end_inclusive
+        return cls(begin, end, (begin_inclusive, end_inclusive))
 
     def intersects(self, other: "Interval[_ComparableT]") -> bool:
         r"""
@@ -374,22 +313,13 @@ class Interval(Generic[_ComparableT]):
         False
         """
 
-        if self.is_empty or other.is_empty:
-            return False
-
-        if self.end < other.begin:
-            return False
-        if other.end < self.begin:
-            return False
-
-        if self.end == other.begin:
-            return self.inclusive[1] and other.inclusive[0]
-        if other.end == self.begin:
-            return other.inclusive[1] and self.inclusive[0]
-
-        return True
+        return not (self.is_empty or other.is_empty or self.intersect(self, other).is_empty)
 
     # TODO does this belong here??
     def clamp(self, value: _ComparableT) -> _ComparableT:
-        assert self.inclusive == (True, True)
-        return max(self.begin, min(value, self.end))
+        assert (self.begin is None or self.inclusive[0]) and (self.end is None or self.inclusive[1])
+        if self.end is not None:
+            value = min(value, self.end)
+        if self.begin is not None:
+            value = max(self.begin, value)
+        return value

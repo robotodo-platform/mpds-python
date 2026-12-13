@@ -6,7 +6,7 @@ from typing import Any, Callable, Generic, IO, TypeAlias
 
 from mpds_generic.dataset.protocol import (
     Coord, Key, Value, DatasetProtocol, DatasetSample, DatasetSpec,
-    Selection,
+    Selection, compose_selections,
 )
 from typing_extensions import Self, overload
 from collections.abc import Mapping, Iterable, Iterator, Sequence
@@ -14,7 +14,7 @@ from collections.abc import Mapping, Iterable, Iterator, Sequence
 import numpy
 
 from mpds_generic._utils.imports import check_imports
-from mpds_generic.errors import UnsupportedError
+from mpds_generic.errors import UnsupportedError, ColumnNotFoundError
 from mpds_generic.primitives.null import NA
 from mpds_generic.primitives.interval import Interval
 from mpds_generic.display import ViewableMixin
@@ -30,7 +30,35 @@ Transform: TypeAlias = Callable[
     Iterable[DatasetSample[Coord, Key, Value | Missing]],
 ]
 
+def _align_coords(coords, entries):
+    entries = iter(entries)
+    entry = next(entries, None)
+    for coord in sorted(set(coords)):
+        while entry is not None and entry[0] < coord:
+            entry = next(entries, None)
+        if entry is not None and entry[0] == coord:
+            yield coord, entry[1]
+            entry = next(entries, None)
+        else:
+            yield coord, NA
+
+
 class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
+    def __init__(self, *, source=None, selection=None, transform=None):
+        self._source = source
+        self._selection = selection
+        self._transform = transform
+
+    def _effective_selection(self, selection=None):
+        selected = compose_selections(self._selection, selection)
+        if self._source is None:
+            return selected
+        if self._transform is not None and selected.coords is not None and not isinstance(selected.coords, Interval):
+            # Interpolation targets need not belong to the source domain.
+            parent = self._source._effective_selection()
+            return compose_selections(Selection(keys=parent.keys), selected)
+        return self._source._effective_selection(selected)
+
     @classmethod
     @abc.abstractmethod
     def create(cls, resource: Any, spec: DatasetSpec[Key]) -> Self:
@@ -67,12 +95,6 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
     def close(self):
         self.__mpdataset_finalize__()
-
-    def _selection_bounds(self):
-        ranges = tuple(self.__mpdataset_get_coord_range__().values())
-        if not ranges:
-            return None
-        return min(item.begin for item in ranges), max(item.end for item in ranges)
 
     @property
     def name(self):
@@ -133,7 +155,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
     def enumerate(self) -> Iterator[
         tuple[
             Coord,
-            dict[Key, Value],
+            dict[Key, Value | NA] | NA,
         ]
     ]:
         r"""
@@ -143,13 +165,25 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             If the dataset does not support iteration (e.g. a write-only dataset).
         :returns:
             An iterator of `(coord, row)` tuples in coordinate order.
-            Each row maps column keys to values present at that coordinate.
+            Explicit coordinate lists include missing rows as NA. Explicit
+            column lists include every requested key, using NA for absent values.
         """
 
+        selection = self._effective_selection()
+        keys = selection.keys
+        rows = self._enumerate_samples()
+        if selection.coords is not None and not isinstance(selection.coords, Interval):
+            rows = _align_coords(selection.coords, rows)
+        for coord, row in rows:
+            if keys is not None:
+                row = {key: row.get(key, NA) if row is not NA else NA for key in keys}
+            yield coord, row
+
+    def _enumerate_samples(self):
         missing = object()
         previous = missing
         row = {}
-        for sample in self.__mpdataset_read__(sort_coord=True):
+        for sample in self.__mpdataset_read__(group_coord=True):
             if previous is not missing and sample.coord != previous:
                 yield previous, row
                 row = {}
@@ -165,7 +199,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         :raises UnsupportedError:
             If the dataset does not support iteration (e.g. a write-only dataset).
         :returns:
-            An iterator of rows in coordinate order. Each row maps column keys to values.
+            An iterator of rows in coordinate order, including NA for missing rows.
         """
 
         for _, data in self.enumerate():
@@ -186,15 +220,15 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         ...
 
     @overload
-    def __getitem__(self, subscript: Coord) -> dict[Key, Value]:
+    def __getitem__(self, subscript: Coord) -> dict[Key, Value | NA] | NA:
         ...
 
     @overload
-    def __getitem__(self, subscript: tuple[Coord, list[Key]]) -> dict[Key, Value]:
+    def __getitem__(self, subscript: tuple[Coord, list[Key]]) -> dict[Key, Value | NA]:
         ...
 
     @overload
-    def __getitem__(self, subscript: tuple[Coord, Key]) -> Value:
+    def __getitem__(self, subscript: tuple[Coord, Key]) -> Value | NA:
         ...
 
     def __getitem__(self, subscript):
@@ -207,6 +241,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             Can be one of the following:
 
             - ``dataset[begin:end]``: Select a coordinate range.
+            - ``dataset[[coord1, coord2, ...]]``: Align to explicit coordinates.
             - ``dataset[begin:end, key]``: Select a coordinate range and a subset of columns or a single column.
             - ``dataset[coord]``: Retrieve a row at a specific coordinate.
             - ``dataset[coord, key]``: Retrieve data at a specific coordinate
@@ -214,6 +249,11 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
 
         :returns:
             The selected dataset view, column view, row, or value, depending on ``subscript``.
+
+        Missing samples return NA. Explicit column lists include all selected
+        keys. Unknown columns raise ColumnNotFoundError. Discrete alignment is
+        guaranteed for ascending, unique coordinates; other orders and repeated
+        coordinates have unspecified behavior.
         """
 
         def _resolve_coord_selection(
@@ -231,21 +271,26 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                         # TODO implement
                         raise NotImplementedError("Step is not implemented for coordinate slicing, yet", _slice)
 
-                    bounds = (
-                        self._selection_bounds()
-                        if _slice.start is None or _slice.stop is None
-                        else (_slice.start, _slice.stop)
-                    )
-                    if bounds is None:
-                        return []
+                    if _slice.start is None and _slice.stop is None:
+                        return None
+
                     return Interval(
-                        begin=_slice.start if _slice.start is not None else bounds[0],
-                        end=_slice.stop if _slice.stop is not None else bounds[1],
-                        inclusive=(True, _slice.stop is None),
+                        begin=_slice.start,
+                        end=_slice.stop,
+                        inclusive=(True, False),
                     )
 
                 case _unknown:
-                    raise ValueError(_unknown)
+                    raise TypeError(_unknown)
+
+        def _resolve_keys(keys):
+            if not keys:
+                return ()
+            columns = self.spec["columns"]
+            for key in keys:
+                if key not in columns:
+                    raise ColumnNotFoundError(key)
+            return tuple(dict.fromkeys(keys))
 
         match subscript:
             case list() | Interval() | slice() as _coord_selection:
@@ -259,7 +304,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                 return self.__mpdataset_view__(
                     selection=Selection(
                         coords=_resolve_coord_selection(_coord_selection),
-                        keys=_keys,
+                        keys=_resolve_keys(_keys),
                     ),
                 )
 
@@ -268,12 +313,13 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                     dataset=self,
                     selection=Selection(
                         coords=_resolve_coord_selection(_coord_selection),
-                        keys=[_key],
+                        keys=_resolve_keys([_key]),
                     ),
                     name=_key,
                 )
 
             case _coord, list() as _keys:
+                _keys = _resolve_keys(_keys)
                 result = {
                     _sample.key: _sample.value
                     for _sample in self.__mpdataset_read__(
@@ -283,11 +329,10 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                         ),
                     )
                 }
-                if (missing_keys := set(_keys) - set(result.keys())):
-                    raise KeyError(*missing_keys)
-                return result
+                return {key: result.get(key, NA) for key in _keys}
 
             case _coord, _key:
+                _resolve_keys([_key])
                 for _sample in self.__mpdataset_read__(
                     selection=Selection(
                         coords=[_coord],
@@ -295,7 +340,10 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                     ),
                 ):
                     return _sample.value
-                raise KeyError(_coord, _key)
+                return NA
+
+            case tuple():
+                raise TypeError("expected a coordinate or a coordinate/column pair")
 
             case _coord:
                 result = {
@@ -306,9 +354,10 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                         ),
                     )
                 }
-                if not result:
-                    raise KeyError(_coord)
-                return result
+                keys = self._effective_selection().keys
+                if keys is not None:
+                    return {key: result.get(key, NA) for key in keys}
+                return result if result else NA
 
     def interpolate(self, method: InterpolatorSpec | Mapping[Key, InterpolatorSpec]) -> Self:
         r"""
@@ -402,21 +451,25 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         r"""
         Convert the dataset to a mapping of column keys to value lists.
 
-        Values are collected in column traversal order. Coordinates are not
-        included; use :meth:`enumerate` or :meth:`to_pandas` when coordinates
-        are required.
+        Discrete selections align every column to the requested coordinates,
+        inserting NA for missing samples. Other selections collect each column
+        independently. Coordinates are not included.
 
         :returns:
-            A mapping from each encountered column key to a list of values.
+            A mapping from each declared selected column key to a list of values.
         :raises UnsupportedError:
             If the dataset does not support iteration.
         """
 
-        result_by_key: dict[Key, list[Value]] = dict()
+        result_by_key = {key: [] for key in self.spec["columns"]}
+        selection = self._effective_selection()
+        if selection.coords is not None and not isinstance(selection.coords, Interval):
+            for _, row in self.enumerate():
+                for key, values in result_by_key.items():
+                    values.append(row.get(key, NA) if row is not NA else NA)
+            return result_by_key
 
         for sample in self.__mpdataset_read__():
-            if sample.key not in result_by_key:
-                result_by_key[sample.key] = []
             result_by_key[sample.key].append(sample.value)
 
         return result_by_key
@@ -462,7 +515,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         r"""
         Convert the dataset to a pandas DataFrame.
 
-        The result has one row per coordinate and one column per encountered key.
+        The result has one row per effective coordinate and one column per declared selected key.
         Absent samples are represented as missing values.
 
         :returns:
@@ -476,7 +529,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         with check_imports(["pandas"]):
             import pandas
 
-        return (
+        frame = (
             pandas.DataFrame.from_records(
                 ((sample.coord, sample.key, sample.value) for sample in self.__mpdataset_read__()),
                 columns=["coord", "key", "value"],
@@ -487,6 +540,11 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
                 values="value",
             )
             .rename_axis(index=None, columns=None)
+        )
+        coords = self._effective_selection().coords
+        return frame.reindex(
+            index=sorted(set(coords)) if coords is not None and not isinstance(coords, Interval) else frame.index,
+            columns=self.spec["columns"],
         )
 
     def __repr__(self):
@@ -550,12 +608,19 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
     #     raise NotImplementedError
 
     def enumerate(self):
-        for sample in self._dataset.__mpdataset_read__(selection=self._selection):
-            yield sample.coord, sample.value
+        selected = self._dataset._effective_selection(self._selection)
+        samples = (
+            (sample.coord, sample.value)
+            for sample in self._dataset.__mpdataset_read__(selection=self._selection)
+        )
+        if selected.coords is not None and not isinstance(selected.coords, Interval):
+            yield from _align_coords(selected.coords, samples)
+        else:
+            yield from samples
 
     def __iter__(self):
-        for sample in self._dataset.__mpdataset_read__(selection=self._selection):
-            yield sample.value
+        for _, value in self.enumerate():
+            yield value
 
     def to_list(self):
         r"""
@@ -584,8 +649,11 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
             If the column does not support iteration.
         """
 
+        values = list(self)
+        if dtype is not None and numpy.dtype(dtype).kind == "f":
+            values = [numpy.nan if value is NA else value for value in values]
         return numpy.array(
-            list(self),
+            values,
             dtype=dtype,
             copy=copy if copy is not None else True,
         )
@@ -620,7 +688,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
             import pandas
         index, values = tuple(zip(*self.enumerate())) or ([], [])
         return pandas.Series(
-            data=values,
+            data=[numpy.nan if value is NA else value for value in values],
             index=index,
             name=self.name,
         )
@@ -651,6 +719,11 @@ class DatasetCoords(Generic[Coord, Key, Value], ViewableMixin):
 
     @property
     def range(self):
+        coords = self._dataset._effective_selection(self._selection).coords
+        if coords is not None and not isinstance(coords, Interval):
+            if not coords:
+                return Interval(float("nan"), float("nan"), inclusive=(True, False))
+            return Interval(min(coords), max(coords))
         ranges = self._dataset.__mpdataset_get_coord_range__(
             self._selection,
         ).values()
@@ -660,6 +733,9 @@ class DatasetCoords(Generic[Coord, Key, Value], ViewableMixin):
 
     @cached_property
     def _coords(self):
+        selected = self._dataset._effective_selection(self._selection)
+        if selected.coords is not None and not isinstance(selected.coords, Interval):
+            return sorted(set(selected.coords))
         coords = set()
         for coord, _ in self._dataset.__mpdataset_read_coords__(
             self._selection

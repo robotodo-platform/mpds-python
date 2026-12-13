@@ -6,6 +6,7 @@ from typing import Any
 from mpds_generic._utils.imports import check_imports
 from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetCoords
 from mpds_generic.errors import UnsupportedError
+from mpds_generic.primitives.null import NA
 
 
 
@@ -70,11 +71,8 @@ class DatasetHTMLViewer:
             parts.append(f"<td>{_ipython_format_html(coord)}</td>")
 
             for key in keys:
-                value = data.get(key, None)
-                if value is not None:
-                    parts.append(f"<td>{_ipython_format_html(value)}</td>")
-                else:
-                    parts.append("<td></td>")
+                value = data.get(key, NA) if data is not NA else NA
+                parts.append(f"<td>{_ipython_format_html(value)}</td>")
 
             parts.append("</tr>")
 
@@ -115,7 +113,7 @@ class DatasetColumnHTMLViewer:
 
     def _repr_html_(self) -> str:
         try:
-            num_rows = self._column.count()
+            num_rows = self._column.coords.count()
         except UnsupportedError:
             num_rows = "?"
 

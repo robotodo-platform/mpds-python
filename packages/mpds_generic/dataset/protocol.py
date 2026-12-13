@@ -47,7 +47,7 @@ class Selection(Generic[Coord, Key]):
         if self.coords is None:
             return False
         if isinstance(self.coords, Interval):
-            return self.coords.end <= coord
+            return self.coords.end is not None and self.coords.end <= coord
         return not self.coords or max(self.coords) <= coord
 
 
@@ -74,7 +74,7 @@ def compose_selections(*selections: Selection[Coord, Key] | None) -> Selection[C
             if keys is None:
                 keys = tuple(selection.keys)
             else:
-                keys = tuple(key for key in keys if key in selection.keys)
+                keys = tuple(key for key in selection.keys if key in keys)
     return Selection(coords, keys)
 
 
@@ -142,7 +142,7 @@ class DatasetProtocol(Protocol[Coord, Key, Value]):
     def __mpdataset_read__(
         self,
         selection: Selection[Coord, Key] | None = None,
-        sort_coord: bool = False,
+        group_coord: bool = False,
     ) -> Iterable[DatasetSample[Coord, Key, Value]]:
         ...
 

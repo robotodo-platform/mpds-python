@@ -3,6 +3,7 @@
 from mpds_generic._utils.imports import check_imports
 from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetCoords
 from mpds_generic.errors import UnsupportedError
+from mpds_generic.primitives.null import NA
 
 
 
@@ -60,8 +61,7 @@ class DatasetTextViewer:
             rendered_table.add_row(
                 rich.text.Text(str(coord)),
                 *[
-                    rich.text.Text(str(data.get(key, None)))
-                    if data.get(key, None) is not None else None
+                    rich.text.Text(str(data.get(key, NA) if data is not NA else NA))
                     for key in keys
                 ]
             )
@@ -99,7 +99,7 @@ class DatasetColumnTextViewer:
             import rich.table
             import rich.text
 
-        try: num_rows = self._column.count()
+        try: num_rows = self._column.coords.count()
         except UnsupportedError:
             num_rows = "?"
 

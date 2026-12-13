@@ -11,3 +11,7 @@ class InvalidOrderError(Exception):
 
 class UnsupportedError(Exception):
     pass
+
+
+class ColumnNotFoundError(KeyError):
+    pass

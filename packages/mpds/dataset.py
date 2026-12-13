@@ -433,10 +433,8 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     ) -> None:
         if _dataset is None:
             raise TypeError("Dataset requires a native owner")
+        super().__init__(source=_source, selection=_selection, transform=_transform)
         self._dataset = _dataset
-        self._source = _source
-        self._selection = _selection
-        self._transform = _transform
         self._name = _name
 
     @property
@@ -452,9 +450,9 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             return {
                 **source_spec,
                 "columns": {
-                    key: dtype
-                    for key, dtype in source_spec["columns"].items()
-                    if key in self._selection.keys
+                    key: source_spec["columns"][key]
+                    for key in self._selection.keys
+                    if key in source_spec["columns"]
                 },
             }
         return json.loads(_native_dataset(self).spec().serialize().dump())
@@ -573,13 +571,13 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_read__(
         self,
         selection: Selection[Coord, Key] | None = None,
-        sort_coord: bool = False,
+        group_coord: bool = False,
     ) -> Iterable[DatasetSample[Coord, Key, Value]]:
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:
-                return self._source.__mpdataset_read__(selected, sort_coord)
-            if sort_coord:
+                return self._source.__mpdataset_read__(selected, group_coord)
+            if group_coord:
                 streams = [
                     self.__mpdataset_read__(Selection(selected.coords, [key]))
                     for key in self.spec["columns"]
@@ -602,11 +600,11 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             )
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
         native_selected: core_dataset.Selection = _native_selection(selection)
-        native_sort_coord: cython.bint = sort_coord
+        native_group_coord: cython.bint = group_coord
         result: _DatasetIterator = _DatasetIterator.__new__(_DatasetIterator)
         with cython.nogil:
             result._iterator = make_unique[core_dataset.DatasetIterator](
-                native.read_samples(native_selected, native_sort_coord)
+                native.read_samples(native_selected, native_group_coord)
             )
         result._owner = self._dataset
         return result

@@ -48,6 +48,21 @@ def test_coordinate_types_need_only_comparison():
     assert interval.contains("c")
 
 
+def test_unbounded_interval_operations():
+    left = Interval(None, "c", (False, False))
+    right = Interval("b", None)
+    assert left.contains("a") and not left.contains("c")
+    assert right.contains("z") and not right.contains("a")
+    assert Interval.intersect(left, right) == Interval("b", "c", (True, False))
+    assert Interval.enclose(left, right).contains(Interval(None, None))
+    assert Interval(None, None) == Interval(None, None, (False, False))
+    assert hash(Interval(None, None)) == hash(Interval(None, None, (False, False)))
+    assert left.contains(Interval(None, "c", (False, False)))
+    assert left.intersects(right)
+    assert not left.intersects(Interval("c", None))
+    assert compose_selections(Selection(["a", "b", "c"]), Selection(left)).coords == ["a", "b"]
+
+
 def test_selection_is_canonical_and_composes_coordinate_and_column_constraints():
     selection = compose_selections(
         Selection(Interval(Fraction(0), Fraction(2), (False, True)),

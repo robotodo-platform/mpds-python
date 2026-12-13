@@ -5,7 +5,8 @@ from fractions import Fraction
 
 import pytest
 
-from mpds import CreateOptions, Dataset
+from mpds import CreateOptions, Dataset, NA
+from mpds.errors import ColumnNotFoundError
 from mpds_generic.dataset.protocol import Selection
 from mpds_generic.primitives.interval import Interval
 
@@ -76,6 +77,29 @@ def test_discrete_selection_and_empty_results(dataset_path):
         reader.close()
 
 
+def test_native_sparse_alignment(dataset_path):
+    with Dataset.open(str(dataset_path)) as reader:
+        coords = [Fraction(0), Fraction(1, 4), Fraction(1, 2), Fraction(1)]
+        view = reader[coords]
+        assert view.coords.to_list() == coords
+        assert view.to_list() == [
+            {"camera": "start", "state": 0}, NA, {"state": 1}, {"camera": "end"}]
+        assert view[:, "state"].to_list() == [0, NA, 1, NA]
+        assert view[:, ["state", "camera"]].to_list() == [
+            {"state": 0, "camera": "start"}, {"state": NA, "camera": NA},
+            {"state": 1, "camera": NA}, {"state": NA, "camera": "end"}]
+        assert view[Fraction(1, 4)] is NA
+        assert view[:, "state"].count() == 2
+        assert view[:, "state"].coords.count() == 4
+        assert view[Fraction(1, 4):].coords.to_list() == coords[1:]
+        assert view[:Fraction(1)].coords.to_list() == coords[:-1]
+        assert view[:, []].to_list() == [{}] * 4
+        assert reader[[Fraction(0), Fraction(1, 2)]].interpolate("nearest")[
+            [Fraction(1, 4)], "state"].to_list() in ([0], [1])
+        with pytest.raises(ColumnNotFoundError):
+            reader[:, "missing"]
+
+
 def test_single_public_dataset_class_inherits_generic_api(dataset_path):
     from mpds_generic.dataset.base import DatasetColumn, DatasetCoords
 
@@ -90,7 +114,7 @@ def test_single_public_dataset_class_inherits_generic_api(dataset_path):
             (Fraction(1, 2), {"state": 1}),
             (Fraction(1), {"camera": "end"}),
         ]
-        assert list(reader[[Fraction(1), Fraction(0), Fraction(1)]].enumerate()) == [
+        assert list(reader[[Fraction(0), Fraction(1)]].enumerate()) == [
             (Fraction(0), {"camera": "start", "state": 0}),
             (Fraction(1), {"camera": "end"}),
         ]

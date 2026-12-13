@@ -17,10 +17,9 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
     def __init__(self, samples: Iterable[DatasetSample[Coord, Key, Value]], *,
                  selection: Selection[Coord, Key] | None = None,
                  transform: Transform[Coord, Key, Value] | None = None,
-                 spec: DatasetSpec[Key] | None = None) -> None:
-        self._samples = list(samples)
-        self._selection = selection
-        self._transform = transform
+                 spec: DatasetSpec[Key] | None = None, source=None) -> None:
+        super().__init__(source=source, selection=selection, transform=transform)
+        self._samples = list(samples) if source is None else source._samples
         self._spec = spec if spec is not None else {
             "coords": {"type": "object"},
             "columns": {sample.key: {"type": "object"} for sample in self._samples},
@@ -40,22 +39,28 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
 
     @property
     def __mpdataset_spec__(self) -> DatasetSpec[Key]:
-        selected = compose_selections(self._selection)
+        selected = self._effective_selection()
         return {**self._spec, "columns": {
-            key: spec for key, spec in self._spec["columns"].items()
-            if selected.keys is None or key in selected.keys
+            key: self._spec["columns"][key]
+            for key in (self._spec["columns"] if selected.keys is None else selected.keys)
+            if key in self._spec["columns"]
         }}
 
     def __mpdataset_read__(self, selection: Selection[Coord, Key] | None = None,
-                           sort_coord: bool = False
+                           group_coord: bool = False
                            ) -> Iterable[DatasetSample[Coord, Key, Value]]:
         selected = compose_selections(self._selection, selection)
-        stream = (sample for sample in self._samples
-                  if selected.keys is None or sample.key in selected.keys)
-        if self._transform is not None:
+        if self._source is not None:
+            if self._transform is None:
+                return self._source.__mpdataset_read__(selected, group_coord)
+            stream = self._source.__mpdataset_read__(Selection(keys=selected.keys))
+            if selected.coords is not None and not isinstance(selected.coords, Interval):
+                selected = Selection(sorted(set(selected.coords)), selected.keys)
             stream = self._transform(selected, stream)
+        else:
+            stream = self._samples
         result = (sample for sample in stream if selected.contains(sample.coord, [sample.key]))
-        return sorted(result, key=lambda sample: sample.coord) if sort_coord else result
+        return sorted(result, key=lambda sample: sample.coord) if group_coord else result
 
     def __mpdataset_count__(self, selection: Selection[Coord, Key] | None = None
                             ) -> Mapping[Key, int]:
@@ -79,9 +84,8 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
 
     def __mpdataset_view__(self, selection: Selection[Coord, Key] | None = None,
                            transform: Transform[Coord, Key, Value] | None = None) -> Self:
-        return type(self)(self._samples, spec=self._spec,
-                          selection=compose_selections(self._selection, selection),
-                          transform=transform if transform is not None else self._transform)
+        return type(self)(self._samples, spec=self._spec, source=self,
+                          selection=selection, transform=transform)
 
     def __mpdataset_write__(self, coord: Coord | NA, values: Mapping[Key, Value]) -> None:
         if coord is NA:
