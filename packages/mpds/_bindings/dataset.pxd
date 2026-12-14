@@ -53,7 +53,6 @@ cdef extern from "mpds/datatypes/object.hpp" namespace "mpds":
 cdef extern from "mpds/dataset/spec.hpp" namespace "mpds":
     cdef cppclass DatasetSpec "mpds::DatasetSpec":
         DatasetSpec() noexcept
-        optional[Object] raw_fields
         @staticmethod
         DatasetSpec parse(const Object&) except +translate_exception
         Object serialize() except +translate_exception

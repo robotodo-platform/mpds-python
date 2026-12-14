@@ -26,7 +26,6 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
         "columns": {name: {"type": "object"}},
     })
     writer = Dataset.create(path, CreateOptions(spec, userdata={"session": "数据"}))
-    assert writer.raw_fields is None
     userdata = {"session": "数据", "tags": [None, True, 3.5]}
     writer.userdata = userdata
     assert writer.userdata == userdata
@@ -38,7 +37,6 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
         assert reader[Fraction(0)][name] == {"étiquette": "好的"}
         retained_spec = reader.spec
         assert reader.userdata == userdata
-        assert reader.raw_fields is None
     finally:
         reader.close()
     assert retained_spec == {"version": "2.0.0", **spec}

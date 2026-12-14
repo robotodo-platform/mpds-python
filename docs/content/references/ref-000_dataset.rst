@@ -23,7 +23,6 @@ Attributes/Analytics
     mpds.Dataset.name
     mpds.Dataset.spec
     mpds.Dataset.userdata
-    mpds.Dataset.raw_fields
     mpds.Dataset.coords
     mpds.Dataset.shape
     

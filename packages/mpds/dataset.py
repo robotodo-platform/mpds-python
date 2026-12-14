@@ -615,17 +615,6 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         return json.loads(_native_dataset(self).spec().serialize().dump())
 
     @property
-    def raw_fields(self) -> dict[str, Any] | None:
-        r"""
-        Original file metadata, when retained by the native parser.
-
-        This is separate from the normalized :attr:`spec`. Returns ``None``
-        if the original fields are not retained.
-        """
-        fields: optional[core_dataset.Object] = _native_dataset(self).spec().raw_fields
-        return json.loads(fields.value().dump()) if fields.has_value() else None
-
-    @property
     def userdata(self) -> Any:
         r"""
         JSON-serializable application metadata associated with this dataset.
