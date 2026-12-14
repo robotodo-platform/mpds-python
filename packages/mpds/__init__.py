@@ -6,16 +6,19 @@ from mpds.dataset import (
     ColumnOpenOptions,
     CreateOptions,
     Dataset,
-    DatasetSpec,
     OpenOptions,
 )
 
 from mpds.datatypes.image import Image
 from mpds.datatypes.tensor import Tensor
+from mpds_generic.dataset.protocol import DatasetSpec
+from mpds_generic.dataset.base import DatasetColumn, DatasetCoords
 from mpds_generic.primitives.null import NA
 
 __all__ = [
     "Dataset",
+    "DatasetColumn",
+    "DatasetCoords",
     "Image",
     "Tensor",
     "DatasetSpec",

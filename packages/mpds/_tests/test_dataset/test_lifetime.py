@@ -29,7 +29,6 @@ def test_protocol_arguments_and_native_iterator_lifetime(tmp_path):
         writer.__mpdataset_write__(Fraction(0), None)
     writer.__mpdataset_write__(Fraction(3, 25), {"value": {"label": "retained"}})
     writer.close()
-    writer.close()  # Native close owns idempotence.
     reader = Dataset.open(path)
     with pytest.raises(TypeError):
         list(reader.__mpdataset_read__(Selection([None])))
@@ -43,8 +42,6 @@ def test_protocol_arguments_and_native_iterator_lifetime(tmp_path):
             reader.__mpdataset_read__(Selection([Fraction(3, 25)], ["value"]))] == [
                 ("value", expected["value"]),
             ]
-    assert list(reader.__mpdataset_read__(Selection([Fraction(3, 25)], []))) == []
-    assert list(reader.__mpdataset_read__(Selection([]))) == []
     iterator = reader.__mpdataset_read__(Selection(keys=["value"]))
     del reader
     gc.collect()

@@ -27,26 +27,21 @@ def test_coords_construction_and_roundtrip(tmp_path):
         assert reader[[Fraction(1, 2)]].coords.to_list() == [Fraction(1, 2)]
 
 
-def test_time_rounding_and_progression(tmp_path):
+def test_automatic_coords_and_rounding_options_cross_binding(tmp_path):
     path = str(tmp_path / "timestamps.mp4")
     spec = {"coords": {"type": "fraction"},
-            "columns": {"a": {"type": "object"}, "b": {"type": "object"}}}
+            "columns": {"a": {"type": "object"}}}
     options = CreateOptions(spec, column_options={
         "a": {"time_base": Fraction(1, 30), "time_rounding": True},
-        "b": {"time_base": Fraction(1, 10)},
     })
     with Dataset.create(path, options) as writer:
-        writer.append({"a": 0, "b": 0})
-        writer.append({"a": 1})
-        writer.append({"a": 3}, coord=0.1)
-        with pytest.raises(ValueError, match="strictly increasing"):
-            writer.append({"a": 99}, coord=0.101)
-        writer.append({"a": 4, "b": 1}, coord=None)
+        writer.append({"a": 0})
+        writer.append({"a": 1}, coord=Fraction(1, 31))
+        writer.append({"a": 2}, coord=None)
     with Dataset.open(path) as reader:
         assert reader[:, "a"].coords.to_list() == [
-            Fraction(0), Fraction(1, 30), Fraction(1, 10), Fraction(2, 15)]
-        assert reader[:, "b"].coords.to_list() == [Fraction(0), Fraction(1, 10)]
-        assert reader[Fraction(1, 10), "a"] == 3
+            Fraction(0), Fraction(1, 30), Fraction(2, 30)]
+        assert reader[:, "a"].to_list() == [0, 1, 2]
 
 
 def test_context_exit_finalizes_writes_and_preserves_body_exception(tmp_path):

@@ -1,7 +1,6 @@
 [workspace]
 name = "mpds-python"
-# Temporary local mpds-core channel; replace with the published channel later.
-channels = ["../mpds-core/dist", "robotodo-platform/label/dev", "conda-forge"]
+channels = ["robotodo-platform/label/dev", "conda-forge"]
 platforms = ["linux-64", "linux-aarch64"]
 
 [activation.env]
@@ -13,7 +12,7 @@ pip = "*"
 cmake = ">=3.26"
 ninja = ">=1.5"
 python-build = "*"
-mpds-core-devel = { version = "*", build = "???????_*" }
+mpds-core-devel = "==0.1.0a0"
 
 # ELF inspection and wheel-repair tools are only needed on Linux.
 [target.linux.dependencies]
@@ -54,7 +53,7 @@ rm -rf -- "$tmp"
 cxx-compiler = "*"
 
 [feature.package-staging.dependencies]
-mpds-core = { version = "*", build = "portable_*" }
+mpds-core = { version = "==0.1.0a0", build = "portable_*" }
 
 [environments]
 default = ["conda-toolchain"]

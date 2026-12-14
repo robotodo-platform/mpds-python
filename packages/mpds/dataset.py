@@ -61,6 +61,9 @@ def _native_device(device: object) -> core_device.DeviceSpec:
 
 @cython.cclass
 class ColumnCreateOptions:
+    r"""
+    Options for encoding and writing a single dataset column.
+    """
     _value: core_dataset.ColumnCreateOptions
 
     def __init__(
@@ -72,6 +75,25 @@ class ColumnCreateOptions:
         time_base: Fraction | int | float | str | None = None,
         time_rounding: bool = False,
     ) -> None:
+        r"""
+        Initialize column creation options.
+
+        :param encoder:
+            Encoder selector, or ``None`` for automatic selection.
+        :param encoder_options:
+            Backend-specific encoder options as string keys and values.
+        :param device:
+            Device specification or device string. Overrides the dataset device.
+        :param time_base:
+            Timestamp unit in seconds. Accepts a fraction, integer, float or
+            rational string. If omitted, the default is one microsecond
+            (``1/1000000`` second). Prefer exact fractions or rational strings
+            to floats; a float emits a warning about possible precision loss.
+        :param time_rounding:
+            Whether to round coordinates to the nearest time-base tick,
+            with ties rounded to even. By default, coordinates must lie
+            exactly on the time-base grid.
+        """
         self._value = core_dataset.ColumnCreateOptions()
         self._value.time_rounding = time_rounding
         if encoder is not None:
@@ -92,6 +114,9 @@ class ColumnCreateOptions:
 
     @property
     def encoder(self) -> str | None:
+        r"""
+        Encoder selector, or ``None`` for automatic selection.
+        """
         return (
             self._value.encoder.value()
             if self._value.encoder.has_value()
@@ -100,10 +125,16 @@ class ColumnCreateOptions:
 
     @property
     def encoder_options(self) -> dict[str, str]:
+        r"""
+        Backend-specific encoder options.
+        """
         return self._value.encoder_options
 
     @property
     def device(self) -> DeviceSpec | None:
+        r"""
+        Column device override, or ``None`` if unspecified.
+        """
         if not self._value.device.has_value():
             return None
         device: core_device.DeviceSpec = self._value.device.value()
@@ -113,6 +144,9 @@ class ColumnCreateOptions:
 
     @property
     def time_base(self) -> Fraction | None:
+        r"""
+        Configured timestamp unit in seconds, or ``None`` if unspecified.
+        """
         if not self._value.time_base.has_value():
             return None
         return core_fraction.python_fraction(self._value.time_base.value())
@@ -120,6 +154,9 @@ class ColumnCreateOptions:
 
     @property
     def time_rounding(self) -> bool:
+        r"""
+        Whether off-grid coordinates may be rounded.
+        """
         return self._value.time_rounding
 
 
@@ -133,6 +170,9 @@ class _ColumnCreateSettings(TypedDict, total=False):
 
 @cython.cclass
 class ColumnOpenOptions:
+    r"""
+    Options for decoding a single dataset column.
+    """
     _value: core_dataset.ColumnOpenOptions
 
     def __init__(
@@ -142,6 +182,16 @@ class ColumnOpenOptions:
         decoder_options: Mapping[str, str] | None = None,
         device: DeviceSpec | str | None = None,
     ) -> None:
+        r"""
+        Initialize column opening options.
+
+        :param decoder:
+            Decoder selector, or ``None`` for automatic selection.
+        :param decoder_options:
+            Backend-specific decoder options as string keys and values.
+        :param device:
+            Device specification or device string. Overrides the dataset device.
+        """
         self._value = core_dataset.ColumnOpenOptions()
         if decoder is not None:
             self._value.decoder = cython.cast(string, decoder)
@@ -152,6 +202,9 @@ class ColumnOpenOptions:
 
     @property
     def decoder(self) -> str | None:
+        r"""
+        Decoder selector, or ``None`` for automatic selection.
+        """
         return (
             self._value.decoder.value()
             if self._value.decoder.has_value()
@@ -160,10 +213,16 @@ class ColumnOpenOptions:
 
     @property
     def decoder_options(self) -> dict[str, str]:
+        r"""
+        Backend-specific decoder options.
+        """
         return self._value.decoder_options
 
     @property
     def device(self) -> DeviceSpec | None:
+        r"""
+        Column device override, or ``None`` if unspecified.
+        """
         if not self._value.device.has_value():
             return None
         device: core_device.DeviceSpec = self._value.device.value()
@@ -180,6 +239,9 @@ class _ColumnOpenSettings(TypedDict, total=False):
 
 @cython.cclass
 class CreateOptions:
+    r"""
+    Options for creating a dataset.
+    """
     _value: core_dataset.CreateOptions
 
     def __init__(
@@ -194,42 +256,80 @@ class CreateOptions:
         codec_registry: DatasetCodecRegistry | None = None,
         device: DeviceSpec | str | None = None,
     ) -> None:
-        if not isinstance(spec, dict):
-            raise TypeError("spec must be a schema dictionary")
-        columns = spec.get("columns")
-        if isinstance(columns, dict) and any(
-            not isinstance(key, str) for key in columns
-        ):
-            raise TypeError("Column keys must be strings")
-        native_setting: ColumnCreateOptions
+        r"""
+        Initialize dataset creation options.
+
+        :param spec:
+            :class:`DatasetSpec` describing coordinate and column types.
+            If unspecified in the schema, the format version is ``2.0.0``.
+        :param userdata:
+            Optional JSON-serializable application metadata. :obj:`NA` indicates
+            that no user data is supplied.
+        :param column_options:
+            Mapping of column keys to :class:`ColumnCreateOptions` or dictionaries
+            of their constructor arguments.
+        :param codec_registry:
+            Codec registry to use. If omitted, a default registry is created.
+        :param device:
+            Default device specification or device string for data placement.
+        """
         self._value = core_dataset.CreateOptions()
-        self._value.spec = core_dataset.DatasetSpec.parse(
-            core_dataset.Object.parse(
-                json.dumps({"version": "2.0.0", **spec}, separators=(",", ":"))
-            )
-        )
-        if userdata is not NA:
-            self._value.userdata = optional[core_dataset.Object](
-                core_dataset.Object.parse(json.dumps(userdata))
-            )
-        if codec_registry is None:
-            codec_registry = DatasetCodecRegistry()
-        self._value.codec_registry = core_dataset.registry_from_capsule(
-            codec_registry._native_capsule()
-        )
-        if device is not None:
-            self._value.device = _native_device(device)
-        if column_options is not None:
-            for name, setting in column_options.items():
-                native_setting = (
-                    ColumnCreateOptions(**setting)
-                    if isinstance(setting, Mapping)
-                    else setting
+        self._update(dict(
+            spec=spec, userdata=userdata, column_options=column_options,
+            codec_registry=codec_registry, device=device,
+        ))
+
+    @cython.cfunc
+    def _update(self, settings: dict) -> cython.void:
+        native_setting: ColumnCreateOptions
+        for key, value in settings.items():
+            if key == "spec":
+                if not isinstance(value, dict):
+                    raise TypeError("spec must be a schema dictionary")
+                columns = value.get("columns")
+                if isinstance(columns, dict) and any(
+                    not isinstance(name, str) for name in columns
+                ):
+                    raise TypeError("Column keys must be strings")
+                self._value.spec = core_dataset.DatasetSpec.parse(
+                    core_dataset.Object.parse(
+                        json.dumps({"version": "2.0.0", **value}, separators=(",", ":"))
+                    )
                 )
-                self._value.column_options[name] = native_setting._value
+            elif key == "userdata":
+                self._value.userdata = (
+                    optional[core_dataset.Object]() if value is NA else
+                    optional[core_dataset.Object](core_dataset.Object.parse(json.dumps(value)))
+                )
+            elif key == "codec_registry":
+                if value is None:
+                    value = DatasetCodecRegistry()
+                self._value.codec_registry = core_dataset.registry_from_capsule(
+                    value._native_capsule()
+                )
+            elif key == "device":
+                self._value.device = (
+                    optional[core_device.DeviceSpec]() if value is None else
+                    optional[core_device.DeviceSpec](_native_device(value))
+                )
+            elif key == "column_options":
+                self._value.column_options.clear()
+                if value is not None:
+                    for name, setting in value.items():
+                        native_setting = (
+                            ColumnCreateOptions(**setting)
+                            if isinstance(setting, Mapping)
+                            else setting
+                        )
+                        self._value.column_options[name] = native_setting._value
+            else:
+                raise TypeError(f"unexpected keyword argument {key!r}")
 
     @property
     def device(self) -> DeviceSpec | None:
+        r"""
+        Default dataset device, or ``None`` if unspecified.
+        """
         if not self._value.device.has_value():
             return None
         value: core_device.DeviceSpec = self._value.device.value()
@@ -240,6 +340,9 @@ class CreateOptions:
 
 @cython.cclass
 class OpenOptions:
+    r"""
+    Options for opening a dataset.
+    """
     _value: core_dataset.OpenOptions
 
     def __init__(
@@ -249,26 +352,56 @@ class OpenOptions:
         codec_registry: DatasetCodecRegistry | None = None,
         device: DeviceSpec | str | None = None,
     ) -> None:
-        native_setting: ColumnOpenOptions
+        r"""
+        Initialize dataset opening options.
+
+        :param column_options:
+            Mapping of column keys to :class:`ColumnOpenOptions` or dictionaries
+            of their constructor arguments.
+        :param codec_registry:
+            Codec registry to use. If omitted, a default registry is created.
+        :param device:
+            Default device specification or device string for decoded data.
+        """
         self._value = core_dataset.OpenOptions()
-        if codec_registry is None:
-            codec_registry = DatasetCodecRegistry()
-        self._value.codec_registry = core_dataset.registry_from_capsule(
-            codec_registry._native_capsule()
-        )
-        if device is not None:
-            self._value.device = _native_device(device)
-        if column_options is not None:
-            for name, setting in column_options.items():
-                native_setting = (
-                    ColumnOpenOptions(**setting)
-                    if isinstance(setting, Mapping)
-                    else setting
+        self._update(dict(
+            column_options=column_options, codec_registry=codec_registry,
+            device=device,
+        ))
+
+    @cython.cfunc
+    def _update(self, settings: dict) -> cython.void:
+        native_setting: ColumnOpenOptions
+        for key, value in settings.items():
+            if key == "codec_registry":
+                if value is None:
+                    value = DatasetCodecRegistry()
+                self._value.codec_registry = core_dataset.registry_from_capsule(
+                    value._native_capsule()
                 )
-                self._value.column_options[name] = native_setting._value
+            elif key == "device":
+                self._value.device = (
+                    optional[core_device.DeviceSpec]() if value is None else
+                    optional[core_device.DeviceSpec](_native_device(value))
+                )
+            elif key == "column_options":
+                self._value.column_options.clear()
+                if value is not None:
+                    for name, setting in value.items():
+                        native_setting = (
+                            ColumnOpenOptions(**setting)
+                            if isinstance(setting, Mapping)
+                            else setting
+                        )
+                        self._value.column_options[name] = native_setting._value
+            else:
+                raise TypeError(f"unexpected keyword argument {key!r}")
 
     @property
     def device(self) -> DeviceSpec | None:
+        r"""
+        Default dataset device, or ``None`` if unspecified.
+        """
         if not self._value.device.has_value():
             return None
         value: core_device.DeviceSpec = self._value.device.value()
@@ -416,10 +549,12 @@ def _validate_stream(resource: BinaryIO, *, writable: bool) -> None:
 
 
 class Dataset(BaseDataset[Coord, Key, Value]):
-    """High-level dataset with direct Cython-to-core storage access.
+    r"""
+    Motion-Picture Dataset (MPDS).
 
-    Appending without a coordinate starts each column at zero and advances
-    independently by its effective time base.
+    Use :meth:`create` to create a writable dataset or :meth:`open` to
+    open a readable dataset. Appending without a coordinate starts each
+    column at zero and advances independently by its effective time base.
     """
 
     def __init__(
@@ -431,6 +566,22 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         _transform: Transform[Coord, Key, Value] | None = None,
         _name: Any | None = None,
     ) -> None:
+        r"""
+        Initialize a dataset backed by an existing storage resource.
+
+        Use :meth:`create` or :meth:`open` to construct a root dataset.
+
+        :param _dataset:
+            Owner of the underlying dataset resource.
+        :param _source:
+            Source dataset for a view, or ``None`` for a root dataset.
+        :param _selection:
+            Optional coordinate and column constraints on the source.
+        :param _transform:
+            Optional sample transformation for a view.
+        :param _name:
+            Name identifying the dataset.
+        """
         if _dataset is None:
             raise TypeError("Dataset requires a native owner")
         super().__init__(source=_source, selection=_selection, transform=_transform)
@@ -439,10 +590,16 @@ class Dataset(BaseDataset[Coord, Key, Value]):
 
     @property
     def __mpdataset_name__(self) -> Any | None:
+        r"""
+        Name identifying the dataset resource.
+        """
         return self._name
 
     @property
     def __mpdataset_spec__(self) -> DatasetSpec[Key]:
+        r"""
+        Return the normalized schema of the dataset or selected view.
+        """
         if self._source is not None:
             source_spec = self._source.__mpdataset_spec__
             if self._selection is None or self._selection.keys is None:
@@ -459,12 +616,24 @@ class Dataset(BaseDataset[Coord, Key, Value]):
 
     @property
     def raw_fields(self) -> dict[str, Any] | None:
-        """Original file metadata, when retained by the native parser."""
+        r"""
+        Original file metadata, when retained by the native parser.
+
+        This is separate from the normalized :attr:`spec`. Returns ``None``
+        if the original fields are not retained.
+        """
         fields: optional[core_dataset.Object] = _native_dataset(self).spec().raw_fields
         return json.loads(fields.value().dump()) if fields.has_value() else None
 
     @property
     def userdata(self) -> Any:
+        r"""
+        JSON-serializable application metadata associated with this dataset.
+
+        :obj:`NA` indicates that no user data is stored, distinct from a stored
+        ``None``. User data may be assigned on a writable dataset before it is
+        finalized, but not through a selected view.
+        """
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
         value: optional[core_dataset.Object]
         with cython.nogil:
@@ -473,6 +642,14 @@ class Dataset(BaseDataset[Coord, Key, Value]):
 
     @userdata.setter
     def userdata(self, value: Any) -> None:
+        r"""
+        Set the application metadata of this writable dataset.
+
+        :param value:
+            A JSON-serializable value, or :obj:`NA` to remove user data.
+        :raises TypeError:
+            If called on a dataset view.
+        """
         if self._source is not None:
             raise TypeError("cannot modify userdata through a dataset view")
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
@@ -489,16 +666,36 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         options: Mapping[str, Any] | CreateOptions | None = None,
         **options_kwds: Any,
     ) -> Self:
-        """Create a dataset at a path or on a seekable binary stream.
+        r"""
+        Create a new writable dataset.
 
-        Streams must support reading, writing at arbitrary offsets, truncation
-        and flushing. Close the dataset to finalize it. The stream stays open.
+        :param resource:
+            Local path or seekable binary stream, such as ``io.BytesIO()``.
+            Streams must support reading, writing at arbitrary offsets,
+            truncation and flushing.
+        :param options:
+            :class:`CreateOptions` or a mapping of its constructor arguments.
+        :param options_kwds:
+            Creation options, including ``spec``, ``userdata``,
+            ``column_options``, ``codec_registry`` and ``device``. These
+            override corresponding fields in ``options`` without modifying
+            the supplied mapping or instance. Each field is replaced as a whole.
+        :raises TypeError:
+            If an unknown option is supplied or required creation options
+            are missing.
+        :returns:
+            The created dataset.
+
+        Close the dataset to finalize it before reading. A supplied stream
+        remains open after the dataset is closed.
         """
         native_options: CreateOptions
         if isinstance(options, CreateOptions):
-            if options_kwds:
-                raise TypeError("keyword options cannot override CreateOptions")
             native_options = options
+            if options_kwds:
+                native_options = CreateOptions.__new__(CreateOptions)
+                native_options._value = cython.cast(CreateOptions, options)._value
+                native_options._update(options_kwds)
         else:
             settings = {} if options is None else dict(options)
             settings.update(options_kwds)
@@ -532,16 +729,35 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         options: Mapping[str, Any] | OpenOptions | None = None,
         **options_kwds: Any,
     ) -> Self:
-        """Open a dataset at a path or from byte zero of a seekable binary stream.
+        r"""
+        Open an existing dataset for reading.
 
-        Keep the stream open and available to the dataset while reading.
-        Dataset operations may move the stream cursor.
+        :param resource:
+            Local path or seekable binary stream. Reading starts at byte
+            zero, regardless of the initial stream position.
+        :param options:
+            :class:`OpenOptions` or a mapping of its constructor arguments.
+        :param options_kwds:
+            Opening options, including ``column_options``,
+            ``codec_registry`` and ``device``. These override corresponding
+            fields in ``options`` without modifying the supplied mapping or
+            instance. Each field is replaced as a whole.
+        :raises TypeError:
+            If an unknown option is supplied.
+        :returns:
+            The opened dataset.
+
+        Keep a supplied stream open and available while reading. Dataset
+        operations may move its cursor. Closing the dataset does not close
+        the stream.
         """
         native_options: OpenOptions
         if isinstance(options, OpenOptions):
-            if options_kwds:
-                raise TypeError("keyword options cannot override OpenOptions")
             native_options = options
+            if options_kwds:
+                native_options = OpenOptions.__new__(OpenOptions)
+                native_options._value = cython.cast(OpenOptions, options)._value
+                native_options._update(options_kwds)
         else:
             settings = {} if options is None else dict(options)
             settings.update(options_kwds)
@@ -573,6 +789,18 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         selection: Selection[Coord, Key] | None = None,
         group_coord: bool = False,
     ) -> Iterable[DatasetSample[Coord, Key, Value]]:
+        r"""
+        Read samples according to
+        :meth:`~mpds_generic.dataset.protocol.DatasetProtocol.__mpdataset_read__`.
+
+        :param selection:
+            Optional coordinate and column constraints on this dataset.
+        :param group_coord:
+            Whether to group samples in ascending coordinate order.
+        :returns:
+            An iterable of samples with coordinates represented as
+            :class:`fractions.Fraction`.
+        """
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:
@@ -612,6 +840,14 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_read_coords__(
         self, selection: Selection[Coord, Key] | None = None
     ) -> Iterable[tuple[Coord, Key]]:
+        r"""
+        Read coordinate and column-key pairs without returning values.
+
+        :param selection:
+            Optional coordinate and column constraints on this dataset.
+        :returns:
+            An iterable of ``(coord, key)`` tuples with rational coordinates.
+        """
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:
@@ -654,6 +890,14 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_count__(
         self, selection: Selection[Coord, Key] | None = None
     ) -> Mapping[Key, int]:
+        r"""
+        Count the selected samples per column.
+
+        :param selection:
+            Optional coordinate and column constraints on this dataset.
+        :returns:
+            A mapping of selected column keys to counts, including empty columns.
+        """
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:
@@ -678,6 +922,14 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_get_coord_range__(
         self, selection: Selection[Coord, Key] | None = None
     ) -> Mapping[Key, Interval[Coord]]:
+        r"""
+        Retrieve the coordinate extent of the selected samples.
+
+        :param selection:
+            Optional coordinate and column constraints on this dataset.
+        :returns:
+            A mapping of nonempty selected column keys to coordinate intervals.
+        """
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:
@@ -705,6 +957,17 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         selection: Selection[Coord, Key] | None = None,
         transform: Transform[Coord, Key, Value] | None = None,
     ) -> Self:
+        r"""
+        Create a lazy view sharing this dataset's resource.
+
+        :param selection:
+            Optional coordinate and column constraints on this dataset.
+        :param transform:
+            Optional sample transformation, as defined by
+            :meth:`BaseDataset.__mpdataset_view__`.
+        :returns:
+            A dataset view of the same class as this dataset.
+        """
         return type(self)(
             _dataset=self._dataset,
             _source=self,
@@ -716,6 +979,17 @@ class Dataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_write__(
         self, coord: Coord | NA, values: Mapping[Key, Value]
     ) -> None:
+        r"""
+        Write the supplied samples to the dataset.
+
+        :param coord:
+            Coordinate in seconds, or :obj:`NA` to advance each supplied column
+            independently by its time base, starting at zero.
+        :param values:
+            Mapping of column keys to sample values.
+        :raises TypeError:
+            If called on a dataset view.
+        """
         if self._source is not None:
             raise TypeError("cannot write to a dataset view")
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
@@ -732,6 +1006,11 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             preincrement(entry)
 
     def __mpdataset_finalize__(self) -> None:
+        r"""
+        Finalize the dataset without closing a caller-owned stream.
+
+        Finalizing a view does not finalize its source dataset.
+        """
         if self._source is None:
             native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
             with cython.nogil:

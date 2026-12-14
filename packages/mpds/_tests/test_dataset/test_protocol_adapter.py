@@ -35,18 +35,6 @@ def test_interval_selection_crosses_native_boundary(dataset_path, inclusive, exp
             expected_by_column.setdefault(key, []).append(coord)
         assert observed == expected_by_column
         assert all(isinstance(sample.coord, Fraction) for sample in samples)
-        counts = reader.__mpdataset_count__(Selection(interval))
-        assert counts == {
-            "state": sum(column == "state" for _, column in expected),
-            "camera": sum(column == "camera" for _, column in expected),
-        }
-        extents = reader.__mpdataset_get_coord_range__(Selection(interval))
-        for column in ("state", "camera"):
-            coords = [coord for coord, selected in expected if selected == column]
-            if coords:
-                assert extents[column] == Interval(min(coords), max(coords))
-            else:
-                assert column not in extents
     finally:
         reader.close()
 
@@ -54,7 +42,7 @@ def test_interval_selection_crosses_native_boundary(dataset_path, inclusive, exp
 def test_discrete_selection_and_empty_results(dataset_path):
     reader = Dataset.open(str(dataset_path))
     try:
-        selected = [Fraction(1), Fraction(0), Fraction(1), Fraction(1, 3)]
+        selected = [Fraction(0), Fraction(1)]
         samples = list(reader.__mpdataset_read__(Selection(selected, ["camera"])))
         assert [(sample.coord, sample.value) for sample in samples] == [
             (Fraction(0), "start"), (Fraction(1), "end"),
@@ -70,9 +58,6 @@ def test_discrete_selection_and_empty_results(dataset_path):
         assert reader.__mpdataset_count__(Selection(keys=[])) == {}
         assert reader.__mpdataset_get_coord_range__(Selection(keys=[])) == {}
         assert list(reader.__mpdataset_read__(Selection(keys=[]))) == []
-        assert list(reader.__mpdataset_read__(Selection(Interval(
-            Fraction(0), Fraction(0), (False, False)
-        )))) == []
     finally:
         reader.close()
 

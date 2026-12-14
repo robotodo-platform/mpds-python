@@ -1,7 +1,7 @@
 # Distribution and development: native build artifacts
 
 The build, install, and test procedures are defined in the repository README.
-The local `../mpds-core/dist` channel is temporary until Core is published.
+Core packages are consumed from the published Conda channel.
 Python consumes the `mpds-core` CMake target and must be rebuilt against the
 matching Core packages after native API or ABI changes.
 

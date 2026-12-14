@@ -188,27 +188,6 @@ class Tensor:
     def _repr_html_(self) -> str:
         return ViewableMixin._repr_html_(self)
 
-    @property
-    def strides(self) -> tuple[int, ...]:
-        self._require_initialized()
-        handle: cython.pointer[core_tensor.DLManagedTensorVersioned] = self._value.get().to_dlpack()
-        try:
-            view: cython.pointer[core_tensor.DLTensor] = cython.address(handle.dl_tensor)
-            if view.strides != cython.NULL:
-                return tuple(view.strides[i] for i in range(view.ndim))
-            stride = 1
-            result = [0] * view.ndim
-            for i in range(view.ndim - 1, -1, -1):
-                result[i] = stride
-                stride *= view.shape[i]
-            return tuple(result)
-        finally:
-            handle.deleter(handle)
-
-    @property
-    def device(self) -> tuple[int, int]:
-        return self.__dlpack_device__()
-
     def __dlpack_device__(self) -> tuple[int, int]:
         self._require_initialized()
         handle: cython.pointer[core_tensor.DLManagedTensorVersioned] = self._value.get().to_dlpack()
@@ -275,7 +254,7 @@ class Tensor:
         dtype: numpy.typing.DTypeLike | None = None,
         copy: bool | None = None,
     ) -> numpy.typing.NDArray[Any]:
-        device: tuple = self.device
+        device: tuple = self.__dlpack_device__()
         if copy is False and device[0] != core_tensor.kDLCPU:
             raise ValueError("copy=False requires CPU tensor storage")
         source = self if device[0] == core_tensor.kDLCPU else self.copy(device="cpu")

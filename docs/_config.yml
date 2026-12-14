@@ -1,9 +1,6 @@
 title: MPDS Python
 author: MPDS Contributors
 
-execute:
-  execute_notebooks: "off"
-
 exclude_patterns: ["_build", "README.md", ".ipynb_checkpoints"]
 
 sphinx:
