@@ -126,13 +126,15 @@ def test_native_tensor_with_python_numpy_codec(tmp_path, reverse):
         "coords": {"type": "fraction"},
         "columns": {"array": {"type": "tensor"}},
     }
-    writer = Dataset.create(path, CreateOptions(spec))
+    writer = Dataset.create(path, CreateOptions(spec, column_options={"array": ColumnCreateOptions(encoder="numpy")}))
     writer.__mpdataset_write__(Fraction(0), {"array": Tensor(original)})
     writer.close()
 
     reader = Dataset.open(path)
     try:
-        np.testing.assert_array_equal(reader[Fraction(0)]["array"], original)
+        result = reader[Fraction(0)]["array"]
+        assert isinstance(result, np.ndarray)
+        np.testing.assert_array_equal(result, original)
     finally:
         reader.close()
 
@@ -157,7 +159,7 @@ def test_dataset_auto_converts_tensor_and_image_arrays(tmp_path, reverse):
             "metadata": {"type": "object"},
         },
     }
-    writer = Dataset.create(path, CreateOptions(spec, column_options={"array": ColumnCreateOptions(encoder="arraycodec")}))
+    writer = Dataset.create(path, CreateOptions(spec))
     writer.__mpdataset_write__(Fraction(0), {
         "array": array,
         "camera": pixels,
@@ -190,7 +192,7 @@ def test_dataset_accepts_image_and_tensor_interchangeably(tmp_path):
             "array": {"type": "tensor"},
         },
     }
-    writer = Dataset.create(path, CreateOptions(spec, column_options={"array": ColumnCreateOptions(encoder="arraycodec")}))
+    writer = Dataset.create(path, CreateOptions(spec))
     writer.__mpdataset_write__(Fraction(0), {
         "camera": Tensor(pixels),
         "array": Image.from_tensor(pixels),

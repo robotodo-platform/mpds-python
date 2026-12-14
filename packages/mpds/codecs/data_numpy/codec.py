@@ -73,9 +73,5 @@ class NumpyDecoder(PythonDataDecoder):
 
 
 def register_codecs(registry) -> None:
-    from mpds.datatypes.tensor import DataType
-
     registry.register_encoder("numpy", NumpyEncoder, [NUMPY_CODEC_URI])
     registry.register_decoder("numpy", NumpyDecoder, [NUMPY_CODEC_URI])
-    registry.register_default_encoder(DataType.Tensor, "numpy")
-    registry.register_default_decoder(DataType.Tensor, "numpy")
