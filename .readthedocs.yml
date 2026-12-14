@@ -1,13 +1,18 @@
 version: 2
 build:
-  os: ubuntu-22.04
+  os: ubuntu-24.04
+  # Required by Read the Docs; the build uses Pixi's Python environment.
   tools:
-    python: "3.11"
+    python: "3.10"
   jobs:
+    create_environment:
+      - asdf plugin add pixi
+      - asdf install pixi 0.83.0
+      - asdf global pixi 0.83.0
     install:
-      - pip install .[doc]
+      - pixi run pip install ".[docs]" "jupyter-book>=1,<2"
     build:
       html:
-        - jupyter-book build --builder html docs/
-        - mkdir -p $READTHEDOCS_OUTPUT/html
-        - cp --recursive --no-target-directory docs/_build/html $READTHEDOCS_OUTPUT/html
+        - pixi run jupyter-book build docs -W --keep-going
+        - mkdir -p "$READTHEDOCS_OUTPUT/html"
+        - cp -a docs/_build/html/. "$READTHEDOCS_OUTPUT/html/"

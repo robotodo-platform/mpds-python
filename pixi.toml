@@ -1,0 +1,61 @@
+[workspace]
+name = "mpds-python"
+channels = ["robotodo-platform/label/dev", "conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[activation.env]
+PYTHONNOUSERSITE = "1"
+
+[dependencies]
+python = "3.10.*"
+pip = "*"
+cmake = ">=3.26"
+ninja = ">=1.5"
+python-build = "*"
+mpds-core-devel = "==0.1.0a0"
+
+# ELF inspection and wheel-repair tools are only needed on Linux.
+[target.linux.dependencies]
+binutils = "*"
+patchelf = ">=0.14.5"
+
+[target.linux.pypi-dependencies]
+auditwheel = ">=6.4"
+
+[target.linux.tasks.dist]
+args = [{ arg = "dist", default = "dist/" }]
+cmd = '''
+set -e
+
+mkdir -p build
+tmp="$(mktemp -d build/XXXXXX)"
+
+package_staging="$("$PIXI_EXE" run -e package-staging printenv CONDA_PREFIX)"
+python -m build --outdir "$tmp" \
+  -Ccmake.build-type=Release \
+  -Ccmake.define.MPDS_BUNDLE_RUNTIME=ON \
+  -C"wheel.force-include.$package_staging/lib=mpds/_bindings/runtime/lib" \
+  -C"wheel.force-include.$package_staging/opt=mpds/_bindings/runtime/opt"
+
+auditwheel repair --strip --exclude '*' -w "$tmp/dist" "$tmp"/*.whl
+wheel=$(echo "$tmp"/dist/*.whl)
+
+python -m venv "$tmp/.venv"
+"$tmp/.venv/bin/python" -m pip install "$wheel[test]" pytest
+"$tmp/.venv/bin/python" -m pytest --pyargs mpds mpds_generic
+
+mkdir -p "{{ dist }}"
+cp "$tmp"/*.tar.gz "$wheel" "{{ dist }}/"
+rm -rf -- "$tmp"
+'''
+
+[feature.conda-toolchain.dependencies]
+cxx-compiler = "*"
+
+[feature.package-staging.dependencies]
+mpds-core = { version = "==0.1.0a0", build = "portable_*" }
+
+[environments]
+default = ["conda-toolchain"]
+system-toolchain = []
+package-staging = { features = ["package-staging"], no-default-feature = true }

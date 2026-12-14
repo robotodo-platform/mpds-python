@@ -2,5 +2,4 @@
 
 from typing_extensions import Sentinel
 
-
 NA = Sentinel("NA")

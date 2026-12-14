@@ -8,28 +8,26 @@ Lifecycle
 .. autosummary::
     :toctree: _autosummary
 
-    mpds.MPDataset.create
-    mpds.MPDataset.open
-    mpds.MPDataset.close
-    mpds.MPDataset.__enter__
-    mpds.MPDataset.__exit__
+    mpds.Dataset.create
+    mpds.Dataset.open
+    mpds.Dataset.close
+    mpds.Dataset.__enter__
+    mpds.Dataset.__exit__
 
 
-Attributes
-~~~~~~~~~~
+Attributes/Analytics
+~~~~~~~~~~~~~~~~~~~~
 .. autosummary::
     :toctree: _autosummary
 
-    mpds.MPDataset.name
-    mpds.MPDataset.metadata
-
-
-Analyses
-~~~~~~~~
-.. autosummary::
-    :toctree: _autosummary
-
-    mpds.MPDataset.count
+    mpds.Dataset.name
+    mpds.Dataset.spec
+    mpds.Dataset.userdata
+    mpds.Dataset.raw_fields
+    mpds.Dataset.coords
+    mpds.Dataset.shape
+    
+    mpds.Dataset.count
 
 
 Manipulation/Selection/Retrieval
@@ -37,11 +35,12 @@ Manipulation/Selection/Retrieval
 .. autosummary::
     :toctree: _autosummary
 
-    mpds.MPDataset.append
+    mpds.Dataset.append
 
-    mpds.MPDataset.__getitem__
-    mpds.MPDataset.__iter__
-    mpds.MPDataset.enumerate
+    mpds.Dataset.__getitem__
+    mpds.Dataset.__iter__
+    mpds.Dataset.enumerate
+    mpds.Dataset.interpolate
 
 
 Conversion
@@ -49,9 +48,9 @@ Conversion
 .. autosummary::
     :toctree: _autosummary
 
-    mpds.MPDataset.to_dict
-    mpds.MPDataset.to_list
-    mpds.MPDataset.to_dataframe
+    mpds.Dataset.to_dict
+    mpds.Dataset.to_list
+    mpds.Dataset.to_pandas
 
 
 Visualization
@@ -59,4 +58,4 @@ Visualization
 .. autosummary::
     :toctree: _autosummary
 
-    mpds.MPDataset.show
+    mpds.Dataset.show

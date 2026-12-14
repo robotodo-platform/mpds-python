@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
-import sys
 import contextlib
+import sys
 
 
 class OptionalImportError(ImportError):

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
-from mpds._utils.imports import check_imports
-from mpds_generic.dataset.base import BaseMPDataset, MPDatasetColumn, MPDatasetTimeline
-from mpds.errors import MPUnsupportedOperationError
-from mpds.options import mp_set_options
+from mpds_generic._utils.imports import check_imports
+from mpds_generic.dataset.base import BaseDataset, DatasetColumn, DatasetCoords
+from mpds_generic.errors import UnsupportedError
+from mpds_generic.primitives.null import NA
+
 
 
 def _rich_render_to_string(renderable) -> str:
@@ -11,7 +12,7 @@ def _rich_render_to_string(renderable) -> str:
         import rich.console
 
     console = rich.console.Console(
-        force_terminal=False, 
+        force_terminal=False,
         force_jupyter=False,
         force_interactive=False,
     )
@@ -20,10 +21,10 @@ def _rich_render_to_string(renderable) -> str:
     return capture.get()
 
 
-class MPDatasetTextViewer:
+class DatasetTextViewer:
     def __init__(
-        self, 
-        dataset: BaseMPDataset,
+        self,
+        dataset: BaseDataset,
     ):
         self._dataset = dataset
 
@@ -32,12 +33,12 @@ class MPDatasetTextViewer:
             import rich.table
             import rich.text
 
-        try: num_rows = self._dataset.timeline.count()
-        except MPUnsupportedOperationError:
+        try: num_rows = self._dataset.coords.count()
+        except UnsupportedError:
             num_rows = "?"
-        num_columns = len(self._dataset.metadata["features"])
+        num_columns = len(self._dataset.spec["columns"])
 
-        feature_keys = self._dataset.metadata["features"].keys()
+        keys = self._dataset.spec["columns"].keys()
 
         rendered_table = rich.table.Table(
             title=rich.text.Text(str(self._dataset.name)),
@@ -47,22 +48,21 @@ class MPDatasetTextViewer:
         )
 
         rendered_table.add_column(no_wrap=True)
-        for feature_key in feature_keys:
-            rendered_table.add_column(rich.text.Text(feature_key), no_wrap=False)
+        for key in keys:
+            rendered_table.add_column(rich.text.Text(str(key)), no_wrap=False)
 
         _display_rows = 0
-        _display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
+        _display_max_rows = 10
 
-        if mp_set_options._current.get().get("display_max_columns", None) is not None:
+        if None is not None:
             raise NotImplementedError
 
-        for timestamp, data in self._dataset.enumerate():
+        for coord, data in self._dataset.enumerate():
             rendered_table.add_row(
-                rich.text.Text(str(timestamp)),
+                rich.text.Text(str(coord)),
                 *[
-                    rich.text.Text(str(data.get(feature_key, None))) 
-                    if data.get(feature_key, None) is not None else None
-                    for feature_key in feature_keys
+                    rich.text.Text(str(data.get(key, NA) if data is not NA else NA))
+                    for key in keys
                 ]
             )
 
@@ -73,38 +73,38 @@ class MPDatasetTextViewer:
                         rich.text.Text("..."),
                         *[
                             rich.text.Text("...")
-                            for _ in feature_keys
+                            for _ in keys
                         ]
                     )
                     break
 
         return rendered_table
-    
+
     def __str__(self):
         return _rich_render_to_string(self.__rich__())
-        
+
     def __repr__(self):
         return self.__str__()
 
 
-class MPDatasetColumnTextViewer:
+class DatasetColumnTextViewer:
     def __init__(
-        self, 
-        data_sequence: MPDatasetColumn,
+        self,
+        column: DatasetColumn,
     ):
-        self._data_sequence = data_sequence
+        self._column = column
 
     def __rich__(self):
         with check_imports(["rich"]):
             import rich.table
             import rich.text
 
-        try: num_rows = self._data_sequence.count()
-        except MPUnsupportedOperationError:
+        try: num_rows = self._column.coords.count()
+        except UnsupportedError:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
-            title=str(self._data_sequence.name),
+            title=str(self._column.name),
             title_justify="left",
             caption=f"Shape: {num_rows} rows",
             caption_justify="left",
@@ -115,11 +115,11 @@ class MPDatasetColumnTextViewer:
         rendered_table.add_column(no_wrap=False)
 
         _display_rows = 0
-        _display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
+        _display_max_rows = 10
 
-        for time_interval, data in self._data_sequence.enumerate():
+        for coord, data in self._column.enumerate():
             rendered_table.add_row(
-                rich.text.Text(str(time_interval)),
+                rich.text.Text(str(coord)),
                 rich.text.Text(str(data)),
             )
 
@@ -133,49 +133,49 @@ class MPDatasetColumnTextViewer:
                     break
 
         return rendered_table
-    
+
     def __str__(self):
         return _rich_render_to_string(self.__rich__())
-        
+
     def __repr__(self):
         return self.__str__()
-    
 
-class MPDatasetTimelineTextViewer:
+
+class DatasetCoordsTextViewer:
     def __init__(
-        self, 
-        data_timeline: MPDatasetTimeline,
+        self,
+        coords: DatasetCoords,
     ):
-        self._data_timeline = data_timeline
+        self._coords = coords
 
     def __rich__(self):
         with check_imports(["rich"]):
             import rich.table
             import rich.text
 
-        try: num_rows = self._data_timeline.count()
-        except MPUnsupportedOperationError:
+        try: num_rows = self._coords.count()
+        except UnsupportedError:
             num_rows = "?"
 
         rendered_table = rich.table.Table(
-            title=str(self._data_timeline.name),
+            title=str(self._coords.name),
             title_justify="left",
             caption="\n".join((
                 f"Shape: {num_rows} rows",
-                f"Range: {self._data_timeline.range.math_repr()}"
+                f"Range: {self._coords.range.math_repr()}"
             )),
             caption_justify="left",
             show_header=False,
         )
 
         rendered_table.add_column(no_wrap=True)
-        
-        _display_rows = 0
-        _display_max_rows = mp_set_options._current.get().get("display_max_rows", 10)
 
-        for timestamp in self._data_timeline:
+        _display_rows = 0
+        _display_max_rows = 10
+
+        for coord in self._coords:
             rendered_table.add_row(
-                rich.text.Text(str(timestamp)),
+                rich.text.Text(str(coord)),
             )
 
             if _display_max_rows is not None:
@@ -190,6 +190,6 @@ class MPDatasetTimelineTextViewer:
 
     def __str__(self):
         return _rich_render_to_string(self.__rich__())
-        
+
     def __repr__(self):
         return self.__str__()

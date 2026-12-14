@@ -1,30 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from mpds_generic.dataset.viewers.text import (
-    MPDatasetTextViewer,
-    MPDatasetColumnTextViewer,
-    MPDatasetTimelineTextViewer,
+    DatasetTextViewer,
+    DatasetColumnTextViewer,
+    DatasetCoordsTextViewer,
 )
 from mpds_generic.dataset.viewers.html import (
-    MPDatasetHTMLViewer,
-    MPDatasetColumnHTMLViewer,
-    MPDatasetTimelineHTMLViewer,
+    DatasetHTMLViewer,
+    DatasetColumnHTMLViewer,
+    DatasetCoordsHTMLViewer,
 )
 
 
-class MPDatasetViewer(MPDatasetTextViewer, MPDatasetHTMLViewer):
+class DatasetViewer(DatasetTextViewer, DatasetHTMLViewer):
     pass
 
-    # TODO impl 
+    # TODO impl
     # - jupyter interactive display
     # - .serve("http://localhost:8080") to serve a web-based viewer
     # - .save("some/path/to/viewer.html") to save a static HTML viewer
     # - .save("some/path/to/viewer.svg") to save a static SVG viewer etc
 
 
-class MPDatasetColumnViewer(MPDatasetColumnTextViewer, MPDatasetColumnHTMLViewer):
+class DatasetColumnViewer(DatasetColumnTextViewer, DatasetColumnHTMLViewer):
     pass
 
 
-class MPDatasetTimelineViewer(MPDatasetTimelineTextViewer, MPDatasetTimelineHTMLViewer):
+class DatasetCoordsViewer(DatasetCoordsTextViewer, DatasetCoordsHTMLViewer):
     pass

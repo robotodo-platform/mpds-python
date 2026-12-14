@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Python-facing DatasetProtocol selection and native Fraction conversions."""
+
+from fractions import Fraction
+
+import pytest
+
+from mpds import CreateOptions, Dataset, NA
+from mpds.errors import ColumnNotFoundError
+from mpds_generic.dataset.protocol import Selection
+from mpds_generic.primitives.interval import Interval
+
+
+@pytest.mark.parametrize(
+    ("inclusive", "expected"),
+    [
+        ((True, True), [(Fraction(0), "camera"), (Fraction(1), "camera"),
+                        (Fraction(0), "state"), (Fraction(1, 2), "state")]),
+        ((True, False), [(Fraction(0), "camera"), (Fraction(0), "state"),
+                         (Fraction(1, 2), "state")]),
+        ((False, True), [(Fraction(1), "camera"), (Fraction(1, 2), "state")]),
+        ((False, False), [(Fraction(1, 2), "state")]),
+    ],
+)
+def test_interval_selection_crosses_native_boundary(dataset_path, inclusive, expected):
+    reader = Dataset.open(str(dataset_path))
+    try:
+        interval = Interval(Fraction(0), Fraction(1), inclusive=inclusive)
+        samples = list(reader.__mpdataset_read__(Selection(interval)))
+        observed = {}
+        for sample in samples:
+            observed.setdefault(sample.key, []).append(sample.coord)
+        expected_by_column = {}
+        for coord, key in expected:
+            expected_by_column.setdefault(key, []).append(coord)
+        assert observed == expected_by_column
+        assert all(isinstance(sample.coord, Fraction) for sample in samples)
+    finally:
+        reader.close()
+
+
+def test_discrete_selection_and_empty_results(dataset_path):
+    reader = Dataset.open(str(dataset_path))
+    try:
+        selected = [Fraction(0), Fraction(1)]
+        samples = list(reader.__mpdataset_read__(Selection(selected, ["camera"])))
+        assert [(sample.coord, sample.value) for sample in samples] == [
+            (Fraction(0), "start"), (Fraction(1), "end"),
+        ]
+        assert reader.__mpdataset_count__(Selection(selected)) == {"state": 1, "camera": 2}
+        assert reader.__mpdataset_get_coord_range__(Selection(selected)) == {
+            "state": Interval(Fraction(0), Fraction(0)),
+            "camera": Interval(Fraction(0), Fraction(1)),
+        }
+        assert reader.__mpdataset_count__(Selection([])) == {"state": 0, "camera": 0}
+        assert reader.__mpdataset_get_coord_range__(Selection([])) == {}
+        assert list(reader.__mpdataset_read__(Selection([]))) == []
+        assert reader.__mpdataset_count__(Selection(keys=[])) == {}
+        assert reader.__mpdataset_get_coord_range__(Selection(keys=[])) == {}
+        assert list(reader.__mpdataset_read__(Selection(keys=[]))) == []
+    finally:
+        reader.close()
+
+
+def test_native_sparse_alignment(dataset_path):
+    with Dataset.open(str(dataset_path)) as reader:
+        coords = [Fraction(0), Fraction(1, 4), Fraction(1, 2), Fraction(1)]
+        view = reader[coords]
+        assert view.coords.to_list() == coords
+        assert view.to_list() == [
+            {"camera": "start", "state": 0}, NA, {"state": 1}, {"camera": "end"}]
+        assert view[:, "state"].to_list() == [0, NA, 1, NA]
+        assert view[:, ["state", "camera"]].to_list() == [
+            {"state": 0, "camera": "start"}, {"state": NA, "camera": NA},
+            {"state": 1, "camera": NA}, {"state": NA, "camera": "end"}]
+        assert view[Fraction(1, 4)] is NA
+        assert view[:, "state"].count() == 2
+        assert view[:, "state"].coords.count() == 4
+        assert view[Fraction(1, 4):].coords.to_list() == coords[1:]
+        assert view[:Fraction(1)].coords.to_list() == coords[:-1]
+        assert view[:, []].to_list() == [{}] * 4
+        assert reader[[Fraction(0), Fraction(1, 2)]].interpolate("nearest")[
+            [Fraction(1, 4)], "state"].to_list() in ([0], [1])
+        with pytest.raises(ColumnNotFoundError):
+            reader[:, "missing"]
+
+
+def test_single_public_dataset_class_inherits_generic_api(dataset_path):
+    from mpds_generic.dataset.base import DatasetColumn, DatasetCoords
+
+
+    reader = Dataset.open(str(dataset_path))
+    try:
+        assert reader.shape == (3, 2)
+        assert isinstance(reader.coords, DatasetCoords)
+        assert reader.coords.range == Interval(Fraction(0), Fraction(1))
+        assert list(reader.enumerate()) == [
+            (Fraction(0), {"camera": "start", "state": 0}),
+            (Fraction(1, 2), {"state": 1}),
+            (Fraction(1), {"camera": "end"}),
+        ]
+        assert list(reader[[Fraction(0), Fraction(1)]].enumerate()) == [
+            (Fraction(0), {"camera": "start", "state": 0}),
+            (Fraction(1), {"camera": "end"}),
+        ]
+        assert list(reader[:, ["state"]].enumerate()) == [
+            (Fraction(0), {"state": 0}),
+            (Fraction(1, 2), {"state": 1}),
+        ]
+        assert list(reader[[]].enumerate()) == []
+        assert reader[Fraction(0), "camera"] == "start"
+        assert reader[Fraction(1, 2)] == {"state": 1}
+
+        column = reader[Interval(Fraction(0), Fraction(1)), "camera"]
+        assert isinstance(column, DatasetColumn)
+        assert list(column) == ["start", "end"]
+
+        view = reader.__mpdataset_view__(
+            Selection(Interval(Fraction(0), Fraction(1, 2)), ["state"])
+        )
+        assert view.count() == {"state": 2}
+        assert view.to_dict() == {"state": [0, 1]}
+        narrowed = view.__mpdataset_view__(Selection([Fraction(1, 2)]))
+        assert list(narrowed) == [{"state": 1}]
+        narrowed.close()
+        view.close()
+        assert reader[Fraction(0), "state"] == 0
+    finally:
+        reader.close()
+
+
+def test_interpolation_preserves_view_type_and_output_metadata(dataset_path):
+    reader = Dataset.open(str(dataset_path))
+    try:
+        interpolated = reader.interpolate("previous")
+        requested = [Fraction(1, 4), Fraction(3, 4)]
+        samples = list(interpolated.__mpdataset_read__(Selection(requested, ["state"])))
+        assert [(sample.coord, sample.value) for sample in samples] == [
+            (Fraction(1, 4), 0), (Fraction(3, 4), 1),
+        ]
+        assert interpolated.__mpdataset_count__(Selection(requested, ["state"])) == {"state": 2}
+        assert interpolated.__mpdataset_get_coord_range__(
+            Selection(requested, ["state"])
+        ) == {"state": Interval(Fraction(1, 4), Fraction(3, 4))}
+    finally:
+        reader.close()
+
+
+def test_subclass_state_is_preserved_in_views(dataset_path):
+    class CustomDataset(Dataset):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.initialized = True
+
+    with CustomDataset.create(str(dataset_path.with_name("subclass.mp4")), CreateOptions({
+        "coords": {"type": "fraction"},
+        "columns": {"state": {"type": "object"}},
+    })) as writer:
+        assert writer.initialized
+        writer.append({"state": 0}, coord=Fraction(0))
+
+    with CustomDataset.open(str(dataset_path)) as reader:
+        view = reader[Interval(Fraction(0), Fraction(1)), ["state"]]
+        nested = view[[Fraction(1, 2)]]
+        assert reader.initialized
+        assert view.initialized
+        assert nested.initialized
+        assert nested.spec["columns"] == {"state": {"type": "object"}}
+        assert nested.to_list() == [{"state": 1}]
+        nested.close()
+        view.close()
+        assert reader[Fraction(0), "state"] == 0
+
+
+def test_native_dataset_restores_generic_api_and_numeric_time_inputs(tmp_path):
+    path = str(tmp_path / "numeric-coordinates.mp4")
+    spec = {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}}
+    with Dataset.create(path, CreateOptions(spec)) as writer:
+        for coord, value in [(0, "start"), (0.25, "middle"), (1, "end")]:
+            writer.append({"value": value}, coord=coord)
+
+    with Dataset.open(path) as reader:
+        assert reader[0, "value"] == "start"
+        assert reader[0.25, "value"] == "middle"
+        assert reader[1.0, "value"] == "end"
+        selected = reader.__mpdataset_read__(Selection(Interval(0, 0.5), ["value"]))
+        assert [(sample.key, sample.value) for sample in selected] == [
+            ("value", "start"), ("value", "middle"),
+        ]
+        assert reader[[0, 0.25]].count() == {"value": 2}
