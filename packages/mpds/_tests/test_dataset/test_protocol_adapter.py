@@ -6,7 +6,7 @@ from fractions import Fraction
 import pytest
 
 from mpds import CreateOptions, Dataset, NA
-from mpds.errors import ColumnNotFoundError
+from mpds import ColumnNotFoundError
 from mpds_generic.dataset.protocol import Selection
 from mpds_generic.primitives.interval import Interval
 

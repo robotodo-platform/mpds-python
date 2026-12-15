@@ -263,7 +263,7 @@ class CreateOptions:
             :class:`DatasetSpec` describing coordinate and column types.
             If unspecified in the schema, the format version is ``2.0.0``.
         :param userdata:
-            Optional JSON-serializable application metadata. :obj:`NA` indicates
+            Optional JSON-serializable application metadata. :data:`~mpds_generic.primitives.null.NA` indicates
             that no user data is supplied.
         :param column_options:
             Mapping of column keys to :class:`ColumnCreateOptions` or dictionaries
@@ -619,7 +619,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         r"""
         JSON-serializable application metadata associated with this dataset.
 
-        :obj:`NA` indicates that no user data is stored, distinct from a stored
+        :data:`~mpds_generic.primitives.null.NA` indicates that no user data is stored, distinct from a stored
         ``None``. User data may be assigned on a writable dataset before it is
         finalized, but not through a selected view.
         """
@@ -635,7 +635,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         Set the application metadata of this writable dataset.
 
         :param value:
-            A JSON-serializable value, or :obj:`NA` to remove user data.
+            A JSON-serializable value, or :data:`~mpds_generic.primitives.null.NA` to remove user data.
         :raises TypeError:
             If called on a dataset view.
         """
@@ -972,7 +972,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         Write the supplied samples to the dataset.
 
         :param coord:
-            Coordinate in seconds, or :obj:`NA` to advance each supplied column
+            Coordinate in seconds, or :data:`~mpds_generic.primitives.null.NA` to advance each supplied column
             independently by its time base, starting at zero.
         :param values:
             Mapping of column keys to sample values.

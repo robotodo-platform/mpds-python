@@ -13,6 +13,7 @@ from mpds.datatypes.image import Image
 from mpds.datatypes.tensor import Tensor
 from mpds_generic.dataset.protocol import DatasetSpec
 from mpds_generic.dataset.base import DatasetColumn, DatasetCoords
+from mpds_generic.errors import ColumnNotFoundError
 from mpds_generic.primitives.null import NA
 
 __all__ = [
@@ -26,5 +27,6 @@ __all__ = [
     "OpenOptions",
     "ColumnCreateOptions",
     "ColumnOpenOptions",
+    "ColumnNotFoundError",
     "NA",
 ]

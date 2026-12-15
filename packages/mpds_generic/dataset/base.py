@@ -237,7 +237,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         r"""
         The shape of the dataset in ``(row, column)`` order.
 
-        The row count is the number of coordinates, or :obj:`NA` if
+        The row count is the number of coordinates, or :data:`~mpds_generic.primitives.null.NA` if
         counting coordinates is unsupported. The column count includes
         declared empty columns.
         """
@@ -262,7 +262,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             omitted to write samples independently.
 
         :param coord:
-            The coordinate of the samples. If omitted, :obj:`NA` or ``None``,
+            The coordinate of the samples. If omitted, :data:`~mpds_generic.primitives.null.NA` or ``None``,
             the backend determines the coordinate, if automatic coordinates
             are supported.
 
@@ -401,8 +401,8 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         Ranges select existing coordinates. Explicit coordinate lists retain
         requested coordinates within the parent selection. Without explicit
         columns, rows contain only available samples, and an absent row is
-        :obj:`NA`. Missing values in a column selection are represented by
-        :obj:`NA`, distinct from stored ``None``. Explicit column lists
+        :data:`~mpds_generic.primitives.null.NA`. Missing values in a column selection are represented by
+        :data:`~mpds_generic.primitives.null.NA`, distinct from stored ``None``. Explicit column lists
         include every requested key. Discrete alignment is guaranteed for
         ascending, unique coordinates; other orders and repeated coordinates
         have unspecified behavior.
@@ -608,7 +608,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         Convert the dataset to a mapping of column keys to value lists.
 
         Discrete selections align every column to the requested coordinates,
-        inserting NA for missing samples. Other selections collect each column
+        inserting :data:`~mpds_generic.primitives.null.NA` for missing samples. Other selections collect each column
         independently. Coordinates are not included.
 
         :returns:
@@ -635,7 +635,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         Convert the dataset to a list of rows.
 
         Equivalent to materializing :meth:`__iter__`. Missing rows and values
-        are represented by :obj:`NA` as appropriate. Coordinates are not
+        are represented by :data:`~mpds_generic.primitives.null.NA` as appropriate. Coordinates are not
         included; use :meth:`enumerate` to retrieve coordinates with rows.
 
         :returns:
@@ -741,7 +741,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
     View of a single dataset column.
 
     The view exposes the selected sample values and their coordinates. Explicit
-    coordinate lists retain missing samples as :obj:`NA`.
+    coordinate lists retain missing samples as :data:`~mpds_generic.primitives.null.NA`.
     """
 
     def __init__(
@@ -814,7 +814,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
 
         :returns:
             An iterator of ``(coord, value)`` tuples in coordinate order.
-            Explicit coordinate selections include :obj:`NA` for absent samples.
+            Explicit coordinate selections include :data:`~mpds_generic.primitives.null.NA` for absent samples.
         """
         selected = self._dataset._effective_selection(self._selection)
         samples = (
@@ -850,7 +850,7 @@ class DatasetColumn(Generic[Coord, Key, Value], ViewableMixin):
         r"""
         Convert this column to a NumPy array.
 
-        Missing values remain :obj:`NA` in object arrays. When a floating-point
+        Missing values remain :data:`~mpds_generic.primitives.null.NA` in object arrays. When a floating-point
         dtype is explicitly requested, missing values are converted to NaN.
 
         :param dtype:

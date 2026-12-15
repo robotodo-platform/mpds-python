@@ -333,7 +333,7 @@ class DatasetProtocol(Protocol[Coord, Key, Value]):
         Write samples to the dataset.
 
         :param coord:
-            Coordinate of the samples, or :obj:`NA` for automatic coordinate
+            Coordinate of the samples, or :data:`~mpds_generic.primitives.null.NA` for automatic coordinate
             assignment if supported by the implementation.
         :param values:
             Mapping of column keys to sample values. Omitted columns
