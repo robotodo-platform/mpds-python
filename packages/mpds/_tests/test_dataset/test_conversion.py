@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fractions import Fraction
+from pathlib import Path
+from types import MappingProxyType
 
 import numpy as np
 import pytest
 
 from mpds import (
+    NA,
     Dataset,
     CreateOptions,
     OpenOptions,
@@ -12,6 +15,7 @@ from mpds import (
     ColumnOpenOptions,
     DatasetSpec,
 )
+from mpds_generic.errors import UnsupportedError
 from mpds.codecs.common import DatasetCodecRegistry
 from mpds.datatypes.image import Image, ImageFormat, TensorImage
 from mpds.datatypes.tensor import Tensor
@@ -21,11 +25,12 @@ from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
 def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
     name = "méta_数据"
     path = str(tmp_path / "données-数据.mp4")
-    spec = DatasetSpec({
-        "coords": {"type": "fraction"},
-        "columns": {name: {"type": "object"}},
-    })
+    spec = DatasetSpec(
+        coords={"type": "fraction"},
+        columns={name: {"type": "object"}},
+    )
     writer = Dataset.create(path, CreateOptions(spec, userdata={"session": "数据"}))
+    assert writer.spec.raw_fields is None
     userdata = {"session": "数据", "tags": [None, True, 3.5]}
     writer.userdata = userdata
     assert writer.userdata == userdata
@@ -39,7 +44,76 @@ def test_dataset_spec_and_unicode_values_cross_binding(tmp_path):
         assert reader.userdata == userdata
     finally:
         reader.close()
-    assert retained_spec == {"version": "2.0.0", **spec}
+    assert retained_spec.version == "2.0.0"
+    assert retained_spec.coords == spec.coords
+    assert retained_spec.columns == spec.columns
+    assert retained_spec.raw_fields == {
+        "version": "2.0.0",
+        "coords": spec.coords,
+        "columns": spec.columns,
+    }
+
+
+def test_writer_stamps_implemented_version_and_rejects_nonfinite_json(tmp_path):
+    path = tmp_path / "stamped.mpds.mp4"
+    spec = MappingProxyType({
+        "version": "2.99.0",
+        "coords": {"type": "fraction"},
+        "columns": MappingProxyType({"value": {"type": "object"}}),
+        "future_hint": True,
+    })
+    with Dataset.create(path, CreateOptions(spec)) as writer:
+        assert writer.spec == DatasetSpec(
+            version="2.0.0",
+            coords={"type": "fraction"},
+            columns={"value": {"type": "object"}},
+            raw_fields=None,
+        )
+        with pytest.raises(ValueError):
+            writer.userdata = {"bad": float("nan")}
+        writer.append({"value": 1}, coord=Fraction(0))
+
+    with Dataset.open(path) as reader:
+        assert reader.spec.version == "2.0.0"
+        assert reader.spec.raw_fields == {
+            "version": "2.0.0",
+            "coords": {"type": "fraction"},
+            "columns": {"value": {"type": "object"}},
+        }
+        assert "future_hint" not in reader.spec.raw_fields
+
+    with pytest.raises(ValueError):
+        CreateOptions(
+            {"coords": {"type": "fraction"}, "columns": {"value": {"type": "object"}}},
+            userdata={"bad": float("inf")},
+        )
+
+
+def test_v1_golden_dataset_preserves_version_and_raw_fields(tmp_path):
+    fixture = (
+        Path(__file__).resolve().parents[5]
+        / "mpds-core"
+        / "tests"
+        / "test_dataset"
+        / "fixtures"
+        / "dataset_v1.mpds.mp4"
+    )
+    if not fixture.is_file():
+        pytest.skip("sibling mpds-core golden fixture is unavailable")
+
+    with Dataset.open(fixture) as reader:
+        assert reader.spec.version == "1.1.0"
+        assert reader.spec.coords == {"type": "fraction"}
+        assert set(reader.spec.columns) == {"sample_video", "sample_data"}
+        assert reader.userdata is NA
+        raw = reader.spec.raw_fields
+        assert raw is not None
+        assert raw["version"] == "1.1.0"
+        assert raw["fixture"] == "golden-v1"
+        assert raw["unicode_metadata"] == "帧 / π / 😀"
+        assert "sample_video" in raw["features"]
+        with pytest.raises((ValueError, UnsupportedError)):
+            Dataset.create(tmp_path / "from-v1.mpds.mp4", spec=reader.spec)
 
 
 @pytest.mark.parametrize("key", [1, 1.5, True, None, b"value", ("value",)])
@@ -74,22 +148,27 @@ def test_dataset_create_accepts_schema_dictionary(tmp_path):
     try:
         assert reader[Fraction(2002, 30000)]["value"] == {"label": "ok"}
         assert reader[Fraction(7, 150)]["status"] == {"ready": True}
-        assert reader.spec == {"version": "2.0.0", **schema}
+        assert reader.spec == DatasetSpec(
+            version="2.0.0",
+            coords=schema["coords"],
+            columns=schema["columns"],
+            raw_fields={"version": "2.0.0", **schema},
+        )
     finally:
         reader.close()
 
 
 def test_image_and_python_object_values_cross_binding(tmp_path):
-    spec = DatasetSpec({
-        "coords": {"type": "fraction"},
-        "columns": {
+    spec = DatasetSpec(
+        coords={"type": "fraction"},
+        columns={
             "camera": {
                 "type": "image",
                 "format": "gray",
             },
             "annotations": {"type": "object"},
         },
-    })
+    )
     path = str(tmp_path / "mixed.mp4")
 
     pixels = np.full((64, 64), 70, dtype=np.uint8)
@@ -232,10 +311,10 @@ def test_python_registered_codec_through_dataset_binding(tmp_path):
     registry.register_encoder("python-json", JsonEncoder, ["urn:ietf:rfc:8259"])
     registry.register_decoder("python-json", JsonDecoder, ["urn:ietf:rfc:8259"])
     path = str(tmp_path / "registered.mpds.mp4")
-    spec = DatasetSpec({
-        "coords": {"type": "fraction"},
-        "columns": {"annotations": {"type": "object"}},
-    })
+    spec = DatasetSpec(
+        coords={"type": "fraction"},
+        columns={"annotations": {"type": "object"}},
+    )
     original = {"label": "café", "values": [1, None, True]}
     writer = Dataset.create(path, CreateOptions(spec, codec_registry=registry, column_options={"annotations": ColumnCreateOptions(encoder="python-json")}))
     writer.__mpdataset_write__(Fraction(0), {"annotations": original})

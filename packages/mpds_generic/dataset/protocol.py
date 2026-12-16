@@ -2,7 +2,7 @@
 """Structural Dataset contract and typed MPDS V2 schema representation."""
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Generic, Literal, Protocol, TypeAlias, TypeVar
 
 from typing_extensions import NotRequired, TypedDict
@@ -182,22 +182,27 @@ _ValueSpec: TypeAlias = _ScalarSpec | _TensorSpec | _ImageSpec
 _CoordsSpec: TypeAlias = _ScalarSpec
 
 
-class DatasetSpec(TypedDict, Generic[Key]):
+@dataclass(slots=True)
+class DatasetSpec(Generic[Key]):
     r"""
     Schema of a Motion-Picture Dataset (MPDS).
     """
 
-    version: NotRequired[str]
+    version: str = "2.0.0"
     r"""
     Semantic version string identifying the dataset format.
     """
-    coords: _CoordsSpec
+    coords: _CoordsSpec = field(default_factory=lambda: {"type": "fraction"})
     r"""
     Definition of the coordinate datatype.
     """
-    columns: dict[Key, _ValueSpec]
+    columns: dict[Key, _ValueSpec] = field(default_factory=dict)
     r"""
     Mapping from column keys to their logical datatype definitions.
+    """
+    raw_fields: dict[str, Any] | None = None
+    r"""
+    Original parsed file metadata, when retained by the parser.
     """
 
 

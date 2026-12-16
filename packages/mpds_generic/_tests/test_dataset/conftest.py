@@ -20,10 +20,10 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
                  spec: DatasetSpec[Key] | None = None, source=None) -> None:
         super().__init__(source=source, selection=selection, transform=transform)
         self._samples = list(samples) if source is None else source._samples
-        self._spec = spec if spec is not None else {
-            "coords": {"type": "object"},
-            "columns": {sample.key: {"type": "object"} for sample in self._samples},
-        }
+        self._spec = spec if spec is not None else DatasetSpec(
+            coords={"type": "object"},
+            columns={sample.key: {"type": "object"} for sample in self._samples},
+        )
 
     @property
     def __mpdataset_name__(self) -> str:
@@ -40,11 +40,16 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
     @property
     def __mpdataset_spec__(self) -> DatasetSpec[Key]:
         selected = self._effective_selection()
-        return {**self._spec, "columns": {
-            key: self._spec["columns"][key]
-            for key in (self._spec["columns"] if selected.keys is None else selected.keys)
-            if key in self._spec["columns"]
-        }}
+        return DatasetSpec(
+            version=self._spec.version,
+            coords=self._spec.coords,
+            columns={
+                key: self._spec.columns[key]
+                for key in (self._spec.columns if selected.keys is None else selected.keys)
+                if key in self._spec.columns
+            },
+            raw_fields=self._spec.raw_fields,
+        )
 
     def __mpdataset_read__(self, selection: Selection[Coord, Key] | None = None,
                            group_coord: bool = False
@@ -65,7 +70,7 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
     def __mpdataset_count__(self, selection: Selection[Coord, Key] | None = None
                             ) -> Mapping[Key, int]:
         selected = compose_selections(self._selection, selection)
-        counts = {key: 0 for key in self.spec["columns"]
+        counts = {key: 0 for key in self.spec.columns
                   if selected.keys is None or key in selected.keys}
         for sample in self.__mpdataset_read__(selection):
             counts[sample.key] += 1

@@ -165,7 +165,7 @@ def test_subclass_state_is_preserved_in_views(dataset_path):
         assert reader.initialized
         assert view.initialized
         assert nested.initialized
-        assert nested.spec["columns"] == {"state": {"type": "object"}}
+        assert nested.spec.columns == {"state": {"type": "object"}}
         assert nested.to_list() == [{"state": 1}]
         nested.close()
         view.close()

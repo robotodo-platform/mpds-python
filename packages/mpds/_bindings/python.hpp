@@ -140,6 +140,18 @@ inline PyRef wrap_native(const void* value, const char* capsule_name,
     return call(cls.get(), "_from_native_capsule", capsule.get());
 }
 
+inline Object spec_to_object(const DatasetSpec& spec) {
+    Object document = Object::object();
+    document["version"] = spec.version.serialize();
+    document["coords"] =
+        std::visit([](const auto& type) { return type.serialize(); }, spec.coords);
+    document["columns"] = Object::object();
+    for (const auto& [name, type] : spec.columns)
+        document["columns"][name] =
+            std::visit([](const auto& item) { return item.serialize(); }, type);
+    return document;
+}
+
 inline Value python_value(PyObject* value) {
     return Value{std::in_place_type<std::any>, retain(value)};
 }

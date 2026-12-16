@@ -284,22 +284,45 @@ class CreateOptions:
         native_setting: ColumnCreateOptions
         for key, value in settings.items():
             if key == "spec":
-                if not isinstance(value, dict):
-                    raise TypeError("spec must be a schema dictionary")
-                columns = value.get("columns")
-                if isinstance(columns, dict) and any(
+                if isinstance(value, DatasetSpec):
+                    schema = {
+                        "version": value.version,
+                        "coords": value.coords,
+                        "columns": value.columns,
+                    }
+                    columns = value.columns
+                elif isinstance(value, Mapping):
+                    schema = {"version": "2.0.0", **value}
+                    columns = value.get("columns")
+                else:
+                    raise TypeError("spec must be a DatasetSpec or schema mapping")
+                if isinstance(columns, Mapping) and any(
                     not isinstance(name, str) for name in columns
                 ):
                     raise TypeError("Column keys must be strings")
+                if isinstance(columns, Mapping):
+                    schema["columns"] = {
+                        name: dict(col) if isinstance(col, Mapping) else col
+                        for name, col in columns.items()
+                    }
+                coords = schema.get("coords")
+                if isinstance(coords, Mapping):
+                    schema["coords"] = dict(coords)
                 self._value.spec = core_dataset.DatasetSpec.parse(
                     core_dataset.Object.parse(
-                        json.dumps({"version": "2.0.0", **value}, separators=(",", ":"))
+                        json.dumps(
+                            schema,
+                            separators=(",", ":"),
+                            allow_nan=False,
+                        )
                     )
                 )
             elif key == "userdata":
                 self._value.userdata = (
                     optional[core_dataset.Object]() if value is NA else
-                    optional[core_dataset.Object](core_dataset.Object.parse(json.dumps(value)))
+                    optional[core_dataset.Object](
+                        core_dataset.Object.parse(json.dumps(value, allow_nan=False))
+                    )
                 )
             elif key == "codec_registry":
                 if value is None:
@@ -604,15 +627,28 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             source_spec = self._source.__mpdataset_spec__
             if self._selection is None or self._selection.keys is None:
                 return source_spec
-            return {
-                **source_spec,
-                "columns": {
-                    key: source_spec["columns"][key]
+            return DatasetSpec(
+                version=source_spec.version,
+                coords=source_spec.coords,
+                columns={
+                    key: source_spec.columns[key]
                     for key in self._selection.keys
-                    if key in source_spec["columns"]
+                    if key in source_spec.columns
                 },
-            }
-        return json.loads(_native_dataset(self).spec().serialize().dump())
+                raw_fields=source_spec.raw_fields,
+            )
+        native_spec: cython.pointer[cython.const[core_dataset.DatasetSpec]] = (
+            cython.address(_native_dataset(self).spec())
+        )
+        data = json.loads(core_dataset.spec_to_object(native_spec[0]).dump())
+        fields: optional[core_dataset.Object] = native_spec[0].raw_fields
+        raw_fields = json.loads(fields.value().dump()) if fields.has_value() else None
+        return DatasetSpec(
+            version=data["version"],
+            coords=data["coords"],
+            columns=data["columns"],
+            raw_fields=raw_fields,
+        )
 
     @property
     def userdata(self) -> Any:
@@ -644,7 +680,9 @@ class Dataset(BaseDataset[Coord, Key, Value]):
         native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
         parsed: optional[core_dataset.Object] = optional[core_dataset.Object]()
         if value is not NA:
-            parsed = optional[core_dataset.Object](core_dataset.Object.parse(json.dumps(value)))
+            parsed = optional[core_dataset.Object](
+                core_dataset.Object.parse(json.dumps(value, allow_nan=False))
+            )
         with cython.nogil:
             native.set_userdata(parsed)
 
@@ -797,7 +835,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             if group_coord:
                 streams = [
                     self.__mpdataset_read__(Selection(selected.coords, [key]))
-                    for key in self.spec["columns"]
+                    for key in self.spec.columns
                     if selected.keys is None or key in selected.keys
                 ]
                 return heapq.merge(*streams, key=lambda sample: sample.coord)
@@ -893,7 +931,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
                 return self._source.__mpdataset_count__(selected)
             counts = {
                 key: 0
-                for key in self.__mpdataset_spec__["columns"]
+                for key in self.__mpdataset_spec__.columns
                 if selected.keys is None or key in selected.keys
             }
             for _, key in self.__mpdataset_read_coords__(selection):
@@ -901,7 +939,7 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             return counts
         keys = None if selection is None else selection.keys
         result = {
-            key: 0 for key in self.__mpdataset_spec__["columns"]
+            key: 0 for key in self.__mpdataset_spec__.columns
             if keys is None or key in keys
         }
         for coord, key in self._read_coords_native(selection):

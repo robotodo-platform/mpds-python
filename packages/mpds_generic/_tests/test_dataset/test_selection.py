@@ -5,7 +5,7 @@ from mpds_generic.dataset.protocol import Selection, compose_selections
 from mpds_generic.primitives.interval import Interval
 from mpds_generic.primitives.null import NA
 from mpds_generic.errors import ColumnNotFoundError
-from mpds_generic.dataset.protocol import DatasetSample
+from mpds_generic.dataset.protocol import DatasetSample, DatasetSpec
 
 
 @pytest.mark.parametrize(("subscript", "expected"), [
@@ -38,8 +38,8 @@ def test_unknown_columns_raise_at_selection(dataset, subscript):
 def test_sparse_alignment(dataset_type):
     ds = dataset_type([DatasetSample(1, "a", 10), DatasetSample(1, "b", 20),
                        DatasetSample(3, "a", 30), DatasetSample(5, "b", 50)],
-                      spec={"coords": {"type": "object"}, "columns": {
-                          key: {"type": "object"} for key in ("a", "b", "c")}})
+                      spec=DatasetSpec(coords={"type": "object"}, columns={
+                          key: {"type": "object"} for key in ("a", "b", "c")}))
     assert ds[1] == {"a": 10, "b": 20}
     assert ds[2] is NA
     assert ds[3] == {"a": 30}

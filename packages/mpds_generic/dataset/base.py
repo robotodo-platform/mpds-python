@@ -246,7 +246,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             num_rows = self.coords.count()
         except UnsupportedError:
             num_rows = NA
-        num_columns = len(self.spec["columns"])
+        num_columns = len(self.spec.columns)
         return (num_rows, num_columns)
 
     def append(
@@ -438,7 +438,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         def _resolve_keys(keys):
             if not keys:
                 return ()
-            columns = self.spec["columns"]
+            columns = self.spec.columns
             for key in keys:
                 if key not in columns:
                     raise ColumnNotFoundError(key)
@@ -617,7 +617,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
             If the dataset does not support iteration.
         """
 
-        result_by_key = {key: [] for key in self.spec["columns"]}
+        result_by_key = {key: [] for key in self.spec.columns}
         selection = self._effective_selection()
         if selection.coords is not None and not isinstance(selection.coords, Interval):
             for _, row in self.enumerate():
@@ -712,7 +712,7 @@ class BaseDataset(DatasetProtocol[Coord, Key, Value], ViewableMixin, abc.ABC):
         coords = self._effective_selection().coords
         return frame.reindex(
             index=sorted(set(coords)) if coords is not None and not isinstance(coords, Interval) else frame.index,
-            columns=self.spec["columns"],
+            columns=self.spec.columns,
         )
 
     def __repr__(self):

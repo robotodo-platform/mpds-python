@@ -53,6 +53,7 @@ cdef extern from "mpds/datatypes/object.hpp" namespace "mpds":
 cdef extern from "mpds/dataset/spec.hpp" namespace "mpds":
     cdef cppclass DatasetSpec "mpds::DatasetSpec":
         DatasetSpec() noexcept
+        optional[Object] raw_fields
         @staticmethod
         DatasetSpec parse(const Object&) except +translate_exception
         Object serialize() except +translate_exception
@@ -155,6 +156,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         Task[void] close() except +translate_exception nogil
 
 cdef extern from "_bindings/python.hpp" namespace "mpds::python":
+    Object spec_to_object(const DatasetSpec&) except +translate_exception
     Selection interval_selection(optional[Fraction] begin, optional[Fraction] end,
                                  bint include_begin, bint include_end,
                                  optional[vector[string]] keys) except +translate_exception

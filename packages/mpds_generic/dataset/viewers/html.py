@@ -42,8 +42,8 @@ class DatasetHTMLViewer:
         except UnsupportedError:
             num_rows = "?"
 
-        num_columns = len(self._dataset.spec["columns"])
-        keys = tuple(self._dataset.spec["columns"].keys())
+        num_columns = len(self._dataset.spec.columns)
+        keys = tuple(self._dataset.spec.columns.keys())
 
         display_rows = 0
         display_max_rows = 10

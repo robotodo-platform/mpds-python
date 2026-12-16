@@ -36,9 +36,9 @@ class DatasetTextViewer:
         try: num_rows = self._dataset.coords.count()
         except UnsupportedError:
             num_rows = "?"
-        num_columns = len(self._dataset.spec["columns"])
+        num_columns = len(self._dataset.spec.columns)
 
-        keys = self._dataset.spec["columns"].keys()
+        keys = self._dataset.spec.columns.keys()
 
         rendered_table = rich.table.Table(
             title=rich.text.Text(str(self._dataset.name)),
