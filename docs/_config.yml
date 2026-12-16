@@ -11,6 +11,7 @@ sphinx:
   config:
     add_module_names: false
     autosummary_generate: true
+    myst_heading_anchors: 6
     # API reference pages are linked by autosummary, not the book TOC.
     suppress_warnings: [myst.domains, etoc.toctree]
     autodoc_default_options:
