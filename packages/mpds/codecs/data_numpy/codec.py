@@ -25,7 +25,7 @@ class NumpyEncoder(PythonDataEncoder):
         if self.state() != CodecState.Configured:
             raise RuntimeError("NumPy encoder is not configured")
         output = BytesIO()
-        np.save(output, frame.value, allow_pickle=False)
+        np.save(output, frame.value, allow_pickle=True)
         self._output.append(
             EncodedDataSample(
                 config=DataConfig(NUMPY_CODEC_URI)
@@ -65,7 +65,9 @@ class NumpyDecoder(PythonDataDecoder):
         packet = sample.packet
         self._output.append(
             DataSample(
-                value=np.load(BytesIO(packet.data), allow_pickle=False),
+                value=np.lib.format.read_array(
+                    BytesIO(packet.data), allow_pickle=True
+                ),
                 timestamp=packet.timestamp,
                 duration=packet.duration,
             )

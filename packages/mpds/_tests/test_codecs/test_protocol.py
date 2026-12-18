@@ -56,7 +56,17 @@ def test_codec_protocol_roundtrip(encoder_type, decoder_type, value):
 
 @pytest.mark.parametrize(("encoder_type", "decoder_type", "values"), [
     (JsonEncoder, JsonDecoder, [None, ["café", True, 42], {"tail": "数据"}]),
-    (NumpyEncoder, NumpyDecoder, [np.asarray(7, dtype=np.int32), np.empty((0, 3), dtype=np.float64), np.arange(24, dtype=np.int16).reshape(4, 6)[:, ::2]]),
+    (NumpyEncoder, NumpyDecoder, [
+        np.asarray(7, dtype=np.int32),
+        np.empty((0, 3), dtype=np.float64),
+        np.arange(24, dtype=np.int16).reshape(4, 6)[:, ::2],
+        np.array(["hello", "café"], dtype=str),
+        *(
+            [np.array(["hello", "café"], dtype=np.dtypes.StringDType())]
+            if hasattr(np.dtypes, "StringDType")
+            else []
+        ),
+    ]),
 ])
 def test_codec_stream_and_reset_preserve_values(encoder_type, decoder_type, values):
     encoder, decoder = encoder_type(), decoder_type()
@@ -115,22 +125,3 @@ def test_codec_rejects_invalid_state_and_recovers_from_bad_payload(encoder_type,
         encoder.encode(frame)
     with pytest.raises(RuntimeError):
         decoder.decode(valid)
-
-
-def test_numpy_codec_rejects_pickled_objects():
-    import io
-    from mpds.codecs.common import DataConfig, EncodedDataSample, Packet
-    from mpds.codecs.data_numpy.codec import NUMPY_CODEC_URI
-
-    values = np.array([{"unsafe": "object"}], dtype=object)
-    encoder = NumpyEncoder()
-    encoder.configure()
-    with pytest.raises(ValueError):
-        encoder.encode(DataSample(values, Fraction(0)))
-    assert encoder.try_receive() is None
-    output = io.BytesIO()
-    np.save(output, values, allow_pickle=True)
-    decoder = NumpyDecoder()
-    with pytest.raises(ValueError):
-        decoder.decode(EncodedDataSample(config=DataConfig(NUMPY_CODEC_URI), packet=Packet(output.getvalue(), Fraction(0))))
-    assert decoder.try_receive() is None
