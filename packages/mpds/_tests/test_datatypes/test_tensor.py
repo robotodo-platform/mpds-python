@@ -175,3 +175,35 @@ def test_from_buffer_converts_python_arguments():
     result = tensor.to_buffer()
     assert isinstance(result, bytes)
     assert result == data[1:5:2].tobytes()
+
+
+@pytest.mark.parametrize(
+    "array",
+    [
+        np.array(["hello", "café"], dtype=str),
+        np.array(["abc", "xyz"], dtype=">U3"),
+        np.array([b"abc", b"def"], dtype="S3"),
+        np.array([b"", b""], dtype="S0"),
+        np.array(["2026-01-01", "2026-12-18"], dtype="datetime64[ns]"),
+        np.array([1, 2], dtype="timedelta64[ms]"),
+        np.array(["a", "bb", "ccc", "dddd"], dtype=str)[::-2],
+    ],
+)
+def test_tensor_non_dlpack_dtypes_roundtrip(array):
+    tensor = Tensor(array)
+    assert tensor.shape == array.shape
+    assert tensor.dtype == array.dtype
+    result = np.asarray(tensor)
+    assert not result.flags.writeable
+    assert result.dtype == array.dtype
+    np.testing.assert_array_equal(result, array)
+    with pytest.raises(UnsupportedError):
+        tensor.__dlpack__()
+
+
+def test_tensor_from_buffer_string_dtype():
+    array = np.array(["foo", "bar"], dtype=str)
+    tensor = Tensor.from_buffer(array.tobytes(), array.dtype, array.shape)
+    assert tensor.dtype == array.dtype
+    assert tensor.shape == array.shape
+    np.testing.assert_array_equal(np.asarray(tensor), array)

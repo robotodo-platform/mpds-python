@@ -156,6 +156,10 @@ inline Value python_value(PyObject* value) {
     return Value{std::in_place_type<std::any>, retain(value)};
 }
 
+inline Buffer wrap_python_buffer(PyObject* owner, const void* data, std::size_t size) {
+    return Buffer::wrap(retain(owner), data, size, {});
+}
+
 // Requires the GIL. Returns a new reference; Cython's `object` declaration
 // takes ownership of that reference.
 inline PyObject* to_python_value(const Value& value) {

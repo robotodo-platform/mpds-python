@@ -324,3 +324,47 @@ def test_python_registered_codec_through_dataset_binding(tmp_path):
         assert reader[Fraction(0)]["annotations"] == original
     finally:
         reader.close()
+
+
+def test_dataset_arraycodec_supports_string_bytes_and_temporal_tensors(tmp_path):
+    labels = np.array(["hello", "café"], dtype=str)
+    raw_bytes = np.array([b"abc", b"xyz"], dtype="S3")
+    stamps = np.array(["2026-01-01"], dtype="datetime64[ns]")
+    deltas = np.array([10, 20], dtype="timedelta64[ms]")
+    complex_vals = np.array([1 + 2j, 3 - 4j], dtype=np.complex128)
+    path = str(tmp_path / "v0-parity-arraycodec.mpds.mp4")
+    spec = {
+        "coords": {"type": "fraction"},
+        "columns": {
+            "labels": {"type": "tensor", "dtype": "string"},
+            "raw": {"type": "tensor", "dtype": "bytes"},
+            "stamps": {"type": "tensor"},
+            "deltas": {"type": "tensor"},
+            "complex": {"type": "tensor"},
+        },
+    }
+    with Dataset.create(path, CreateOptions(spec)) as writer:
+        writer.append(
+            {
+                "labels": labels,
+                "raw": raw_bytes,
+                "stamps": stamps,
+                "deltas": deltas,
+                "complex": complex_vals,
+            },
+            coord=Fraction(0),
+        )
+
+    with Dataset.open(path) as reader:
+        row = reader[Fraction(0)]
+        for key, expected in [
+            ("labels", labels),
+            ("raw", raw_bytes),
+            ("stamps", stamps),
+            ("deltas", deltas),
+            ("complex", complex_vals),
+        ]:
+            assert isinstance(row[key], Tensor)
+            actual = np.asarray(row[key])
+            assert actual.dtype == expected.dtype
+            np.testing.assert_array_equal(actual, expected)
