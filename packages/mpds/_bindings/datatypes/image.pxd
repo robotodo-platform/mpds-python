@@ -4,6 +4,7 @@ from cpython.pycapsule cimport PyCapsule_GetPointer
 # Native declarations shared by the Cython API modules.
 from libcpp.memory cimport shared_ptr
 from libcpp.optional cimport optional
+from libcpp.vector cimport vector
 
 
 from mpds._bindings.datatypes.tensor cimport Tensor, Buffer
@@ -19,18 +20,16 @@ cdef extern from "mpds/datatypes/image.hpp" namespace "mpds":
         @staticmethod
         shared_ptr[const Image] from_tensor(shared_ptr[const Tensor], optional[ImageFormat]) except +translate_exception
         @staticmethod
+        shared_ptr[const Image] from_planes(vector[shared_ptr[const Tensor]], optional[ImageFormat]) except +translate_exception
+        @staticmethod
         shared_ptr[const Image] from_buffer(Buffer, unsigned int, unsigned int, ImageFormat) except +translate_exception
         unsigned int width() const
         unsigned int height() const
         ImageFormat format() const
         shared_ptr[const Tensor] to_tensor() except +translate_exception
+        vector[shared_ptr[const Tensor]] planes() except +translate_exception
         Buffer to_buffer() except +translate_exception
-
-    cdef cppclass TensorImage "mpds::TensorImage"(Image):
-        TensorImage(const Tensor&) except +translate_exception
-        TensorImage(const Tensor&, ImageFormat) except +translate_exception
-        TensorImage(shared_ptr[const Tensor]) except +translate_exception
-        TensorImage(shared_ptr[const Tensor], ImageFormat) except +translate_exception
+        shared_ptr[const Image] reformat(ImageFormat) except +translate_exception
 
 
 ctypedef const Image ConstImage

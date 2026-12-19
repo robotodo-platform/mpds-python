@@ -17,7 +17,7 @@ from mpds import (
 )
 from mpds_generic.errors import UnsupportedError
 from mpds.codecs.common import DatasetCodecRegistry
-from mpds.datatypes.image import Image, ImageFormat, TensorImage
+from mpds.datatypes.image import Image, ImageFormat
 from mpds.datatypes.tensor import Tensor
 from mpds.codecs.data_json.codec import JsonDecoder, JsonEncoder
 
@@ -172,7 +172,7 @@ def test_image_and_python_object_values_cross_binding(tmp_path):
     path = str(tmp_path / "mixed.mp4")
 
     pixels = np.full((64, 64), 70, dtype=np.uint8)
-    image = TensorImage(Tensor(pixels), ImageFormat.GRAY8)
+    image = Image(Tensor(pixels), ImageFormat.GRAY8)
     writer = Dataset.create(path, CreateOptions(spec))
     writer.__mpdataset_write__(Fraction(0), {
         "camera": image,
