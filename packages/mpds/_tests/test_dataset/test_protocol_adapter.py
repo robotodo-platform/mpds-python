@@ -48,15 +48,21 @@ def test_discrete_selection_and_empty_results(dataset_path):
             (Fraction(0), "start"), (Fraction(1), "end"),
         ]
         assert reader.__mpdataset_count__(Selection(selected)) == {"state": 1, "camera": 2}
-        assert reader.__mpdataset_get_coord_range__(Selection(selected)) == {
-            "state": Interval(Fraction(0), Fraction(0)),
-            "camera": Interval(Fraction(0), Fraction(1)),
+        assert reader.__mpdataset_min_coord__(Selection(selected)) == {
+            "state": Fraction(0),
+            "camera": Fraction(0),
+        }
+        assert reader.__mpdataset_max_coord__(Selection(selected)) == {
+            "state": Fraction(0),
+            "camera": Fraction(1),
         }
         assert reader.__mpdataset_count__(Selection([])) == {"state": 0, "camera": 0}
-        assert reader.__mpdataset_get_coord_range__(Selection([])) == {}
+        assert reader.__mpdataset_min_coord__(Selection([])) == {}
+        assert reader.__mpdataset_max_coord__(Selection([])) == {}
         assert list(reader.__mpdataset_read__(Selection([]))) == []
         assert reader.__mpdataset_count__(Selection(keys=[])) == {}
-        assert reader.__mpdataset_get_coord_range__(Selection(keys=[])) == {}
+        assert reader.__mpdataset_min_coord__(Selection(keys=[])) == {}
+        assert reader.__mpdataset_max_coord__(Selection(keys=[])) == {}
         assert list(reader.__mpdataset_read__(Selection(keys=[]))) == []
     finally:
         reader.close()
@@ -93,7 +99,11 @@ def test_single_public_dataset_class_inherits_generic_api(dataset_path):
     try:
         assert reader.shape == (3, 2)
         assert isinstance(reader.coords, DatasetCoords)
-        assert reader.coords.range == Interval(Fraction(0), Fraction(1))
+        assert reader.coords.min() == Fraction(0)
+        assert reader.coords.max() == Fraction(1)
+        assert not hasattr(reader.coords, "range")
+        assert reader[[]].coords.min() is NA
+        assert reader[[]].coords.max() is NA
         assert list(reader.enumerate()) == [
             (Fraction(0), {"camera": "start", "state": 0}),
             (Fraction(1, 2), {"state": 1}),
@@ -139,9 +149,12 @@ def test_interpolation_preserves_view_type_and_output_metadata(dataset_path):
             (Fraction(1, 4), 0), (Fraction(3, 4), 1),
         ]
         assert interpolated.__mpdataset_count__(Selection(requested, ["state"])) == {"state": 2}
-        assert interpolated.__mpdataset_get_coord_range__(
+        assert interpolated.__mpdataset_min_coord__(
             Selection(requested, ["state"])
-        ) == {"state": Interval(Fraction(1, 4), Fraction(3, 4))}
+        ) == {"state": Fraction(1, 4)}
+        assert interpolated.__mpdataset_max_coord__(
+            Selection(requested, ["state"])
+        ) == {"state": Fraction(3, 4)}
     finally:
         reader.close()
 

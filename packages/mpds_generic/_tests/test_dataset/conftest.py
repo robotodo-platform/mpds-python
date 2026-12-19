@@ -76,16 +76,23 @@ class MemoryDataset(BaseDataset[Coord, Key, Value]):
             counts[sample.key] += 1
         return counts
 
-    def __mpdataset_get_coord_range__(self, selection: Selection[Coord, Key] | None = None
-                                      ) -> Mapping[Key, Interval[Coord]]:
-        ranges = {}
+    def __mpdataset_min_coord__(self, selection: Selection[Coord, Key] | None = None
+                                ) -> Mapping[Key, Coord]:
+        mins = {}
         for sample in self.__mpdataset_read__(selection):
-            previous = ranges.get(sample.key)
-            ranges[sample.key] = Interval(
-                min(previous.begin, sample.coord) if previous else sample.coord,
-                max(previous.end, sample.coord) if previous else sample.coord,
-            )
-        return ranges
+            previous = mins.get(sample.key)
+            if previous is None or sample.coord < previous:
+                mins[sample.key] = sample.coord
+        return mins
+
+    def __mpdataset_max_coord__(self, selection: Selection[Coord, Key] | None = None
+                                ) -> Mapping[Key, Coord]:
+        maxs = {}
+        for sample in self.__mpdataset_read__(selection):
+            previous = maxs.get(sample.key)
+            if previous is None or sample.coord > previous:
+                maxs[sample.key] = sample.coord
+        return maxs
 
     def __mpdataset_view__(self, selection: Selection[Coord, Key] | None = None,
                            transform: Transform[Coord, Key, Value] | None = None) -> Self:

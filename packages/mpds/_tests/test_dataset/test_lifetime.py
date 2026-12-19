@@ -35,7 +35,9 @@ def test_protocol_arguments_and_native_iterator_lifetime(tmp_path):
     with pytest.raises(TypeError):
         reader.__mpdataset_count__(Selection([None]))
     with pytest.raises(TypeError):
-        reader.__mpdataset_get_coord_range__(Selection([None]))
+        reader.__mpdataset_min_coord__(Selection([None]))
+    with pytest.raises(TypeError):
+        reader.__mpdataset_max_coord__(Selection([None]))
     expected = {"value": {"label": "retained"}}
     assert reader[Fraction(3, 25)] == expected
     assert [(sample.key, sample.value) for sample in

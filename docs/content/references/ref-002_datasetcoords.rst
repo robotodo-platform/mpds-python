@@ -9,7 +9,8 @@ Attributes/Analytics
     :toctree: _autosummary
 
     mpds.DatasetCoords.name
-    mpds.DatasetCoords.range
+    mpds.DatasetCoords.min
+    mpds.DatasetCoords.max
     mpds.DatasetCoords.count
     mpds.DatasetCoords.__len__
 

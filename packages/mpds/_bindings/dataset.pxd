@@ -153,6 +153,8 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         Task[void] write_sample(optional[Fraction] coord, string key, Value value) except +translate_exception nogil
         DatasetIterator read_samples(Selection selection, bint group_coord) except +translate_exception nogil
         CoordIterator read_coords(Selection selection) except +translate_exception nogil
+        cppmap[string, Fraction] min_coord(Selection selection) except +translate_exception nogil
+        cppmap[string, Fraction] max_coord(Selection selection) except +translate_exception nogil
         Task[void] close() except +translate_exception nogil
 
 cdef extern from "_bindings/python.hpp" namespace "mpds::python":

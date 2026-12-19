@@ -21,6 +21,7 @@ import cython.cimports.mpds._bindings.datatypes.image as core_image
 import cython.cimports.mpds._bindings.datatypes.tensor as core_tensor
 import cython.cimports.mpds._bindings.utils.fraction as core_fraction
 from cython.cimports.cpython.ref import PyObject
+from cython.cimports.libcpp.map import map as cppmap
 from cython.cimports.libcpp.memory import make_unique, shared_ptr, unique_ptr
 from cython.cimports.libcpp.optional import optional
 from cython.cimports.libcpp.string import string
@@ -946,37 +947,74 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             result[key] += 1
         return result
 
-    def __mpdataset_get_coord_range__(
+    def __mpdataset_min_coord__(
         self, selection: Selection[Coord, Key] | None = None
-    ) -> Mapping[Key, Interval[Coord]]:
+    ) -> Mapping[Key, Coord]:
         r"""
-        Retrieve the coordinate extent of the selected samples.
+        Retrieve the minimum coordinate of the selected samples per column.
 
         :param selection:
             Optional coordinate and column constraints on this dataset.
         :returns:
-            A mapping of nonempty selected column keys to coordinate intervals.
+            A mapping of nonempty selected column keys to their minimum coordinate.
         """
         if self._source is not None:
             selected = compose_selections(self._selection, selection)
             if self._transform is None:
-                return self._source.__mpdataset_get_coord_range__(selected)
-            ranges = {}
+                return self._source.__mpdataset_min_coord__(selected)
+            mins = {}
             for coord, key in self.__mpdataset_read_coords__(selection):
-                previous = ranges.get(key)
-                ranges[key] = (
-                    Interval(
-                        min(previous.begin, coord),
-                        max(previous.end, coord),
-                    )
-                    if previous is not None
-                    else Interval(coord, coord)
-                )
-            return ranges
+                previous = mins.get(key)
+                if previous is None or coord < previous:
+                    mins[key] = coord
+            return mins
+        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
+        native_selected: core_dataset.Selection = _native_selection(selection)
+        native_result: cppmap[string, core_fraction.Fraction]
+        with cython.nogil:
+            native_result = native.min_coord(native_selected)
         result = {}
-        for coord, key in self._read_coords_native(selection):
-            previous = result.get(key)
-            result[key] = Interval(previous.begin if previous is not None else coord, coord)
+        entry: cppmap[string, core_fraction.Fraction].const_iterator = native_result.cbegin()
+        while entry != native_result.cend():
+            result[dereference(entry).first] = core_fraction.python_fraction(
+                dereference(entry).second
+            )
+            preincrement(entry)
+        return result
+
+    def __mpdataset_max_coord__(
+        self, selection: Selection[Coord, Key] | None = None
+    ) -> Mapping[Key, Coord]:
+        r"""
+        Retrieve the maximum coordinate of the selected samples per column.
+
+        :param selection:
+            Optional coordinate and column constraints on this dataset.
+        :returns:
+            A mapping of nonempty selected column keys to their maximum coordinate.
+        """
+        if self._source is not None:
+            selected = compose_selections(self._selection, selection)
+            if self._transform is None:
+                return self._source.__mpdataset_max_coord__(selected)
+            maxs = {}
+            for coord, key in self.__mpdataset_read_coords__(selection):
+                previous = maxs.get(key)
+                if previous is None or coord > previous:
+                    maxs[key] = coord
+            return maxs
+        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
+        native_selected: core_dataset.Selection = _native_selection(selection)
+        native_result: cppmap[string, core_fraction.Fraction]
+        with cython.nogil:
+            native_result = native.max_coord(native_selected)
+        result = {}
+        entry: cppmap[string, core_fraction.Fraction].const_iterator = native_result.cbegin()
+        while entry != native_result.cend():
+            result[dereference(entry).first] = core_fraction.python_fraction(
+                dereference(entry).second
+            )
+            preincrement(entry)
         return result
 
     def __mpdataset_view__(

@@ -157,12 +157,19 @@ class DatasetCoordsTextViewer:
         except UnsupportedError:
             num_rows = "?"
 
+        try:
+            min_coord = self._coords.min()
+            max_coord = self._coords.max()
+            bounds = f"[{min_coord}, {max_coord}]" if min_coord is not NA else "∅"
+        except UnsupportedError:
+            bounds = "?"
+
         rendered_table = rich.table.Table(
             title=str(self._coords.name),
             title_justify="left",
             caption="\n".join((
                 f"Shape: {num_rows} rows",
-                f"Range: {self._coords.range.math_repr()}"
+                f"Range: {bounds}",
             )),
             caption_justify="left",
             show_header=False,

@@ -269,21 +269,40 @@ class DatasetProtocol(Protocol[Coord, Key, Value]):
 
         ...
 
-    def __mpdataset_get_coord_range__(
+    def __mpdataset_min_coord__(
         self,
         selection: Selection[Coord, Key] | None = None,
-    ) -> Mapping[Key, Interval[Coord]]:
+    ) -> Mapping[Key, Coord]:
         r"""
-        Retrieve the coordinate extent of each selected column.
+        Retrieve the minimum coordinate of each selected column.
 
         :param selection:
             Optional coordinate and column constraints. If unspecified,
             consider all samples exposed by the dataset.
         :returns:
-            A mapping of column keys to intervals enclosing their selected
-            samples. Columns with no selected samples are omitted.
+            A mapping of column keys to their minimum selected coordinate.
+            Columns with no selected samples are omitted.
         :raises UnsupportedError:
-            If the dataset does not support coordinate range queries.
+            If the dataset does not support minimum coordinate queries.
+        """
+
+        ...
+
+    def __mpdataset_max_coord__(
+        self,
+        selection: Selection[Coord, Key] | None = None,
+    ) -> Mapping[Key, Coord]:
+        r"""
+        Retrieve the maximum coordinate of each selected column.
+
+        :param selection:
+            Optional coordinate and column constraints. If unspecified,
+            consider all samples exposed by the dataset.
+        :returns:
+            A mapping of column keys to their maximum selected coordinate.
+            Columns with no selected samples are omitted.
+        :raises UnsupportedError:
+            If the dataset does not support maximum coordinate queries.
         """
 
         ...

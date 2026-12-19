@@ -987,24 +987,33 @@ class DatasetCoords(Generic[Coord, Key, Value], ViewableMixin):
         """
         return self._name
 
-    @property
-    def range(self):
+    def min(self) -> Coord | NA:
         r"""
-        Interval enclosing the selected coordinates.
-
-        An empty selection returns an empty interval.
+        Minimum coordinate in this view, or :data:`~mpds_generic.primitives.null.NA` if empty.
         """
         coords = self._dataset._effective_selection(self._selection).coords
         if coords is not None and not isinstance(coords, Interval):
             if not coords:
-                return Interval(float("nan"), float("nan"), inclusive=(True, False))
-            return Interval(min(coords), max(coords))
-        ranges = self._dataset.__mpdataset_get_coord_range__(
-            self._selection,
-        ).values()
-        if not ranges:
-            return Interval(float("nan"), float("nan"), inclusive=(True, False))
-        return Interval.enclose(*ranges)
+                return NA
+            return min(coords)
+        mins = self._dataset.__mpdataset_min_coord__(self._selection).values()
+        if not mins:
+            return NA
+        return min(mins)
+
+    def max(self) -> Coord | NA:
+        r"""
+        Maximum coordinate in this view, or :data:`~mpds_generic.primitives.null.NA` if empty.
+        """
+        coords = self._dataset._effective_selection(self._selection).coords
+        if coords is not None and not isinstance(coords, Interval):
+            if not coords:
+                return NA
+            return max(coords)
+        maxs = self._dataset.__mpdataset_max_coord__(self._selection).values()
+        if not maxs:
+            return NA
+        return max(maxs)
 
     @cached_property
     def _coords(self):

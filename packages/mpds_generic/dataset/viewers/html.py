@@ -205,10 +205,13 @@ class DatasetCoordsHTMLViewer:
             "</td>"
         )
         parts.append("</tr>")
+        min_coord = self._coords.min()
+        max_coord = self._coords.max()
+        bounds = f"[{min_coord}, {max_coord}]" if min_coord is not NA else "∅"
         parts.append("<tr>")
         parts.append(
             '<td style="text-align: left;">'
-            f"Range: {_ipython_format_html(self._coords.range.math_repr())}"
+            f"Range: {_ipython_format_html(bounds)}"
             "</td>"
         )
         parts.append("</tr>")

@@ -87,10 +87,11 @@ def test_explicit_domain_does_not_query_samples(dataset, monkeypatch):
         pytest.fail("explicit coordinate domain requires no sample query")
 
     for name in ("__mpdataset_read__", "__mpdataset_read_coords__",
-                 "__mpdataset_get_coord_range__", "__mpdataset_count__"):
+                 "__mpdataset_min_coord__", "__mpdataset_max_coord__", "__mpdataset_count__"):
         monkeypatch.setattr(type(dataset), name, unexpected_query)
     assert view.coords.to_list() == [1, 3, 5]
-    assert view.coords.range == Interval(1, 5)
+    assert view.coords.min() == 1
+    assert view.coords.max() == 5
     assert column.coords.count() == 3
     assert view[2:].coords.to_list() == [3, 5]
     assert view[:4].coords.to_list() == [1, 3]
@@ -104,7 +105,8 @@ def test_unbounded_slice_does_not_query_sample_bounds(dataset, monkeypatch):
     def unexpected_query(*args, **kwargs):
         pytest.fail("unbounded slice must not query sample bounds")
 
-    monkeypatch.setattr(type(dataset), "__mpdataset_get_coord_range__", unexpected_query)
+    monkeypatch.setattr(type(dataset), "__mpdataset_min_coord__", unexpected_query)
+    monkeypatch.setattr(type(dataset), "__mpdataset_max_coord__", unexpected_query)
     assert dataset[:].to_list() == dataset.to_list()
     assert dataset[:, "a"].to_list() == [100, 102, 109]
     assert dataset[[0, 9]][:].to_list() == dataset[[0, 9]].to_list()
