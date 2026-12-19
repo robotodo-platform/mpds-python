@@ -232,8 +232,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wayland-protocols-1.50-hd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.0-pyhcf101f3_0.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a0-71471de_1797225672.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-devel-0.1.0a0-3d11217_1797225672.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a1-e4e3ca1_1797665431.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-devel-0.1.0a1-ecde8bc_1797665431.conda
       - pypi: https://files.pythonhosted.org/packages/46/2a/f9697576603dae937727827505a6126a066affb227034e77e6f9068910da/pyelftools-0.33-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/78/33/475398f5eb069aa20910ec8486bdc62a87deadd8229494cbc80a1ddbf740/auditwheel-6.8.2-py3-none-any.whl
       linux-aarch64:
@@ -437,8 +437,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.0-pyhcf101f3_0.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a0-027b8c3_1797225666.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-devel-0.1.0a0-99a718a_1797225666.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a1-cfb1644_1797665412.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-devel-0.1.0a1-0d54bf5_1797665412.conda
       - pypi: https://files.pythonhosted.org/packages/46/2a/f9697576603dae937727827505a6126a066affb227034e77e6f9068910da/pyelftools-0.33-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/78/33/475398f5eb069aa20910ec8486bdc62a87deadd8229494cbc80a1ddbf740/auditwheel-6.8.2-py3-none-any.whl
   package-staging:
@@ -452,7 +452,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_8.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_8.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/nlohmann_json-abi-3.12.0-h0f90c79_2.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a0-portable_81ca0cc_1797225672.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a1-portable_8c5cc45_1797665431.conda
       - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-gst-1.28.9-hb0f4dca_2.conda
       linux-aarch64:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda
@@ -460,7 +460,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/libgomp-16.2.0-h8acb6b2_8.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_8.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/nlohmann_json-abi-3.12.0-h0f90c79_2.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a0-portable_786b3a1_1797225666.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a1-portable_7d8173b_1797665412.conda
       - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-gst-1.28.9-he8cfe8b_2.conda
   system-toolchain:
     channels:
@@ -672,8 +672,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wayland-protocols-1.50-hd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.0-pyhcf101f3_0.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a0-71471de_1797225672.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-devel-0.1.0a0-3d11217_1797225672.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a1-e4e3ca1_1797665431.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-devel-0.1.0a1-ecde8bc_1797665431.conda
       - pypi: https://files.pythonhosted.org/packages/46/2a/f9697576603dae937727827505a6126a066affb227034e77e6f9068910da/pyelftools-0.33-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/78/33/475398f5eb069aa20910ec8486bdc62a87deadd8229494cbc80a1ddbf740/auditwheel-6.8.2-py3-none-any.whl
       linux-aarch64:
@@ -868,8 +868,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.0-pyhcf101f3_0.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a0-027b8c3_1797225666.conda
-      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-devel-0.1.0a0-99a718a_1797225666.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a1-cfb1644_1797665412.conda
+      - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-devel-0.1.0a1-0d54bf5_1797665412.conda
       - pypi: https://files.pythonhosted.org/packages/46/2a/f9697576603dae937727827505a6126a066affb227034e77e6f9068910da/pyelftools-0.33-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/78/33/475398f5eb069aa20910ec8486bdc62a87deadd8229494cbc80a1ddbf740/auditwheel-6.8.2-py3-none-any.whl
 packages:
@@ -7117,26 +7117,26 @@ packages:
   run_exports: {}
   size: 24190
   timestamp: 1779159948016
-- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a0-71471de_1797225672.conda
-  sha256: 892d51258ac7c2dad2218772cd3c9eaf5cce5e603f294f5b17f0ad487f18d53c
-  md5: e42fc10890a9738bab777029309df87b
+- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a1-e4e3ca1_1797665431.conda
+  sha256: 78b98709ab41ce1f1b015d10159984c7b3d049ec272c4fb6eaee815d85d743d5
+  md5: dd08303dfceab3a68e22e063842ab022
   depends:
   - libgcc
   - libstdcxx
-  - gst-plugins-base >=1.28.9,<1.29.0a0
+  - gst-plugins-bad >=1.28.9,<1.29.0a0
   - gst-libav >=1.28.9,<1.29.0a0
   - gstreamer >=1.28.9,<1.29.0a0
   - nlohmann_json-abi ==3.12.0
   - gst-plugins-good >=1.28.9,<1.29.0a0
   - gst-plugins-ugly >=1.28.9,<1.29.0a0
-  - gst-plugins-bad >=1.28.9,<1.29.0a0
+  - gst-plugins-base >=1.28.9,<1.29.0a0
   constrains:
   - gst-plugins-base <1.28.10
-  size: 2542753
-  timestamp: 1797225672147
-- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a0-portable_81ca0cc_1797225672.conda
-  sha256: bd5464d63046c8164e075cc8f576f41f1360ce246de9454f6825e4116ddc27f1
-  md5: 804fc88d28ccd8aa19da1923e9e4e8ea
+  size: 2611521
+  timestamp: 1797665431119
+- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-0.1.0a1-portable_8c5cc45_1797665431.conda
+  sha256: bed367bf930fc6d1a2480766ef185686b460b5f676718165a5d9717980ebe375
+  md5: f3e2bcc8fbb58ee91fd5b90fb07f4ab3
   depends:
   - libgcc
   - libstdcxx
@@ -7144,17 +7144,17 @@ packages:
   - nlohmann_json-abi ==3.12.0
   track_features:
   - mpds-core-p-0
-  size: 2517143
-  timestamp: 1797225672147
-- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-devel-0.1.0a0-3d11217_1797225672.conda
-  sha256: 1d9f1de74330a05decfa65a19a97a02fa5c1b557fddc812f12442dc3f1f1298f
-  md5: d2145190c9404e5030cec0dd98b7e30b
+  size: 2586728
+  timestamp: 1797665431119
+- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-core-devel-0.1.0a1-ecde8bc_1797665431.conda
+  sha256: 3eb24ca4da37ddcb415995e0c1879a359d83b97d135dd68b7b29f6c357ea91ac
+  md5: 034ab2eed4a8371de42ce86b7088ee01
   depends:
-  - mpds-core ==0.1.0a0 71471de_1797225672
+  - mpds-core ==0.1.0a1 e4e3ca1_1797665431
   - dlpack 1.0.*
   - nlohmann_json
-  size: 3218329
-  timestamp: 1797225672147
+  size: 3378501
+  timestamp: 1797665431119
 - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-64/mpds-gst-1.28.9-hb0f4dca_2.conda
   sha256: 1f9f7b7b4c30a7b6df63ac8c55ee84261b8f565138818ebc0fee2631441ce6f0
   md5: bbd29e0238ab483f25e61ea3b9ab14aa
@@ -7168,26 +7168,26 @@ packages:
   - gst-plugins-rs <0.0a0
   size: 321361640
   timestamp: 1796981308922
-- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a0-027b8c3_1797225666.conda
-  sha256: 698b669a561faaaff571472e9f898345392467ee3d2faf29c022026b847312b2
-  md5: 12432928886a51979c797a9d59bbd426
+- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a1-cfb1644_1797665412.conda
+  sha256: e29d211dea54b0b7bdde3c35a1dbab2c9c77744c5418cb93ba4d22ffe1209c18
+  md5: 373b71c8191d0f59a6a7f9e64354e486
   depends:
   - libgcc
   - libstdcxx
   - gst-libav >=1.28.9,<1.29.0a0
-  - gst-plugins-bad >=1.28.9,<1.29.0a0
   - gst-plugins-good >=1.28.9,<1.29.0a0
-  - nlohmann_json-abi ==3.12.0
-  - gst-plugins-ugly >=1.28.9,<1.29.0a0
-  - gstreamer >=1.28.9,<1.29.0a0
+  - gst-plugins-bad >=1.28.9,<1.29.0a0
   - gst-plugins-base >=1.28.9,<1.29.0a0
+  - gst-plugins-ugly >=1.28.9,<1.29.0a0
+  - nlohmann_json-abi ==3.12.0
+  - gstreamer >=1.28.9,<1.29.0a0
   constrains:
   - gst-plugins-base <1.28.10
-  size: 2513678
-  timestamp: 1797225666259
-- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a0-portable_786b3a1_1797225666.conda
-  sha256: 99333926e75f2147296ca2cb8cfa857c05ddce9e828c1904fa8b6d686db58946
-  md5: fd402c68fa2bdcede515ea8721d36fcd
+  size: 2583304
+  timestamp: 1797665412636
+- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-0.1.0a1-portable_7d8173b_1797665412.conda
+  sha256: 25a8a1b1a3fca23f24acb698101ec537984a7d3b700238c2ee6771a10920062c
+  md5: 81fb49e1c4f5d3b31d87470e40646dc3
   depends:
   - libgcc
   - libstdcxx
@@ -7195,17 +7195,17 @@ packages:
   - nlohmann_json-abi ==3.12.0
   track_features:
   - mpds-core-p-0
-  size: 2491370
-  timestamp: 1797225666259
-- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-devel-0.1.0a0-99a718a_1797225666.conda
-  sha256: 3a1003f6d4b7393ebabcf687a1716f6b57601e69ef118cfe5f03cd569ced28cc
-  md5: d1fe47b775600106d84c459b80e2f788
+  size: 2557073
+  timestamp: 1797665412636
+- conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-core-devel-0.1.0a1-0d54bf5_1797665412.conda
+  sha256: b5a85133b8137d09b0b7d718ee5012ed42fc2f724e0961f3865951ab5ebf0f92
+  md5: dcb4e999034f7d8f6c86bcc149686245
   depends:
-  - mpds-core ==0.1.0a0 027b8c3_1797225666
+  - mpds-core ==0.1.0a1 cfb1644_1797665412
   - dlpack 1.0.*
   - nlohmann_json
-  size: 3220180
-  timestamp: 1797225666259
+  size: 3377720
+  timestamp: 1797665412636
 - conda: https://conda.anaconda.org/robotodo-platform/label/dev/linux-aarch64/mpds-gst-1.28.9-he8cfe8b_2.conda
   sha256: f6023d00f2ec134b5df52f3ea135575c6134c4a94daa9eca0f99c122eab63522
   md5: 3f3d265f0f42ecfece03fae8acb3a5e0

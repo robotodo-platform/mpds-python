@@ -12,7 +12,7 @@ pip = "*"
 cmake = ">=3.26"
 ninja = ">=1.5"
 python-build = "*"
-mpds-core-devel = "==0.1.0a0"
+mpds-core-devel = "==0.1.0a1"
 
 # ELF inspection and wheel-repair tools are only needed on Linux.
 [target.linux.dependencies]
@@ -53,7 +53,7 @@ rm -rf -- "$tmp"
 cxx-compiler = "*"
 
 [feature.package-staging.dependencies]
-mpds-core = { version = "==0.1.0a0", build = "portable_*" }
+mpds-core = { version = "==0.1.0a1", build = "portable_*" }
 
 [environments]
 default = ["conda-toolchain"]
