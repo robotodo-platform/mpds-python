@@ -3,6 +3,7 @@ from mpds._bindings.errors cimport translate_exception
 from cpython.pycapsule cimport PyCapsule_GetPointer
 # Native declarations shared by the Cython API modules.
 from cpython.ref cimport PyObject
+from libc.stddef cimport size_t
 from libcpp.map cimport map as cppmap
 from libcpp.memory cimport unique_ptr, shared_ptr
 from libcpp.optional cimport optional
@@ -153,6 +154,7 @@ cdef extern from "mpds/dataset.hpp" namespace "mpds":
         Task[void] write_sample(optional[Fraction] coord, string key, Value value) except +translate_exception nogil
         DatasetIterator read_samples(Selection selection, bint group_coord) except +translate_exception nogil
         CoordIterator read_coords(Selection selection) except +translate_exception nogil
+        cppmap[string, size_t] count(Selection selection) except +translate_exception nogil
         cppmap[string, Fraction] min_coord(Selection selection) except +translate_exception nogil
         cppmap[string, Fraction] max_coord(Selection selection) except +translate_exception nogil
         Task[void] close() except +translate_exception nogil

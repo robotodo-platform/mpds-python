@@ -938,13 +938,16 @@ class Dataset(BaseDataset[Coord, Key, Value]):
             for _, key in self.__mpdataset_read_coords__(selection):
                 counts[key] += 1
             return counts
-        keys = None if selection is None else selection.keys
-        result = {
-            key: 0 for key in self.__mpdataset_spec__.columns
-            if keys is None or key in keys
-        }
-        for coord, key in self._read_coords_native(selection):
-            result[key] += 1
+        native: cython.pointer[core_dataset.Dataset] = _native_dataset(self)
+        native_selected: core_dataset.Selection = _native_selection(selection)
+        native_result: cppmap[string, cython.size_t]
+        with cython.nogil:
+            native_result = native.count(native_selected)
+        result: dict[str, int] = {}
+        entry: cppmap[string, cython.size_t].const_iterator = native_result.cbegin()
+        while entry != native_result.cend():
+            result[dereference(entry).first] = dereference(entry).second
+            preincrement(entry)
         return result
 
     def __mpdataset_min_coord__(
